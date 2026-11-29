@@ -95,16 +95,19 @@ describe("regla 2: no cruzar citas", () => {
 
   test("si se cancela la cita de las 10:00, otra persona puede reservar a las 10:00", () => {
     const res = reservarCita(reserva(), NOW);
+    expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    const cancelAppoiment = cancelarCita({ appointmentId: res.data.id });
-    if (!cancelAppoiment.ok) return;
+    const cancelAppointment = cancelarCita({ appointmentId: res.data.id });
+    expect(cancelAppointment.ok).toBe(true);
+    if (!cancelAppointment.ok) return;
 
     const reBooking = reservarCita(reserva(), NOW);
     expect(reBooking.ok).toBe(true);
   });
   test("listarHorarios ya no ofrece las 10:00 después de reservarla", () => {
     const res = reservarCita(reserva(), NOW);
+    expect(res.ok).toBe(true);
     if (!res.ok) return;
 
     const listScheduler = listarHorarios(
@@ -116,6 +119,7 @@ describe("regla 2: no cruzar citas", () => {
       NOW,
     );
 
+    expect(listScheduler.ok).toBe(true);
     if (!listScheduler.ok) return;
     const list = listScheduler.data.slots;
 
