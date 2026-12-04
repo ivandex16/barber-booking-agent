@@ -33,7 +33,7 @@ Key idea: **the model decides what to do; the code decides whether it can be don
 
 ## Tech stack
 
-Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4. Data is in memory.
+Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, Jest with `ts-jest`. Data is in memory.
 
 ## Tools exposed to the model
 
@@ -69,12 +69,32 @@ npm run agent
 Other scripts:
 
 ```bash
+npm test              # Jest suite (no network, no API key)
 npm run try:booking   # checks the booking rules without calling Gemini
 npm run try:tools     # checks the Zod schemas without calling Gemini
 npm run typecheck
 ```
 
 Set `AGENT_LOGS=off` to hide the `[log]` lines.
+
+## Testing
+
+`npm test` runs 34 tests in a few seconds. None of them calls Gemini or needs an API key.
+
+| File | What it covers |
+| --- | --- |
+| `tests/time.test.ts` | Bogotá date helpers, including the "today in UTC" bug (What broke first #1) |
+| `tests/booking.service.test.ts` | Business rules: business hours, no bookings in the past, no overlapping appointments (back-to-back is fine, a cancelled slot is freed, another barber can take the same time) |
+| `tests/tools.test.ts` | The Zod schemas as a `test.each` table of valid and invalid tool calls, and a check that invalid arguments never reach the booking service |
+| `tests/agent.test.ts` | The agent loop with a fake Gemini client: no booking without confirmation, invalid arguments are never executed, the 6-step limit, and the fallback model (503 switches, 400 does not) |
+
+How the tests are built:
+
+- **Fake model, real code.** `generateContent` is replaced with a `jest.fn()` that returns scripted responses (a tool call, text, or an `ApiError`). The tests check what the agent does with each response, not what Gemini says.
+- **Fixed clock.** Booking tests pass a fixed `now`, and the agent tests fake `Date` only, so results don't depend on the day the suite runs.
+- **Clean state.** `resetDb()` runs before each test, so every test starts with no appointments.
+- **One broken rule per invalid case.** Each invalid row changes a single field of a valid booking, so a green test means the rule under test did the rejecting.
+- **Tests were checked against broken code.** Each guardrail was broken on purpose (a booking function that always fails, the phone regex, the name length, the confirmation step, argument validation, the fallback rule) to confirm the matching test turns red. This caught two tests that passed without asserting anything.
 
 ## What broke first (and how I fixed it)
 
@@ -91,6 +111,6 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 ## Next steps
 
 - Express REST API in front of the booking service, and SQLite instead of in-memory data.
-- Automated tests with Jest (booking rules and the agent loop with a mocked model).
+- Run the tests in GitHub Actions on every pull request.
 - MCP server exposing the same tools.
 - Streaming responses to reduce perceived latency.
