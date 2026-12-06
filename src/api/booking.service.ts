@@ -1,12 +1,19 @@
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
+// Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 
 import {
-  appointments,
-  barbers,
-  services,
+  appointmentsByPhone,
+  bookedForBarber,
   BUSINESS_HOURS,
-  nextAppointmentId,
+  findAppointment,
+  findBarber,
+  findService,
+  insertAppointment,
+  listBarbers,
+  listServices,
+  pool,
+  setAppointmentStatus,
   type Appointment,
   type Weekday,
 } from "./db";
@@ -47,13 +54,11 @@ export interface AppointmentView {
 }
 
 function toView(a: Appointment): AppointmentView {
-  const barber = barbers.find((b) => b.id === a.barberId);
-  const service = services.find((s) => s.id === a.serviceId);
   return {
     id: a.id,
-    barber: barber?.name ?? a.barberId,
-    service: service?.name ?? a.serviceId,
-    priceCOP: service?.priceCOP ?? 0,
+    barber: a.barberName,
+    service: a.serviceName,
+    priceCOP: a.priceCOP,
     clientName: a.clientName,
     clientPhone: a.clientPhone,
     start: formatBogota(a.start),
@@ -63,25 +68,35 @@ function toView(a: Appointment): AppointmentView {
 }
 
 // ---------------------------------------------------------------------------
-// REGLA 2: NO CRUZAR CITAS (la escribes tú)
+// REGLA 2: NO CRUZAR CITAS, ahora en SQL (la escribes tú)
 // ---------------------------------------------------------------------------
 /**
  * Devuelve true si el intervalo [start, end) del barbero se cruza con alguna
  * cita ACTIVA ('booked') de ese MISMO barbero. Las canceladas no cuentan.
+ * Una cita que termina exactamente cuando empieza otra NO se cruza.
  *
- * Una cita que termina exactamente cuando empieza otra NO se cruza
- * (10:00-10:30 y 10:30-11:00 son válidas una después de la otra).
+ * Es la misma lógica de tu versión en memoria, pero ahora la pregunta se la hacemos a Postgres.
  */
-export function hayCruce(barberId: string, start: Date, end: Date): boolean {
-  const cruce = appointments.some(
-    (a) =>
-      a.barberId === barberId &&
-      a.status === "booked" &&
-      start < a.end &&
-      end > a.start,
-  );
+export async function hayCruce(
+  barberId: string,
+  start: Date,
+  end: Date,
+): Promise<boolean> {
+  // TODO(ivan): escribe la consulta y borra el throw.
+  // - Usa SELECT EXISTS (SELECT 1 FROM appointments WHERE ...) AS cruce: devuelve una fila con true o false.
+  // - Columnas: barber_id, status, start_at, end_at.
+  // - Parámetros: $1 = barberId, $2 = start, $3 = end. Nunca pegues los valores dentro del texto.
+  // - La condición del cruce es la misma que ya escribiste en JavaScript.
+  const sql = `TODO`;
+  throw new Error("TODO(ivan): falta la consulta SQL de hayCruce");
 
-  return cruce;
+  const { rows } = await pool.query<{ cruce: boolean }>(sql, [barberId, start, end]);
+  return rows[0]!.cruce;
+}
+
+/** La misma regla en JavaScript, para revisar muchos horarios sin una consulta por cada uno. */
+function seCruzan(start: Date, end: Date, citas: Appointment[]): boolean {
+  return citas.some((a) => start < a.end && end > a.start);
 }
 
 // ---------------------------------------------------------------------------
@@ -117,7 +132,8 @@ function dentroDeHorario(
 // Funciones públicas (las que usan las herramientas del agente)
 // ---------------------------------------------------------------------------
 
-export function listarBarberosYServicios() {
+export async function listarBarberosYServicios() {
+  const [barbers, services] = await Promise.all([listBarbers(), listServices()]);
   return {
     ok: true as const,
     data: {
@@ -139,16 +155,23 @@ export function listarBarberosYServicios() {
 }
 
 /** Horarios de inicio libres para un barbero, un servicio y una fecha 'YYYY-MM-DD'. */
-export function listarHorarios(
+export async function listarHorarios(
   input: { barberId: string; serviceId: string; date: string },
   now: Date = new Date(),
-): Result<{ date: string; barber: string; service: string; slots: string[] }> {
-  const barber = barbers.find((b) => b.id === input.barberId);
+): Promise<Result<{ date: string; barber: string; service: string; slots: string[] }>> {
+  const barber = await findBarber(input.barberId);
   if (!barber)
     return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = services.find((s) => s.id === input.serviceId);
+  const service = await findService(input.serviceId);
   if (!service)
     return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
+
+  // Una sola consulta con las citas del día, en vez de preguntarle a Postgres por cada horario.
+  const citasDelDia = await bookedForBarber(
+    barber.id,
+    bogotaDateTime(input.date, BUSINESS_HOURS.openMin),
+    bogotaDateTime(input.date, BUSINESS_HOURS.closeMin),
+  );
 
   const slots: string[] = [];
   for (
@@ -160,7 +183,7 @@ export function listarHorarios(
     const end = new Date(start.getTime() + service.durationMin * 60_000);
     if (start <= now) continue; // regla 3
     if (dentroDeHorario(barber.workDays, start, end)) continue; // regla 1
-    if (hayCruce(barber.id, start, end)) continue; // regla 2
+    if (seCruzan(start, end, citasDelDia)) continue; // regla 2
     slots.push(formatBogota(start));
   }
   return {
@@ -174,7 +197,7 @@ export function listarHorarios(
   };
 }
 
-export function reservarCita(
+export async function reservarCita(
   input: {
     barberId: string;
     serviceId: string;
@@ -183,11 +206,11 @@ export function reservarCita(
     clientPhone: string;
   },
   now: Date = new Date(),
-): Result<AppointmentView> {
-  const barber = barbers.find((b) => b.id === input.barberId);
+): Promise<Result<AppointmentView>> {
+  const barber = await findBarber(input.barberId);
   if (!barber)
     return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = services.find((s) => s.id === input.serviceId);
+  const service = await findService(input.serviceId);
   if (!service)
     return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
 
@@ -201,46 +224,40 @@ export function reservarCita(
     return fail("IN_PAST", "No se puede reservar en el pasado."); // regla 3
   const fueraDeHorario = dentroDeHorario(barber.workDays, start, end); // regla 1
   if (fueraDeHorario) return fail("OUTSIDE_HOURS", fueraDeHorario);
-  if (hayCruce(barber.id, start, end)) {
+  if (await hayCruce(barber.id, start, end)) {
     return fail(
       "CONFLICT",
       "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
     ); // regla 2
   }
 
-  const appointment: Appointment = {
-    id: nextAppointmentId(),
+  const appointment = await insertAppointment({
     barberId: barber.id,
     serviceId: service.id,
     clientName: input.clientName,
     clientPhone: input.clientPhone,
     start,
     end,
-    status: "booked",
-  };
-  appointments.push(appointment);
+  });
   return { ok: true, data: toView(appointment) };
 }
 
 /** Regla 5: solo se cancela una cita que exista y esté activa. */
-export function cancelarCita(input: {
+export async function cancelarCita(input: {
   appointmentId: string;
-}): Result<AppointmentView> {
-  const appointment = appointments.find((a) => a.id === input.appointmentId);
+}): Promise<Result<AppointmentView>> {
+  const appointment = await findAppointment(input.appointmentId);
   if (!appointment)
     return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
   if (appointment.status !== "booked")
     return fail("ALREADY_CANCELLED", "Esa cita ya estaba cancelada.");
-  appointment.status = "cancelled";
-  return { ok: true, data: toView(appointment) };
+  await setAppointmentStatus(appointment.id, "cancelled");
+  return { ok: true, data: toView({ ...appointment, status: "cancelled" }) };
 }
 
-export function misCitas(input: {
+export async function misCitas(input: {
   clientPhone: string;
-}): Result<AppointmentView[]> {
-  const list = appointments
-    .filter((a) => a.clientPhone === input.clientPhone)
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .map(toView);
-  return { ok: true, data: list };
+}): Promise<Result<AppointmentView[]>> {
+  const list = await appointmentsByPhone(input.clientPhone);
+  return { ok: true, data: list.map(toView) };
 }

@@ -4,7 +4,7 @@
 
 import { ApiError, type GoogleGenAI } from '@google/genai';
 import { BookingAgent, MAX_STEPS } from '../src/agent/agent';
-import { appointments, resetDb } from '../src/api/db';
+import { countAppointments, findAppointment, resetDb } from '../src/api/db';
 
 const NOW = new Date('2026-11-30T12:00:00-05:00'); // lunes, mediodía en Bogotá
 const MARTES = '2026-12-01';
@@ -63,8 +63,8 @@ function resultadoEnviado(generateContent: jest.Mock): unknown {
 
 // ---------------------------------------------------------------------------
 
-beforeEach(() => {
-  resetDb();
+beforeEach(async () => {
+  await resetDb();
   // Solo se finge el reloj (Date). Las promesas y los timers siguen siendo reales.
   jest.useFakeTimers({
     now: NOW,
@@ -83,7 +83,7 @@ describe('confirmación humana', () => {
     const texto = await agent.send('resérvame con Carlos el martes a las 10');
 
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(appointments).toHaveLength(0);
+    expect(await countAppointments()).toBe(0);
     expect(resultadoEnviado(generateContent)).toEqual({ cancelled_by_user: true });
     expect(texto).toBe('Entendido, no reservé nada.');
   });
@@ -97,8 +97,8 @@ describe('confirmación humana', () => {
     await agent.send('resérvame con Carlos el martes a las 10');
 
     expect(confirm.mock.calls[0][0]).toContain('Vas a RESERVAR');
-    expect(appointments).toHaveLength(1);
-    expect(appointments[0]).toMatchObject({ id: 'A001', barberId: 'carlos', status: 'booked' });
+    expect(await countAppointments()).toBe(1);
+    expect(await findAppointment('A001')).toMatchObject({ id: 'A001', barberId: 'carlos', status: 'booked' });
   });
 });
 
@@ -112,7 +112,7 @@ describe('validación antes de ejecutar', () => {
     await agent.send('resérvame, mi cel es 12345');
 
     expect(confirm).not.toHaveBeenCalled();
-    expect(appointments).toHaveLength(0);
+    expect(await countAppointments()).toBe(0);
     expect(resultadoEnviado(generateContent)).toMatchObject({ error: 'invalid_arguments' });
   });
 });

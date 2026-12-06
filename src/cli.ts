@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { GoogleGenAI } from '@google/genai';
 import { BookingAgent } from './agent/agent';
+import { closeDb } from './api/db';
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
@@ -53,3 +54,4 @@ while (true) {
 }
 
 rl.close();
+await closeDb(); // sin esto el proceso se queda abierto por las conexiones a Postgres

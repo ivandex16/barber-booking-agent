@@ -26,12 +26,12 @@ function reserva(overrides: Partial<Parameters<typeof reservarCita>[0]> = {}) {
   };
 }
 
-// Cada prueba empieza sin citas y con el id en A001.
+// Cada prueba empieza sin citas y con el id en A001 (TRUNCATE en Postgres).
 beforeEach(() => resetDb());
 
 describe("reservarCita", () => {
-  test("reserva válida: devuelve la cita con id A001 y la hora de fin calculada", () => {
-    const res = reservarCita(reserva(), NOW);
+  test("reserva válida: devuelve la cita con id A001 y la hora de fin calculada", async () => {
+    const res = await reservarCita(reserva(), NOW);
 
     expect(res.ok).toBe(true);
     if (!res.ok) return; // le dice a TypeScript que de aquí en adelante res.data existe
@@ -39,8 +39,8 @@ describe("reservarCita", () => {
     expect(res.data.end).toBe(`${MARTES}T10:30:00-05:00`); // corte = 30 min
   });
 
-  test("regla 1: a las 8:00 la barbería está cerrada -> OUTSIDE_HOURS", () => {
-    const res = reservarCita(
+  test("regla 1: a las 8:00 la barbería está cerrada -> OUTSIDE_HOURS", async () => {
+    const res = await reservarCita(
       reserva({ start: `${MARTES}T08:00:00-05:00` }),
       NOW,
     );
@@ -48,9 +48,9 @@ describe("reservarCita", () => {
     expect(res).toMatchObject({ ok: false, code: "OUTSIDE_HOURS" });
   });
 
-  test("regla 3: una hora que ya pasó -> IN_PAST", () => {
+  test("regla 3: una hora que ya pasó -> IN_PAST", async () => {
     const despues = new Date(`${MARTES}T15:00:00-05:00`); // "ahora" es el martes a las 3 pm
-    const res = reservarCita(
+    const res = await reservarCita(
       reserva({ start: `${MARTES}T10:00:00-05:00` }),
       despues,
     );
@@ -62,13 +62,13 @@ describe("reservarCita", () => {
 // ---------------------------------------------------------------------------
 // REGLA 2: NO CRUZAR CITAS (las escribes tú)
 // Cambia cada test.todo('...') por test('...', () => { ... }).
-// Pista: reserva la primera cita con reservarCita(reserva(), NOW) y luego prueba la segunda.
-// Para cancelar usa cancelarCita({ appointmentId: 'A001' }).
+// Pista: reserva la primera cita con await reservarCita(reserva(), NOW) y luego prueba la segunda.
+// Para cancelar usa await cancelarCita({ appointmentId: 'A001' }).
 // ---------------------------------------------------------------------------
 describe("regla 2: no cruzar citas", () => {
-  test("10:00-10:30 y luego 10:30-11:00 con el mismo barbero: las dos se reservan", () => {
-    const first = reservarCita(reserva(), NOW);
-    const second = reservarCita(
+  test("10:00-10:30 y luego 10:30-11:00 con el mismo barbero: las dos se reservan", async () => {
+    const first = await reservarCita(reserva(), NOW);
+    const second = await reservarCita(
       reserva({ start: `${MARTES}T10:30:00-05:00` }),
       NOW,
     );
@@ -76,9 +76,9 @@ describe("regla 2: no cruzar citas", () => {
     expect(second.ok).toBe(true);
   });
 
-  test("10:00-10:30 y luego 10:20 con el mismo barbero: la segunda da CONFLICT", () => {
-    const first = reservarCita(reserva(), NOW);
-    const second = reservarCita(
+  test("10:00-10:30 y luego 10:20 con el mismo barbero: la segunda da CONFLICT", async () => {
+    const first = await reservarCita(reserva(), NOW);
+    const second = await reservarCita(
       reserva({ start: `${MARTES}T10:20:00-05:00` }),
       NOW,
     );
@@ -86,31 +86,31 @@ describe("regla 2: no cruzar citas", () => {
     expect(first.ok).toBe(true);
     expect(second).toMatchObject({ ok: false, code: "CONFLICT" });
   });
-  test("Carlos a las 10:00 y Andrés a las 10:00: las dos se reservan", () => {
-    const resCarlos = reservarCita(reserva(), NOW);
-    const resAndres = reservarCita(reserva({ barberId: "andres" }), NOW);
+  test("Carlos a las 10:00 y Andrés a las 10:00: las dos se reservan", async () => {
+    const resCarlos = await reservarCita(reserva(), NOW);
+    const resAndres = await reservarCita(reserva({ barberId: "andres" }), NOW);
     expect(resCarlos.ok).toBe(true);
     expect(resAndres.ok).toBe(true);
   });
 
-  test("si se cancela la cita de las 10:00, otra persona puede reservar a las 10:00", () => {
-    const res = reservarCita(reserva(), NOW);
+  test("si se cancela la cita de las 10:00, otra persona puede reservar a las 10:00", async () => {
+    const res = await reservarCita(reserva(), NOW);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    const cancelAppointment = cancelarCita({ appointmentId: res.data.id });
+    const cancelAppointment = await cancelarCita({ appointmentId: res.data.id });
     expect(cancelAppointment.ok).toBe(true);
     if (!cancelAppointment.ok) return;
 
-    const reBooking = reservarCita(reserva(), NOW);
+    const reBooking = await reservarCita(reserva(), NOW);
     expect(reBooking.ok).toBe(true);
   });
-  test("listarHorarios ya no ofrece las 10:00 después de reservarla", () => {
-    const res = reservarCita(reserva(), NOW);
+  test("listarHorarios ya no ofrece las 10:00 después de reservarla", async () => {
+    const res = await reservarCita(reserva(), NOW);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
-    const listScheduler = listarHorarios(
+    const listScheduler = await listarHorarios(
       {
         barberId: "carlos",
         serviceId: "corte",

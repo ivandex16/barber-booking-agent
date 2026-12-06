@@ -69,7 +69,7 @@ interface ToolDef {
   description: string;
   schema: z.ZodType;
   // Recibe args YA validados por Zod. El cast a cada función es seguro por eso.
-  run: (args: any) => unknown;
+  run: (args: any) => Promise<unknown>;
 }
 
 const TOOLS = {
@@ -172,16 +172,16 @@ export function validateArgs(name: string, rawArgs: unknown): Validation {
   return { ok: true, name, args: parsed.data as Record<string, unknown> };
 }
 
-/** Ejecuta una herramienta con argumentos ya validados. */
-export function runTool(
+/** Ejecuta una herramienta con argumentos ya validados. Es async porque el servicio consulta Postgres. */
+export async function runTool(
   name: ToolName,
   args: Record<string, unknown>,
-): unknown {
-  return TOOLS[name].run(args);
+): Promise<unknown> {
+  return await TOOLS[name].run(args);
 }
 
 /** Valida y ejecuta. Si la validación falla, devuelve el error sin llamar al servicio. */
-export function executeTool(name: string, rawArgs: unknown): unknown {
+export async function executeTool(name: string, rawArgs: unknown): Promise<unknown> {
   const v = validateArgs(name, rawArgs);
-  return v.ok ? runTool(v.name, v.args) : v.output;
+  return v.ok ? await runTool(v.name, v.args) : v.output;
 }
