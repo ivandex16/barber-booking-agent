@@ -96,6 +96,18 @@ How the tests are built:
 - **One broken rule per invalid case.** Each invalid row changes a single field of a valid booking, so a green test means the rule under test did the rejecting.
 - **Tests were checked against broken code.** Each guardrail was broken on purpose (a booking function that always fails, the phone regex, the name length, the confirmation step, argument validation, the fallback rule) to confirm the matching test turns red. This caught two tests that passed without asserting anything.
 
+## Database (PostgreSQL in Docker)
+
+Work in progress: the schema is ready, and the code still uses in-memory data until the next step.
+
+```bash
+docker compose up -d          # Postgres 18 on localhost:5432, runs db/*.sql on first start
+docker compose exec db psql -U barberia -d barberia -c "\d appointments"
+docker compose down -v        # stop and delete the volume (re-runs the schema next time)
+```
+
+The schema in `db/01-schema.sql` repeats the main rules as constraints, so bad data is rejected even if the code has a bug: foreign keys to barbers and services, `CHECK` on the appointment id, phone format, name length, `end_at > start_at` and status, and `TIMESTAMPTZ` for every instant.
+
 ## What broke first (and how I fixed it)
 
 Real problems found while building and testing this project:
@@ -110,7 +122,8 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 
 ## Next steps
 
-- Express REST API in front of the booking service, and SQLite instead of in-memory data.
+- Move the booking service from in-memory data to PostgreSQL (`pg`), with overlap protection in SQL.
+- Express REST API in front of the booking service, and a Dockerfile for it.
 - Run the tests in GitHub Actions on every pull request.
 - MCP server exposing the same tools.
 - Streaming responses to reduce perceived latency.

@@ -17,22 +17,21 @@ CREATE TABLE services (
   price_cop    INTEGER NOT NULL CHECK (price_cop >= 0)
 );
 
--- ---------------------------------------------------------------------------
--- TODO(ivan): tabla appointments
--- ---------------------------------------------------------------------------
--- Columnas (mira la interfaz Appointment en src/api/db.ts):
---   id            texto, llave primaria, formato A001 (pista: CHECK con ~ y una regex)
---   barber_id     texto, obligatorio, debe existir en barbers   (pista: REFERENCES)
---   service_id    texto, obligatorio, debe existir en services
---   client_name   texto, obligatorio, mínimo 2 caracteres         (pista: char_length)
---   client_phone  texto, obligatorio, celular 3 + 9 dígitos       (la misma regex de Zod)
---   start_at      fecha y hora CON zona horaria                   (pista: TIMESTAMPTZ)
---   end_at        igual que start_at, y debe ser mayor que start_at
---   status        texto, obligatorio, por defecto 'booked', solo 'booked' o 'cancelled'
---   created_at    TIMESTAMPTZ, por defecto now()
---
--- Pregunta para pensar: ¿por qué TIMESTAMPTZ y no TIMESTAMP? (recuerda el error de la hora sin offset)
+-- Citas. Cada CHECK repite en la base una regla que Zod ya valida antes (defensa en capas).
+-- TIMESTAMPTZ guarda el instante exacto: '10:00-05:00' nunca se confunde con 10:00 UTC.
+-- La regla de no cruzar citas del mismo barbero llega en la Parte B (consulta SQL + EXCLUDE).
+CREATE TABLE appointments(
+  id              TEXT PRIMARY KEY CHECK (id ~ '^A\d+$' ),
+  barber_id       TEXT NOT NULL REFERENCES barbers ( id ),
+  service_id      TEXT NOT NULL REFERENCES services(id),
+  client_name     TEXT NOT NULL CHECK( CHAR_LENGTH(client_name) >= 2),
+  client_phone    TEXT NOT NULL CHECK(client_phone ~ '^3\d{9}$'),
+  start_at        TIMESTAMPTZ NOT NULL,
+  end_at          TIMESTAMPTZ NOT NULL CHECK( end_at > start_at ),
+  status          TEXT NOT NULL DEFAULT 'booked' CHECK(status IN ('booked', 'cancelled')),
+  created_at      TIMESTAMPTZ DEFAULT NOW()
 
+);
 
 
 -- Datos de ejemplo (ficticios), los mismos de db.ts.
