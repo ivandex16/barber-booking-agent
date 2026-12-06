@@ -1,0 +1,31 @@
+# Postgres para desarrollo local.
+# Arrancar:  docker compose up -d
+# Ver logs:  docker compose logs -f db
+# Entrar:    docker compose exec db psql -U barberia -d barberia
+# Borrar todo (incluido el volumen, vuelve a correr db/*.sql): docker compose down -v
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: barberia-db
+    environment:
+      POSTGRES_USER: barberia
+      POSTGRES_PASSWORD: barberia # solo para desarrollo local, datos ficticios
+      POSTGRES_DB: barberia
+      TZ: America/Bogota
+    ports:
+      - "5432:5432"
+    volumes:
+      # Los datos viven en un volumen con nombre: sobreviven a `docker compose down`.
+      # Desde Postgres 18 el volumen se monta en /var/lib/postgresql (no en .../data).
+      - pgdata:/var/lib/postgresql
+      # Los .sql de esta carpeta corren en orden alfabético, SOLO la primera vez (volumen vacío).
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barberia -d barberia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
