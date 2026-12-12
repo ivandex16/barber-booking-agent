@@ -82,15 +82,22 @@ export async function hayCruce(
   start: Date,
   end: Date,
 ): Promise<boolean> {
-  // TODO(ivan): escribe la consulta y borra el throw.
-  // - Usa SELECT EXISTS (SELECT 1 FROM appointments WHERE ...) AS cruce: devuelve una fila con true o false.
-  // - Columnas: barber_id, status, start_at, end_at.
-  // - Parámetros: $1 = barberId, $2 = start, $3 = end. Nunca pegues los valores dentro del texto.
-  // - La condición del cruce es la misma que ya escribiste en JavaScript.
-  const sql = `TODO`;
-  throw new Error("TODO(ivan): falta la consulta SQL de hayCruce");
+  // EXISTS devuelve una sola fila con true o false. $1, $2 y $3 son parámetros:
+  // los valores viajan aparte (nunca pegados en el texto), así no hay inyección SQL.
+  const sql = `
+    SELECT EXISTS (
+      SELECT 1 FROM appointments
+        WHERE status = 'booked' and
+        barber_id=$1 and $2 < end_at and $3 > start_at
+    )AS cruce
+  
+  `;
 
-  const { rows } = await pool.query<{ cruce: boolean }>(sql, [barberId, start, end]);
+  const { rows } = await pool.query<{ cruce: boolean }>(sql, [
+    barberId,
+    start,
+    end,
+  ]);
   return rows[0]!.cruce;
 }
 
@@ -133,7 +140,10 @@ function dentroDeHorario(
 // ---------------------------------------------------------------------------
 
 export async function listarBarberosYServicios() {
-  const [barbers, services] = await Promise.all([listBarbers(), listServices()]);
+  const [barbers, services] = await Promise.all([
+    listBarbers(),
+    listServices(),
+  ]);
   return {
     ok: true as const,
     data: {
@@ -158,7 +168,9 @@ export async function listarBarberosYServicios() {
 export async function listarHorarios(
   input: { barberId: string; serviceId: string; date: string },
   now: Date = new Date(),
-): Promise<Result<{ date: string; barber: string; service: string; slots: string[] }>> {
+): Promise<
+  Result<{ date: string; barber: string; service: string; slots: string[] }>
+> {
   const barber = await findBarber(input.barberId);
   if (!barber)
     return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
