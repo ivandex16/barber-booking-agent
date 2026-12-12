@@ -1,6 +1,8 @@
 // Prueba los esquemas Zod sin llamar a Gemini.
-// Uso: npm run try:tools
+// Uso: docker compose up -d && npm run try:tools
+// OJO: los casos válidos sí llegan al servicio, así que borra y crea citas en la base local (datos ficticios).
 import { executeTool, functionDeclarations } from '../src/agent/tools';
+import { closeDb, resetDb } from '../src/api/db';
 import { todayInBogota, weekdayOf } from '../src/api/time';
 
 // Próximo martes (la barbería abre ese día y trabajan Carlos y Andrés).
@@ -8,6 +10,8 @@ const today = todayInBogota();
 let d = new Date(`${today}T12:00:00Z`);
 do d = new Date(d.getTime() + 86_400_000); while (weekdayOf(d.toISOString().slice(0, 10)) !== 2);
 const tuesday = d.toISOString().slice(0, 10);
+
+await resetDb();
 
 console.log('--- Lo que ve Gemini (declaraciones) ---');
 console.log(JSON.stringify(functionDeclarations, null, 2));
@@ -30,8 +34,10 @@ const cases: [string, string, unknown, 'valid' | 'invalid'][] = [
 
 console.log('\n--- Validación ---');
 for (const [label, name, args, expected] of cases) {
-  const out = executeTool(name, args) as { error?: string };
+  const out = await executeTool(name, args) as { error?: string };
   const got = out && typeof out === 'object' && 'error' in out && (out.error === 'invalid_arguments' || out.error === 'unknown_tool') ? 'invalid' : 'valid';
   console.log(`${got === expected ? 'OK  ' : 'FAIL'} ${label} -> ${got} (esperado ${expected})`);
   if (got !== expected) console.log('     ', JSON.stringify(out));
 }
+
+await closeDb();

@@ -2,7 +2,7 @@
 // validateArgs solo valida: no ejecuta nada ni llama a Gemini.
 
 import { executeTool, validateArgs } from "../src/agent/tools";
-import { appointments, resetDb } from "../src/api/db";
+import { countAppointments, resetDb } from "../src/api/db";
 
 const MARTES = "2026-12-01";
 const RESERVA_OK = {
@@ -76,13 +76,13 @@ describe("validateArgs", () => {
 describe("executeTool", () => {
   beforeEach(() => resetDb());
 
-  test("si la validación falla, no llega al servicio: no se crea ninguna cita", () => {
-    const out = executeTool("reservarCita", {
+  test("si la validación falla, no llega al servicio: no se crea ninguna cita", async () => {
+    const out = await executeTool("reservarCita", {
       ...RESERVA_OK,
       clientPhone: "12345",
     });
 
     expect(out).toMatchObject({ error: "invalid_arguments" });
-    expect(appointments).toHaveLength(0);
+    expect(await countAppointments()).toBe(0);
   });
 });

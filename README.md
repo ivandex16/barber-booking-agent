@@ -33,7 +33,7 @@ Key idea: **the model decides what to do; the code decides whether it can be don
 
 ## Tech stack
 
-Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, Jest with `ts-jest`. Data is in memory.
+Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, PostgreSQL 18 in Docker (`pg` driver), Jest with `ts-jest`.
 
 ## Tools exposed to the model
 
@@ -62,6 +62,7 @@ The Gemini declarations are generated from the Zod schemas with `z.toJSONSchema(
 git clone https://github.com/ivandex16/barber-booking-agent.git
 cd barber-booking-agent
 npm install
+docker compose up -d     # PostgreSQL 18 with the schema and sample data
 cp .env.example .env      # then set GEMINI_API_KEY (and optionally GEMINI_FALLBACK_MODEL)
 npm run agent
 ```
@@ -69,8 +70,8 @@ npm run agent
 Other scripts:
 
 ```bash
-npm test              # Jest suite (no network, no API key)
-npm run try:booking   # checks the booking rules without calling Gemini
+npm test              # Jest suite (needs the Postgres container, no API key)
+npm run try:booking   # checks the booking rules without calling Gemini (resets local appointments)
 npm run try:tools     # checks the Zod schemas without calling Gemini
 npm run typecheck
 ```
@@ -79,7 +80,9 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 34 tests in a few seconds. None of them calls Gemini or needs an API key.
+`npm test` runs 34 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+
+Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
 | File | What it covers |
 | --- | --- |
@@ -92,13 +95,11 @@ How the tests are built:
 
 - **Fake model, real code.** `generateContent` is replaced with a `jest.fn()` that returns scripted responses (a tool call, text, or an `ApiError`). The tests check what the agent does with each response, not what Gemini says.
 - **Fixed clock.** Booking tests pass a fixed `now`, and the agent tests fake `Date` only, so results don't depend on the day the suite runs.
-- **Clean state.** `resetDb()` runs before each test, so every test starts with no appointments.
+- **Clean state.** `resetDb()` runs `TRUNCATE` and restarts the id sequence before each test, so every test starts with no appointments and the next id is `A001`.
 - **One broken rule per invalid case.** Each invalid row changes a single field of a valid booking, so a green test means the rule under test did the rejecting.
 - **Tests were checked against broken code.** Each guardrail was broken on purpose (a booking function that always fails, the phone regex, the name length, the confirmation step, argument validation, the fallback rule) to confirm the matching test turns red. This caught two tests that passed without asserting anything.
 
 ## Database (PostgreSQL in Docker)
-
-Work in progress: the schema is ready, and the code still uses in-memory data until the next step.
 
 ```bash
 docker compose up -d          # Postgres 18 on localhost:5432, runs db/*.sql on first start
@@ -107,6 +108,8 @@ docker compose down -v        # stop and delete the volume (re-runs the schema n
 ```
 
 The schema in `db/01-schema.sql` repeats the main rules as constraints, so bad data is rejected even if the code has a bug: foreign keys to barbers and services, `CHECK` on the appointment id, phone format, name length, `end_at > start_at` and status, and `TIMESTAMPTZ` for every instant.
+
+The code talks to Postgres through a `pg` connection pool in `src/api/db.ts`, always with parameters (`$1`, `$2`), never by pasting values into SQL. Appointment ids (`A001`, `A002`...) come from a Postgres sequence. `listarHorarios` loads the barber's appointments for the day in one query and checks every slot in memory, instead of one query per slot.
 
 ## What broke first (and how I fixed it)
 
@@ -122,7 +125,6 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 
 ## Next steps
 
-- Move the booking service from in-memory data to PostgreSQL (`pg`), with overlap protection in SQL.
 - Express REST API in front of the booking service, and a Dockerfile for it.
 - Run the tests in GitHub Actions on every pull request.
 - MCP server exposing the same tools.
