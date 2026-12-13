@@ -8,7 +8,7 @@
 //   4. Los resultados vuelven al modelo y se repite, con un máximo de MAX_STEPS pasos.
 
 import { ApiError, GoogleGenAI, type Content, type FunctionCall, type GenerateContentResponse, type Part } from '@google/genai';
-import { appointments, barbers, services } from '../api/db';
+import { findAppointment, findBarber, findService } from '../api/db';
 import { TIME_ZONE, todayInBogota } from '../api/time';
 import { functionDeclarations, REQUIRES_CONFIRMATION, runTool, validateArgs, type ToolName } from './tools';
 
@@ -67,10 +67,10 @@ function formatFechaHora(iso: string): string {
   }).format(new Date(iso));
 }
 
-export function buildConfirmationSummary(name: ToolName, args: Record<string, unknown>): string {
+export async function buildConfirmationSummary(name: ToolName, args: Record<string, unknown>): Promise<string> {
   if (name === 'reservarCita') {
-    const barber = barbers.find((b) => b.id === args.barberId);
-    const service = services.find((s) => s.id === args.serviceId);
+    const barber = await findBarber(String(args.barberId));
+    const service = await findService(String(args.serviceId));
     return [
       'Vas a RESERVAR esta cita:',
       `  Barbero:  ${barber?.name ?? String(args.barberId)}`,
@@ -81,14 +81,12 @@ export function buildConfirmationSummary(name: ToolName, args: Record<string, un
     ].join('\n');
   }
   if (name === 'cancelarCita') {
-    const a = appointments.find((x) => x.id === args.appointmentId);
+    const a = await findAppointment(String(args.appointmentId));
     if (!a) return `Vas a CANCELAR la cita ${String(args.appointmentId)}.`;
-    const barber = barbers.find((b) => b.id === a.barberId);
-    const service = services.find((s) => s.id === a.serviceId);
     return [
       `Vas a CANCELAR la cita ${a.id}:`,
-      `  Barbero:  ${barber?.name ?? a.barberId}`,
-      `  Servicio: ${service?.name ?? a.serviceId}`,
+      `  Barbero:  ${a.barberName}`,
+      `  Servicio: ${a.serviceName}`,
       `  Fecha:    ${formatFechaHora(a.start.toISOString())}`,
       `  Cliente:  ${a.clientName} (${a.clientPhone})`,
     ].join('\n');
@@ -221,7 +219,7 @@ export class BookingAgent {
     }
 
     if (REQUIRES_CONFIRMATION.has(v.name)) {
-      const ok = await this.confirm(buildConfirmationSummary(v.name, v.args));
+      const ok = await this.confirm(await buildConfirmationSummary(v.name, v.args));
       if (!ok) {
         this.log(`${v.name} -> cancelada por el usuario`);
         return { cancelled_by_user: true };
@@ -229,7 +227,7 @@ export class BookingAgent {
     }
 
     const t0 = Date.now();
-    const output = runTool(v.name, v.args);
+    const output = await runTool(v.name, v.args);
     this.log(`${v.name}(${JSON.stringify(v.args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
     return output;
   }

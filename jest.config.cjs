@@ -16,6 +16,12 @@ module.exports = {
       },
     ],
   },
-  // Ninguna prueba puede tardar mucho: no hay red ni Gemini real.
+  // Las pruebas usan un Postgres real (base barberia_test). Ver tests/setup/.
+  globalSetup: '<rootDir>/tests/setup/global-setup.ts',
+  setupFiles: ['<rootDir>/tests/setup/env.ts'],
+  setupFilesAfterEnv: ['<rootDir>/tests/setup/close-db.ts'],
+  // Todos los archivos comparten la misma base: corren uno tras otro, no en paralelo.
+  maxWorkers: 1,
+  // Ninguna prueba puede tardar mucho: no hay Gemini real, y Postgres corre en local.
   testTimeout: 5000,
 };
