@@ -37,13 +37,13 @@ services:
       - "${API_PORT:-3000}:3000"
     environment:
       TZ: America/Bogota
-      # TODO(ivan): DATABASE_URL
-      #   Mismo usuario, clave y base que en .env.example, PERO el host no es "localhost".
-      #   Dentro de Docker, "localhost" es el propio contenedor de la API, no tu PC.
-      #   Cada servicio de este archivo se puede alcanzar por su NOMBRE. ¿Cómo se llama el de Postgres?
-    # TODO(ivan): depends_on
-    #   La API no debe arrancar hasta que Postgres esté "healthy" (mira el healthcheck de db).
-    #   Pista: depends_on: -> nombre del servicio -> condition: service_healthy
+      # Dentro de Docker, "localhost" es el propio contenedor de la API.
+      # Los servicios de este archivo se encuentran por su nombre: Postgres es "db".
+      DATABASE_URL: postgres://barberia:barberia@db:5432/barberia
+    # No arranca hasta que el healthcheck de db diga "healthy".
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
