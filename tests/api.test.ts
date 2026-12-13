@@ -82,12 +82,33 @@ describe("reservar", () => {
     expect(res.body.error).toBe("INVALID_JSON");
   });
 
-  // ---------------------------------------------------------------------------
-  // TODO(ivan): estas dependen de tu httpStatusFor (src/api/http-errors.ts).
-  // Cambia cada test.todo('...') por test('...', async () => { ... }).
-  // ---------------------------------------------------------------------------
-  test.todo("misma hora con el mismo barbero dos veces -> la segunda da 409 CONFLICT");
-  test.todo("reservar a las 8:00 (cerrado) -> 422 OUTSIDE_HOURS");
+  // Estas dependen de httpStatusFor (src/api/http-errors.ts).
+  test("misma hora con el mismo barbero dos veces -> la segunda da 409 CONFLICT", async () => {
+    const first = await request(app).post("/appointments").send(reserva());
+    const second = await request(app).post("/appointments").send(reserva({ clientName: "Otra Persona" }));
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe("CONFLICT");
+  });
+
+  test("reservar a las 8:00 (cerrado) -> 422 OUTSIDE_HOURS", async () => {
+    const res = await request(app)
+      .post("/appointments")
+      .send(reserva({ start: `${MARTES}T08:00:00-05:00` }));
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("OUTSIDE_HOURS");
+  });
+
+  test("reservar en el pasado -> 422 IN_PAST", async () => {
+    const res = await request(app)
+      .post("/appointments")
+      .send(reserva({ start: "2020-01-07T10:00:00-05:00" }));
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("IN_PAST");
+  });
 });
 
 describe("cancelar y consultar", () => {
@@ -98,8 +119,35 @@ describe("cancelar y consultar", () => {
     expect(res.body).toHaveLength(1);
   });
 
-  // TODO(ivan)
-  test.todo("cancelar A001 recién creada -> 200 y status cancelled");
-  test.todo("cancelar A999 (no existe) -> 404 NOT_FOUND");
-  test.todo("cancelar dos veces la misma cita -> la segunda da 409 ALREADY_CANCELLED");
+  test("cancelar A001 recién creada -> 200 y status cancelled", async () => {
+    await request(app).post("/appointments").send(reserva());
+    const res = await request(app).post("/appointments/A001/cancel");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: "A001", status: "cancelled" });
+  });
+
+  test("cancelar A999 (no existe) -> 404 NOT_FOUND", async () => {
+    const res = await request(app).post("/appointments/A999/cancel");
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("NOT_FOUND");
+  });
+
+  test("cancelar dos veces la misma cita -> la segunda da 409 ALREADY_CANCELLED", async () => {
+    await request(app).post("/appointments").send(reserva());
+    const first = await request(app).post("/appointments/A001/cancel");
+    const second = await request(app).post("/appointments/A001/cancel");
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe("ALREADY_CANCELLED");
+  });
+
+  test("cancelar con un id mal formado -> 400 sin llegar al servicio", async () => {
+    const res = await request(app).post("/appointments/hola/cancel");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_arguments");
+  });
 });

@@ -5,16 +5,25 @@
 import type { ErrorCode } from "./booking.service";
 
 /**
- * TODO(ivan): devuelve el status HTTP de cada código.
- * Guía rápida de status:
- *   400 Bad Request   -> el cliente mandó datos que no sirven
- *   404 Not Found     -> lo que pide no existe
- *   409 Conflict      -> la petición choca con el estado actual (algo ya ocupado o ya hecho)
- *   422 Unprocessable -> los datos tienen buena forma, pero rompen una regla del negocio
- * Pista: un switch (code) { case "NOT_FOUND": return 404; ... }
- * TypeScript te avisa si te falta algún código cuando la función debe devolver number en todos los casos.
+ * Status HTTP de cada código (lo escribió ivan):
+ *   404 -> no existe (barbero, servicio o cita)
+ *   400 -> la fecha no se puede leer
+ *   422 -> la petición rompe una regla del negocio y nunca va a funcionar así (fuera de horario, en el pasado)
+ *   409 -> choca con lo que ya está guardado (horario ocupado, cita ya cancelada)
  */
 export function httpStatusFor(code: ErrorCode): number {
-  void code;
-  return 500; // TODO(ivan): borra esto y escribe el switch
+  switch (code) {
+    case "NOT_FOUND":
+      return 404;
+    case "INVALID_INPUT":
+      return 400;
+    case "OUTSIDE_HOURS":
+      return 422;
+    case "IN_PAST":
+      return 422;
+    case "CONFLICT":
+      return 409;
+    case "ALREADY_CANCELLED":
+      return 409;
+  }
 }

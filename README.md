@@ -81,7 +81,7 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 38 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+`npm test` runs 53 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
@@ -119,7 +119,7 @@ npm run api               # http://localhost:3000
 | `GET /appointments?clientPhone=` | A client's appointments | 200 |
 | `POST /appointments/:id/cancel` | Cancels an appointment (it is kept as `cancelled`) | 200 |
 
-Errors are JSON: `400` for invalid input or broken JSON, `404` for unknown ids or routes, and the business errors from the service are mapped in `src/api/http-errors.ts`. Unexpected errors return a generic `500` and are only logged on the server.
+Errors are JSON: `400` for invalid input or broken JSON, `404` for unknown ids or routes, and the business errors from the service are mapped in `src/api/http-errors.ts`: `404` not found, `422` for a request that breaks a business rule (outside hours, in the past), `409` for a clash with saved data (slot taken, already cancelled). Unexpected errors return a generic `500` and are only logged on the server.
 
 ## Database (PostgreSQL in Docker)
 
