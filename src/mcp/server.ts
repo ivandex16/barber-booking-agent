@@ -23,20 +23,28 @@ import {
 } from "../api/schemas";
 
 // ---------------------------------------------------------------------------
-// TODO(ivan): descripciones de las herramientas
+// Descripciones de las herramientas
 // ---------------------------------------------------------------------------
 // La descripción es lo único que lee el modelo para decidir CUÁNDO usar cada herramienta
-// y QUÉ mandarle. Es "prompt" igual que en src/agent/tools.ts (puedes mirarlas allá).
-// Para MCP piensa en un modelo que NO conoce tu barbería: ¿qué necesita saber?
-// Una ya está hecha como ejemplo.
+// y QUÉ mandarle. Es "prompt" igual que en src/agent/tools.ts.
+// Están escritas para un modelo que NO conoce la barbería.
 export const DESCRIPTIONS = {
   listarBarberosYServicios:
     "Lista los barberos (id, nombre, días de trabajo) y los servicios (id, nombre, duración, precio en COP) " +
     "de la barbería. Úsala primero para conocer los ids válidos. Horario: martes a sábado, 9:00 a 19:00, hora de Bogotá.",
-  listarHorarios: "TODO(ivan)",
-  reservarCita: "TODO(ivan)",
-  cancelarCita: "TODO(ivan)",
-  misCitas: "TODO(ivan)",
+  listarHorarios:
+    "Devuelve las horas de inicio libres de un barbero para un servicio en una fecha (formato YYYY-MM-DD, hora de Bogotá). " +
+    "Cada hora viene en ISO 8601 con offset -05:00. Nunca inventes horarios: consúltalos siempre con esta herramienta.",
+  reservarCita:
+    "Reserva una cita. start debe ser una de las horas que devolvió listarHorarios, en ISO 8601 con offset " +
+    "(ej. 2026-12-15T10:00:00-05:00); la hora de fin la calcula el sistema según el servicio. " +
+    "Pide al cliente su nombre y su celular colombiano de 10 dígitos antes de usarla. Nunca asumas el servicio ni el barbero.",
+  cancelarCita:
+    "Cancela una cita activa por su id (formato A001). La cita no se borra: queda como cancelada y el horario se libera. " +
+    "Si no conoces el id, búscalo primero con misCitas usando el celular del cliente.",
+  misCitas:
+    "Lista todas las citas (activas y canceladas) de un cliente, ordenadas por fecha, a partir de su celular " +
+    "colombiano de 10 dígitos (ej. 3001234567). Úsala para responder '¿qué citas tengo?' o para encontrar el id antes de cancelar.",
 };
 
 /** Convierte el Result del servicio en la respuesta MCP: texto JSON, e isError si falló. */
