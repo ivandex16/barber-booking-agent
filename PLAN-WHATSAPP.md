@@ -96,7 +96,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 
 | # | Tarea | Listo cuando |
 | --- | --- | --- |
-| A1 | `03-whatsapp.sql` + `sessions.service.ts` (crear, leer, consumir token) | Tests: token vencido → 410, usado → 410, reserva con token válido → 201 |
+| A1 ✅ | `sessions.service.ts` (crear, leer, consumir token con `FOR UPDATE`), `GET /sessions/:token`, `POST /sessions/:token/appointments`, `scripts/new-session.ts` | Tests: token vencido → 410, usado → 410, reserva con token válido → 201 |
 | A2 | `src/whatsapp/client.ts`: `sendText`, `sendButtons`, `sendCtaUrl`, `sendImage` con `fetch` a Graph API | Test con `fetch` simulado verifica el JSON que se envía |
 | A3 | `src/whatsapp/webhook.ts`: verificación GET, firma `X-Hub-Signature-256`, responder 200 rápido, idempotencia por `wamid` | Test: firma inválida → 401, mismo `wamid` dos veces → se procesa una |
 | A4 | Flujo: saludo → botones (Agendar / Ubicación / Ayuda) → `cta_url` con enlace + token | Desde tu WhatsApp llega el enlace |

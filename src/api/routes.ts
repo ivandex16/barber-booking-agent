@@ -12,11 +12,12 @@ import {
   listarHorarios,
   misCitas,
   reservarCita,
-  type Result,
 } from "./booking.service";
+import { SessionBookingBody, SessionParams } from "./contract";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
 import { httpStatusFor } from "./http-errors";
+import { leerSesion, reservarConSesion, type SessionResult } from "./sessions.service";
 import {
   CancelarCitaArgs,
   ListarHorariosArgs,
@@ -37,7 +38,8 @@ function parse<T>(schema: z.ZodType<T>, input: unknown, res: Response): T | null
 }
 
 /** Envía el resultado del servicio: data con el status de éxito, o el error con su status HTTP. */
-function send<T>(res: Response, result: Result<T>, okStatus = 200): void {
+// SessionResult incluye los errores de booking.service y los de sesión (SESSION_EXPIRED...).
+function send<T>(res: Response, result: SessionResult<T>, okStatus = 200): void {
   if (result.ok) {
     res.status(okStatus).json(result.data);
   } else {
@@ -87,4 +89,25 @@ router.post("/appointments/:appointmentId/cancel", async (req, res) => {
   const args = parse(CancelarCitaArgs, req.params, res);
   if (!args) return;
   send(res, await cancelarCita(args));
+});
+
+// ---------------------------------------------------------------------------
+// Sesiones de reserva: el enlace que manda el bot de WhatsApp (A1 de PLAN-WHATSAPP.md).
+// La web nunca envía el teléfono: sale de la sesión.
+// ---------------------------------------------------------------------------
+
+// GET /sessions/<token>  -> { clientName, expiresAt }
+router.get("/sessions/:token", async (req, res) => {
+  const params = parse(SessionParams, req.params, res);
+  if (!params) return;
+  send(res, await leerSesion(params.token));
+});
+
+// POST /sessions/<token>/appointments  { barberId, serviceId, start }
+router.post("/sessions/:token/appointments", async (req, res) => {
+  const params = parse(SessionParams, req.params, res);
+  if (!params) return;
+  const body = parse(SessionBookingBody, req.body, res);
+  if (!body) return;
+  send(res, await reservarConSesion(params.token, body), 201);
 });

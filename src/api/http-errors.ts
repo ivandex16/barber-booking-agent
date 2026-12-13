@@ -3,6 +3,7 @@
 // La API decide qué status responde. El agente y el servidor MCP no usan este archivo.
 
 import type { ErrorCode } from "./booking.service";
+import type { SessionErrorCode } from "./contract";
 
 /**
  * Status HTTP de cada código (lo escribió ivan):
@@ -10,8 +11,9 @@ import type { ErrorCode } from "./booking.service";
  *   400 -> la fecha no se puede leer
  *   422 -> la petición rompe una regla del negocio y nunca va a funcionar así (fuera de horario, en el pasado)
  *   409 -> choca con lo que ya está guardado (horario ocupado, cita ya cancelada)
+ *   410 -> el enlace de reserva existió pero ya no sirve (vencido o usado)
  */
-export function httpStatusFor(code: ErrorCode): number {
+export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
   switch (code) {
     case "NOT_FOUND":
       return 404;
@@ -25,5 +27,10 @@ export function httpStatusFor(code: ErrorCode): number {
       return 409;
     case "ALREADY_CANCELLED":
       return 409;
+    case "SESSION_NOT_FOUND":
+      return 404;
+    case "SESSION_EXPIRED":
+    case "SESSION_USED":
+      return 410;
   }
 }
