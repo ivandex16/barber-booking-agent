@@ -1,0 +1,57 @@
+# CI: en cada pull request y en cada push a main, GitHub Actions
+# revisa tipos, compila y corre las pruebas contra un Postgres real.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Si subes otro commit al mismo PR, cancela la corrida vieja.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Un contenedor de Postgres que vive mientras dura el job.
+    # Es el mismo servicio "db" de docker-compose.yml, traducido a Actions.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: barberia
+          POSTGRES_PASSWORD: barberia # solo para CI, datos ficticios
+          POSTGRES_DB: barberia
+          TZ: America/Bogota
+        ports:
+          - 5432:5432
+        # Actions espera a que el healthcheck pase antes de correr los pasos.
+        options: >-
+          --health-cmd "pg_isready -U barberia -d barberia"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # tests/setup/global-setup.ts crea barberia_test aquí y le aplica db/*.sql.
+      TEST_DATABASE_URL: postgres://barberia:barberia@localhost:5432/barberia_test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test

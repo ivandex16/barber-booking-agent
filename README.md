@@ -1,5 +1,7 @@
 # Barber Booking Agent
 
+[![CI](https://github.com/ivandex16/barber-booking-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ivandex16/barber-booking-agent/actions/workflows/ci.yml)
+
 A console chat agent that books barbershop appointments in natural language, built with **Gemini function calling** (`@google/genai`) on top of a small TypeScript booking service.
 
 > Personal demo project with fictional data (barbers, services and clients are made up).
@@ -84,6 +86,8 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 `npm test` runs 59 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
+
+**CI.** GitHub Actions (`.github/workflows/ci.yml`) runs `typecheck`, `build` and the full suite on every pull request and every push to `main`. The job starts a `postgres:18-alpine` service container, waits for its `pg_isready` healthcheck, and points `TEST_DATABASE_URL` at it, so CI uses the same schema files and the same Postgres version as local development. No API key is needed.
 
 | File | What it covers |
 | --- | --- |
@@ -185,5 +189,4 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 
 ## Next steps
 
-- Run the tests in GitHub Actions on every pull request.
 - Streaming responses to reduce perceived latency.
