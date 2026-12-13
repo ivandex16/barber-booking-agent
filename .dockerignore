@@ -1,0 +1,10 @@
+# Lo que NO se manda a Docker al construir la imagen (más rápido y sin secretos).
+node_modules
+dist
+.git
+.env
+.env.*
+tests
+scripts
+*.log
+GUIA.md
