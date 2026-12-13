@@ -76,6 +76,16 @@ describe("regla 2: no cruzar citas", () => {
     expect(second.ok).toBe(true);
   });
 
+  test("10:30-11:00 y luego 10:00-10:30 con el mismo barbero: las dos se reservan", async () => {
+    const first = await reservarCita(
+      reserva({ start: `${MARTES}T10:30:00-05:00` }),
+      NOW,
+    );
+    const second = await reservarCita(reserva(), NOW);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+  });
+
   test("10:00-10:30 y luego 10:20 con el mismo barbero: la segunda da CONFLICT", async () => {
     const first = await reservarCita(reserva(), NOW);
     const second = await reservarCita(

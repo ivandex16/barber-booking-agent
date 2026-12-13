@@ -80,14 +80,14 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 34 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+`npm test` runs 35 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
 | File | What it covers |
 | --- | --- |
 | `tests/time.test.ts` | Bogotá date helpers, including the "today in UTC" bug (What broke first #1) |
-| `tests/booking.service.test.ts` | Business rules: business hours, no bookings in the past, no overlapping appointments (back-to-back is fine, a cancelled slot is freed, another barber can take the same time) |
+| `tests/booking.service.test.ts` | Business rules: business hours, no bookings in the past, no overlapping appointments (back-to-back is fine in either order, a cancelled slot is freed, another barber can take the same time) |
 | `tests/tools.test.ts` | The Zod schemas as a `test.each` table of valid and invalid tool calls, and a check that invalid arguments never reach the booking service |
 | `tests/agent.test.ts` | The agent loop with a fake Gemini client: no booking without confirmation, invalid arguments are never executed, the 6-step limit, and the fallback model (503 switches, 400 does not) |
 
