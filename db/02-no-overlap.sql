@@ -6,23 +6,11 @@
 -- con un "&&" (se solapan) sobre rangos de tiempo.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
--- ---------------------------------------------------------------------------
--- TODO(ivan): restricción EXCLUDE
--- ---------------------------------------------------------------------------
--- Una EXCLUDE dice: "no puede haber DOS filas donde TODAS estas comparaciones den true".
--- Forma general:
---   ALTER TABLE tabla
---     ADD CONSTRAINT nombre
---     EXCLUDE USING gist (columna1 WITH operador1, expresion2 WITH operador2)
---     WHERE (condicion);
---
--- Lo que necesitas:
---   - nombre: appointments_no_overlap
---   - mismo barbero:       barber_id WITH =
---   - horarios que se cruzan: tstzrange(start_at, end_at) WITH &&
---       tstzrange(a, b) es el rango [a, b): incluye el inicio y NO el fin,
---       así 10:00-10:30 y 10:30-11:00 NO se solapan (igual que tu hayCruce).
---   - solo citas activas: WHERE (status = '...')
---
--- Pista para probar en psql: SELECT tstzrange('2026-12-01 10:00-05', '2026-12-01 10:30-05')
---                                && tstzrange('2026-12-01 10:30-05', '2026-12-01 11:00-05');  -- false
+-- "No puede haber dos citas ACTIVAS donde el barbero sea igual (=) Y los horarios se solapen (&&)."
+-- Postgres compara cada cita nueva contra las existentes. tstzrange(a, b) es [a, b):
+-- 10:00-10:30 y 10:30-11:00 no se solapan, igual que en hayCruce.
+ALTER TABLE appointments
+    ADD CONSTRAINT appointments_no_overlap
+    EXCLUDE USING gist ( barber_id WITH =, tstzrange(start_at, end_at)
+    WITH &&)
+    WHERE ( status = 'booked');

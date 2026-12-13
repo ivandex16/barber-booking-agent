@@ -50,6 +50,7 @@ The Gemini declarations are generated from the Zod schemas with `z.toJSONSchema(
 ## Guardrails
 
 - **Deterministic business rules:** inside business hours (Tue–Sat, 9:00–19:00 Bogotá) and the barber's working days, no overlapping active appointments for the same barber, no bookings in the past, end time computed from the service duration, only active appointments can be cancelled.
+- **Database constraints as the last line of defense:** `CHECK`s, foreign keys, and an `EXCLUDE USING gist` constraint that rejects overlapping active appointments for the same barber, even when two bookings arrive at the same moment and both pass the code check (error `23P01`, returned as `CONFLICT`).
 - **Argument validation with Zod** before any tool runs (IDs as enums, ISO dates, datetimes with offset, phone format).
 - **Human confirmation in code**, not just in the prompt.
 - **Step limit** of 6 model calls per message.
@@ -80,7 +81,7 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 35 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+`npm test` runs 38 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
@@ -111,6 +112,8 @@ The schema in `db/01-schema.sql` repeats the main rules as constraints, so bad d
 
 The code talks to Postgres through a `pg` connection pool in `src/api/db.ts`, always with parameters (`$1`, `$2`), never by pasting values into SQL. Appointment ids (`A001`, `A002`...) come from a Postgres sequence. `listarHorarios` loads the barber's appointments for the day in one query and checks every slot in memory, instead of one query per slot.
 
+`db/02-no-overlap.sql` closes a race condition: `reservarCita` checks for overlaps and then inserts, so two concurrent requests for the same slot could both pass the check. The `EXCLUDE` constraint makes Postgres reject the second insert, and the service maps that error to `CONFLICT`.
+
 ## What broke first (and how I fixed it)
 
 Real problems found while building and testing this project:
@@ -120,6 +123,7 @@ Real problems found while building and testing this project:
 3. **Times without an offset changed meaning by machine.** `2026-12-01T10:00:00` (no offset) was parsed in the machine's time zone; on a UTC machine it became 5:00 AM in Bogotá and the user got a confusing "outside business hours" error. *Fix:* `z.iso.datetime({ offset: true })` rejects it, and the model resends the time with `-05:00`.
 4. **Gemini returned 503 "high demand" and one retry was not enough.** *Fix:* enabled the SDK's built-in exponential backoff (`httpOptions.retryOptions`) and added an optional fallback model. To avoid mixing models inside a tool-calling turn, the fallback only kicks in at the first step of a turn, only once per session, and the previous model's thought signatures are stripped from the history when it switches.
 5. **The model assumed a service.** When the user said "con Carlos para hoy a las 4 pm" without choosing a service, the model picked "corte" on its own. The confirmation step caught it before booking, but it should ask. *Fix:* added an explicit prompt rule to never assume the service or the barber.
+6. **Two simultaneous bookings both got the same slot.** After moving to PostgreSQL, a test that fires two bookings for Carlos at 10:00 with `Promise.all` sometimes saved both (`A001` and `A002`, same barber, same time). Both requests ran the overlap check before either one inserted. *Fix:* an `EXCLUDE USING gist` constraint in Postgres (`db/02-no-overlap.sql`) rejects the second insert with error `23P01`, which the service returns as `CONFLICT`. A deterministic test inserts the overlapping row directly to prove the database blocks it.
 
 Observed latency with the fallback model: 1–15 s per model step, so a booking takes several seconds end to end.
 
