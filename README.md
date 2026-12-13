@@ -33,7 +33,7 @@ Key idea: **the model decides what to do; the code decides whether it can be don
 
 ## Tech stack
 
-Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, PostgreSQL 18 in Docker (`pg` driver), Jest with `ts-jest`.
+Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, PostgreSQL 18 in Docker (`pg` driver), Express 5, Jest with `ts-jest` and supertest.
 
 ## Tools exposed to the model
 
@@ -81,7 +81,7 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 38 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+`npm test` runs 53 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
@@ -90,6 +90,7 @@ Before the suite, Jest creates a separate `barberia_test` database in the same c
 | `tests/time.test.ts` | Bogotá date helpers, including the "today in UTC" bug (What broke first #1) |
 | `tests/booking.service.test.ts` | Business rules: business hours, no bookings in the past, no overlapping appointments (back-to-back is fine in either order, a cancelled slot is freed, another barber can take the same time) |
 | `tests/tools.test.ts` | The Zod schemas as a `test.each` table of valid and invalid tool calls, and a check that invalid arguments never reach the booking service |
+| `tests/api.test.ts` | The HTTP API with supertest: status codes and JSON errors for each route, without opening a port |
 | `tests/agent.test.ts` | The agent loop with a fake Gemini client: no booking without confirmation, invalid arguments are never executed, the 6-step limit, and the fallback model (503 switches, 400 does not) |
 
 How the tests are built:
@@ -99,6 +100,26 @@ How the tests are built:
 - **Clean state.** `resetDb()` runs `TRUNCATE` and restarts the id sequence before each test, so every test starts with no appointments and the next id is `A001`.
 - **One broken rule per invalid case.** Each invalid row changes a single field of a valid booking, so a green test means the rule under test did the rejecting.
 - **Tests were checked against broken code.** Each guardrail was broken on purpose (a booking function that always fails, the phone regex, the name length, the confirmation step, argument validation, the fallback rule) to confirm the matching test turns red. This caught two tests that passed without asserting anything.
+
+## REST API
+
+The same booking service is also exposed over HTTP with Express 5. Routes validate input with the same Zod schemas the agent uses (`src/api/schemas.ts`), so the model and an HTTP client are held to the same rules.
+
+```bash
+docker compose up -d
+npm run api               # http://localhost:3000
+```
+
+| Method and path | What it does | Success |
+| --- | --- | --- |
+| `GET /health` | Checks that Postgres answers | 200 |
+| `GET /barbers` | Barbers, services and opening hours | 200 |
+| `GET /slots?barberId=&serviceId=&date=` | Free start times for a day | 200 |
+| `POST /appointments` | Books an appointment (JSON body) | 201 |
+| `GET /appointments?clientPhone=` | A client's appointments | 200 |
+| `POST /appointments/:id/cancel` | Cancels an appointment (it is kept as `cancelled`) | 200 |
+
+Errors are JSON: `400` for invalid input or broken JSON, `404` for unknown ids or routes, and the business errors from the service are mapped in `src/api/http-errors.ts`: `404` not found, `422` for a request that breaks a business rule (outside hours, in the past), `409` for a clash with saved data (slot taken, already cancelled). Unexpected errors return a generic `500` and are only logged on the server.
 
 ## Database (PostgreSQL in Docker)
 
@@ -129,7 +150,7 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 
 ## Next steps
 
-- Express REST API in front of the booking service, and a Dockerfile for it.
+- A Dockerfile for the API, so `docker compose up` starts everything.
 - Run the tests in GitHub Actions on every pull request.
 - MCP server exposing the same tools.
 - Streaming responses to reduce perceived latency.
