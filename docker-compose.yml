@@ -1,5 +1,6 @@
-# Postgres para desarrollo local.
-# Arrancar:  docker compose up -d
+# Postgres y la API.
+# Arrancar todo:      docker compose up -d --build   (--build vuelve a construir la imagen de la API si cambió el código)
+# Solo la base:       docker compose up -d db
 # Ver logs:  docker compose logs -f db
 # Entrar:    docker compose exec db psql -U barberia -d barberia
 # Borrar todo (incluido el volumen, vuelve a correr db/*.sql): docker compose down -v
@@ -26,6 +27,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: .                     # usa el Dockerfile de esta carpeta
+    container_name: barberia-api
+    ports:
+      # "puerto_en_tu_PC:puerto_en_el_contenedor". Si el 3000 está ocupado en tu PC,
+      # pon API_PORT=3001 en tu .env (docker compose lee ese archivo solo).
+      - "${API_PORT:-3000}:3000"
+    environment:
+      TZ: America/Bogota
+      # TODO(ivan): DATABASE_URL
+      #   Mismo usuario, clave y base que en .env.example, PERO el host no es "localhost".
+      #   Dentro de Docker, "localhost" es el propio contenedor de la API, no tu PC.
+      #   Cada servicio de este archivo se puede alcanzar por su NOMBRE. ¿Cómo se llama el de Postgres?
+    # TODO(ivan): depends_on
+    #   La API no debe arrancar hasta que Postgres esté "healthy" (mira el healthcheck de db).
+    #   Pista: depends_on: -> nombre del servicio -> condition: service_healthy
 
 volumes:
   pgdata:

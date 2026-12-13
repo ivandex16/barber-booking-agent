@@ -106,9 +106,17 @@ How the tests are built:
 The same booking service is also exposed over HTTP with Express 5. Routes validate input with the same Zod schemas the agent uses (`src/api/schemas.ts`), so the model and an HTTP client are held to the same rules.
 
 ```bash
-docker compose up -d
-npm run api               # http://localhost:3000
+docker compose up -d db
+npm run api               # http://localhost:3000, runs the TypeScript directly with tsx
 ```
+
+Or run everything in Docker, the way it would be deployed:
+
+```bash
+docker compose up -d --build   # Postgres + the API image; set API_PORT in .env if 3000 is taken
+```
+
+The `Dockerfile` has two stages. The build stage installs all dependencies and bundles `src/api/server.ts` into a single `dist/server.js` with esbuild. The runtime stage starts from a clean `node:22-alpine`, installs production dependencies only, copies `dist/`, runs as the non-root `node` user, and has a `HEALTHCHECK` on `/health`. In Compose, the API waits for Postgres to be healthy and reaches it by its service name (`db`), not `localhost`.
 
 | Method and path | What it does | Success |
 | --- | --- | --- |
@@ -150,7 +158,6 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 
 ## Next steps
 
-- A Dockerfile for the API, so `docker compose up` starts everything.
 - Run the tests in GitHub Actions on every pull request.
 - MCP server exposing the same tools.
 - Streaming responses to reduce perceived latency.
