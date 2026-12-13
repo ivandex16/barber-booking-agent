@@ -101,6 +101,11 @@ export async function hayCruce(
   return rows[0]!.cruce;
 }
 
+/** Error de Postgres por la restricción EXCLUDE (código 23P01). */
+function isExclusionViolation(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "23P01";
+}
+
 /** La misma regla en JavaScript, para revisar muchos horarios sin una consulta por cada uno. */
 function seCruzan(start: Date, end: Date, citas: Appointment[]): boolean {
   return citas.some((a) => start < a.end && end > a.start);
@@ -243,15 +248,27 @@ export async function reservarCita(
     ); // regla 2
   }
 
-  const appointment = await insertAppointment({
-    barberId: barber.id,
-    serviceId: service.id,
-    clientName: input.clientName,
-    clientPhone: input.clientPhone,
-    start,
-    end,
-  });
-  return { ok: true, data: toView(appointment) };
+  try {
+    const appointment = await insertAppointment({
+      barberId: barber.id,
+      serviceId: service.id,
+      clientName: input.clientName,
+      clientPhone: input.clientPhone,
+      start,
+      end,
+    });
+    return { ok: true, data: toView(appointment) };
+  } catch (err) {
+    // 23P01 = exclusion_violation: otra reserva ganó la carrera entre hayCruce y este INSERT.
+    // La restricción EXCLUDE de Postgres la detuvo (db/02-no-overlap.sql).
+    if (isExclusionViolation(err)) {
+      return fail(
+        "CONFLICT",
+        "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
+      );
+    }
+    throw err; // cualquier otro error (Postgres caído, etc.) no es culpa del cliente
+  }
 }
 
 /** Regla 5: solo se cancela una cita que exista y esté activa. */

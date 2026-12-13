@@ -7,7 +7,7 @@ import {
   listarHorarios,
   reservarCita,
 } from "../src/api/booking.service";
-import { resetDb } from "../src/api/db";
+import { insertAppointment, resetDb, setAppointmentStatus } from "../src/api/db";
 
 // "Ahora" fijo: lunes 30 de noviembre de 2026, mediodía en Bogotá.
 // Así las pruebas dan lo mismo hoy, mañana o dentro de un año.
@@ -134,5 +134,45 @@ describe("regla 2: no cruzar citas", () => {
     const list = listScheduler.data.slots;
 
     expect(list).not.toContain(`${MARTES}T10:00:00-05:00`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Dos reservas al MISMO tiempo (carrera). reservarCita primero pregunta (hayCruce) y luego inserta:
+// si las dos preguntan antes de que alguna inserte, las dos ven "libre" y las dos se guardan.
+// La defensa final es una restricción EXCLUDE en Postgres (db/02-no-overlap.sql).
+// ---------------------------------------------------------------------------
+describe("reservas simultáneas", () => {
+  const cita = {
+    barberId: "carlos",
+    serviceId: "corte",
+    clientName: "Cliente Demo",
+    clientPhone: "3001234567",
+    start: new Date(`${MARTES}T10:00:00-05:00`),
+    end: new Date(`${MARTES}T10:30:00-05:00`),
+  };
+
+  test("Postgres rechaza una cita cruzada aunque el código no la revise (error 23P01)", async () => {
+    // insertAppointment no llama a hayCruce: simula que las dos reservas pasaron la revisión a la vez.
+    await insertAppointment(cita);
+    await expect(
+      insertAppointment({ ...cita, start: new Date(`${MARTES}T10:20:00-05:00`), end: new Date(`${MARTES}T10:50:00-05:00`) }),
+    ).rejects.toMatchObject({ code: "23P01" });
+  });
+
+  test("las canceladas no cuentan para la restricción", async () => {
+    const first = await insertAppointment(cita);
+    await setAppointmentStatus(first.id, "cancelled");
+    await expect(insertAppointment(cita)).resolves.toMatchObject({ status: "booked" });
+  });
+
+  test("dos reservas a la vez para el mismo barbero y hora: una se guarda y la otra da CONFLICT", async () => {
+    const [a, b] = await Promise.all([
+      reservarCita(reserva({ clientName: "Ana" }), NOW),
+      reservarCita(reserva({ clientName: "Beto" }), NOW),
+    ]);
+
+    expect([a, b].filter((r) => r.ok)).toHaveLength(1);
+    expect([a, b].find((r) => !r.ok)).toMatchObject({ ok: false, code: "CONFLICT" });
   });
 });
