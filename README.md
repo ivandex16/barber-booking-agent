@@ -33,7 +33,7 @@ Key idea: **the model decides what to do; the code decides whether it can be don
 
 ## Tech stack
 
-Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, PostgreSQL 18 in Docker (`pg` driver), Express 5, Jest with `ts-jest` and supertest.
+Node.js 22+, TypeScript, `tsx`, `@google/genai` (Gemini function calling), Zod 4, PostgreSQL 18 in Docker (`pg` driver), Express 5, MCP TypeScript SDK, Jest with `ts-jest` and supertest.
 
 ## Tools exposed to the model
 
@@ -81,7 +81,7 @@ Set `AGENT_LOGS=off` to hide the `[log]` lines.
 
 ## Testing
 
-`npm test` runs 53 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
+`npm test` runs 59 tests in a few seconds against a real PostgreSQL. None of them calls Gemini or needs an API key.
 
 Before the suite, Jest creates a separate `barberia_test` database in the same container and applies `db/*.sql`, so the development data is never touched. Test files run one at a time because they share that database.
 
@@ -91,6 +91,7 @@ Before the suite, Jest creates a separate `barberia_test` database in the same c
 | `tests/booking.service.test.ts` | Business rules: business hours, no bookings in the past, no overlapping appointments (back-to-back is fine in either order, a cancelled slot is freed, another barber can take the same time) |
 | `tests/tools.test.ts` | The Zod schemas as a `test.each` table of valid and invalid tool calls, and a check that invalid arguments never reach the booking service |
 | `tests/api.test.ts` | The HTTP API with supertest: status codes and JSON errors for each route, without opening a port |
+| `tests/mcp.test.ts` | The MCP server through a real MCP client over an in-memory transport: the tool list, `readOnlyHint`, Zod rejection, and errors as `isError` |
 | `tests/agent.test.ts` | The agent loop with a fake Gemini client: no booking without confirmation, invalid arguments are never executed, the 6-step limit, and the fallback model (503 switches, 400 does not) |
 
 How the tests are built:
@@ -129,6 +130,32 @@ The `Dockerfile` has two stages. The build stage installs all dependencies and b
 
 Errors are JSON: `400` for invalid input or broken JSON, `404` for unknown ids or routes, and the business errors from the service are mapped in `src/api/http-errors.ts`: `404` not found, `422` for a request that breaks a business rule (outside hours, in the past), `409` for a clash with saved data (slot taken, already cancelled). Unexpected errors return a generic `500` and are only logged on the server.
 
+## MCP server
+
+The same five tools are also published as an [MCP](https://modelcontextprotocol.io) server over stdio (`@modelcontextprotocol/sdk`), so any MCP client (Claude Desktop, Claude Code, MCP Inspector) can book appointments. There is no new logic: each tool validates with the same Zod schemas and calls the same `booking.service.ts`. Business errors come back with `isError: true` and the error code. Read-only tools are marked with `readOnlyHint`, so clients ask the user before running `reservarCita` or `cancelarCita`.
+
+```bash
+docker compose up -d db
+npm run build                                          # creates dist/mcp.js
+npx @modelcontextprotocol/inspector node dist/mcp.js   # try the tools in the browser
+```
+
+Claude Desktop (`claude_desktop_config.json`, use your own absolute path):
+
+```json
+{
+  "mcpServers": {
+    "barber-booking": {
+      "command": "node",
+      "args": ["C:\\path\\to\\barber-booking-agent\\dist\\mcp.js"],
+      "env": { "DATABASE_URL": "postgres://barberia:barberia@localhost:5432/barberia" }
+    }
+  }
+}
+```
+
+stdout is the protocol channel, so the server only logs to stderr.
+
 ## Database (PostgreSQL in Docker)
 
 ```bash
@@ -159,5 +186,4 @@ Observed latency with the fallback model: 1–15 s per model step, so a booking 
 ## Next steps
 
 - Run the tests in GitHub Actions on every pull request.
-- MCP server exposing the same tools.
 - Streaming responses to reduce perceived latency.
