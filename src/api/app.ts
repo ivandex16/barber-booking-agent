@@ -1,0 +1,32 @@
+// Arma la app de Express sin arrancar el servidor.
+// Así las pruebas (supertest) usan la misma app sin abrir un puerto.
+
+import express, { type NextFunction, type Request, type Response } from "express";
+import { router } from "./routes";
+
+export function createApp() {
+  const app = express();
+  app.use(express.json()); // lee el body JSON de POST
+
+  app.use(router);
+
+  // Ruta que no existe.
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({ error: "NOT_FOUND", message: "Esa ruta no existe." });
+  });
+
+  // Errores no esperados. Express 5 también atrapa los de funciones async.
+  // Nunca devolvemos el stack ni el mensaje interno al cliente: solo al log.
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = (err as { status?: number }).status;
+    if (status === 400) {
+      // JSON mal formado en el body
+      res.status(400).json({ error: "INVALID_JSON", message: "El body no es un JSON válido." });
+      return;
+    }
+    console.error("[api] error inesperado:", err);
+    res.status(500).json({ error: "INTERNAL", message: "Error interno. Intenta de nuevo." });
+  });
+
+  return app;
+}
