@@ -1,0 +1,316 @@
+# Guía de estudio: lo que se usa en este proyecto
+
+Esta guía te enseña cada concepto **con tu propio código como ejemplo**. Se va ampliando con cada tarea del plan.
+
+Cómo usarla:
+
+1. Lee el tema y abre el archivo que se menciona en **"En tu código"**.
+2. Haz el **ejercicio**: cambia algo, rompe algo, corre los tests y mira qué pasa.
+3. Responde la **pregunta de entrevista** en voz alta, sin mirar, en menos de un minuto.
+4. Marca la casilla cuando puedas explicarlo sin la guía.
+
+Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
+
+## Progreso
+
+| # | Tema | Usado en | Nivel | ✅ |
+| --- | --- | --- | --- | --- |
+| 1 | Contrato de API con Zod | Fase 0 | Básico | ☐ |
+| 2 | Cambios de esquema aditivos y Docker init | Fase 0 | Básico | ☐ |
+| 3 | Restricciones CHECK y códigos de error de Postgres | Fase 0 | Básico | ☐ |
+| 4 | Idempotencia (`ON CONFLICT DO NOTHING`) | Fase 0 | Intermedio | ☐ |
+| 5 | Tokens seguros | A1 | Intermedio | ☐ |
+| 6 | Transacciones y `SELECT ... FOR UPDATE` | A1 | **Avanzado, muy preguntado** | ☐ |
+| 7 | Códigos HTTP: 400, 404, 409, 410, 422 | A1 | Básico | ☐ |
+| 8 | Probar concurrencia y tipos en Jest | Fase 0, A1 | Intermedio | ☐ |
+| 9 | Docker: imagen, contenedor, puertos, volúmenes | A1 | Básico | ☐ |
+| 10 | Git: saltos de línea y ramas apiladas | Fase 0 | Básico | ☐ |
+
+Próximos temas (llegan con las siguientes tareas): webhooks y firma HMAC, WhatsApp Cloud API, Tailwind, TanStack Query, MSW, Motion, Playwright.
+
+---
+
+## 1. Contrato de API con Zod
+
+**Qué es.** Un contrato es la definición exacta de lo que un cliente (la web) manda y recibe de un servidor (la API). Si los dos lo respetan, se pueden construir por separado y encajan al unirlos.
+
+**Por qué aquí.** Para trabajar la web y WhatsApp en paralelo. La web puede simular la API con datos que tienen la forma del contrato mientras el backend se termina.
+
+**En tu código:** `src/api/contract.ts`.
+
+Ideas clave de Zod que se usan ahí:
+
+```ts
+// 1) Un esquema sirve para validar Y para generar el tipo de TypeScript.
+export const SessionResponse = z.object({ clientName: z.string().nullable(), expiresAt: z.iso.datetime({ offset: true }) });
+export type SessionResponse = z.infer<typeof SessionResponse>; // { clientName: string | null; expiresAt: string }
+
+// 2) .pick() crea un esquema nuevo con solo algunos campos de otro.
+export const SessionBookingBody = ReservarCitaArgs.pick({ barberId: true, serviceId: true, start: true });
+
+// 3) z.object() BORRA los campos que no conoce. Por eso, si la web manda clientPhone, desaparece.
+SessionBookingBody.parse({ barberId: "carlos", serviceId: "corte", start: "...", clientPhone: "300..." });
+// → { barberId, serviceId, start }   (sin clientPhone)
+```
+
+- `.parse()` lanza un error si el dato no cumple; `.safeParse()` devuelve `{ success, data | error }` sin lanzar. Las rutas usan `safeParse` para responder 400 sin romper nada.
+- **Fuente única de verdad:** el mismo esquema valida la entrada de la API, describe las herramientas al modelo de Gemini y dará los tipos a la web.
+
+**Error común.** Escribir el tipo de TypeScript a mano **y** el esquema Zod por separado. Tarde o temprano dejan de coincidir. Siempre `z.infer`.
+
+**Ejercicio.** En `contract.ts`, cambia `clientName: z.string().nullable()` por `clientName: z.string()`. Corre `npm test`. ¿Qué test falla y por qué? (Pista: sesión sin nombre.) Deshaz el cambio.
+
+**Pregunta de entrevista.** *"¿Cómo evitas que el frontend y el backend se desincronicen?"* → Esquemas compartidos (Zod) como fuente de verdad, tipos derivados con `z.infer`, tests que validan respuestas reales contra el esquema.
+
+**Para leer más:** [zod.dev](https://zod.dev) — secciones *Basic usage*, *Objects* (`.pick`, `.strict`), *Type inference*.
+
+---
+
+## 2. Cambios de esquema aditivos y la inicialización de Docker
+
+**Qué es.** Un cambio **aditivo** solo agrega (columnas opcionales, tablas nuevas) y no rompe lo que ya funciona. Un cambio **destructivo** renombra o borra.
+
+**En tu código:** `db/03-whatsapp.sql` solo usa `ALTER TABLE ... ADD COLUMN` y `CREATE TABLE`. Las columnas nuevas aceptan `NULL`, así el agente y el MCP siguen funcionando sin saber que existen.
+
+**Cómo corre Docker tus `.sql`.** La imagen oficial de Postgres ejecuta los archivos de `/docker-entrypoint-initdb.d` en **orden alfabético** y **solo cuando el volumen de datos está vacío**. Por eso:
+
+- `01-schema.sql` → `02-no-overlap.sql` → `03-whatsapp.sql` (el número decide el orden).
+- Si la base ya existía, agregar `03-whatsapp.sql` **no hace nada** hasta que recrees el volumen. Eso causó el error `relation "booking_sessions" does not exist`.
+
+Dos formas de aplicarlo a una base existente:
+
+```powershell
+# a) Ejecutar solo el archivo nuevo (conserva los datos)
+Get-Content db/03-whatsapp.sql | docker compose exec -T db psql -U barberia -d barberia
+# b) Borrar el volumen y empezar de cero
+docker compose down -v; docker compose up -d
+```
+
+**En el mundo real** esto se resuelve con una herramienta de **migraciones** (node-pg-migrate, Prisma Migrate, Flyway) que lleva un registro de qué archivos ya se aplicaron en cada base. Es una buena mejora futura para este proyecto.
+
+**Ejercicio.** Entra a la base con `docker compose exec db psql -U barberia -d barberia` y ejecuta `\d booking_sessions`. Identifica cada CHECK y explícalo.
+
+**Pregunta de entrevista.** *"¿Cómo despliegas un cambio de base de datos sin tumbar la aplicación?"* → Cambios aditivos primero (columna nueva opcional), desplegar código que la use, y solo después, si hace falta, quitar lo viejo (patrón *expand and contract*).
+
+**Para leer más:** [Imagen oficial de Postgres en Docker Hub](https://hub.docker.com/_/postgres) — sección *Initialization scripts*.
+
+---
+
+## 3. Restricciones CHECK y códigos de error de Postgres
+
+**Qué es.** Un `CHECK` es una regla que Postgres verifica en cada `INSERT`/`UPDATE`. Si no se cumple, rechaza la fila.
+
+**En tu código** (`db/03-whatsapp.sql`):
+
+```sql
+token TEXT PRIMARY KEY CHECK (token ~ '^[A-Za-z0-9_-]{43}$'),    -- formato del token
+CHECK (expires_at > created_at),                                   -- no puede vencer antes de nacer
+CHECK ((used_at IS NULL) = (appointment_id IS NULL))               -- usada ⇔ tiene cita
+```
+
+El último es interesante: compara dos booleanos. Si `used_at` es NULL, `appointment_id` también debe serlo, y al revés. Así nunca existe una sesión "usada" sin cita.
+
+**Defensa en capas:** Zod valida en la puerta, el servicio aplica las reglas de negocio y la base garantiza la integridad aunque las dos primeras fallen.
+
+**Códigos que ya viste o vas a ver:**
+
+| Código | Nombre | Cuándo |
+| --- | --- | --- |
+| `23514` | check_violation | Un CHECK no se cumple (tests de `contract.test.ts`) |
+| `23P01` | exclusion_violation | El EXCLUDE de citas cruzadas (`02-no-overlap.sql`) |
+| `23503` | foreign_key_violation | Apuntas a un id que no existe |
+| `23505` | unique_violation | Llave primaria o UNIQUE repetida |
+| `42P01` | undefined_table | La tabla no existe (el error del script) |
+
+**Ejercicio.** En `contract.test.ts`, busca el `test.each` "Postgres rechaza". Agrega un caso que viole la llave foránea (`appointment_id` que no existe, con `used_at` lleno) y espera el código `23503`.
+
+**Pregunta de entrevista.** *"¿Validas en el backend o en la base de datos?"* → En los dos: la app da buenos mensajes de error; la base garantiza integridad incluso con bugs o accesos directos.
+
+**Para leer más:** [PostgreSQL: Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) · [Apéndice de códigos de error](https://www.postgresql.org/docs/current/errcodes-appendix.html).
+
+---
+
+## 4. Idempotencia
+
+**Qué es.** Una operación es idempotente si ejecutarla una o diez veces deja el sistema igual.
+
+**Por qué aquí.** Meta reenvía un webhook si tu servidor tarda o falla al responder. Sin idempotencia, el mismo "Hola" del cliente podría contestarse dos veces o crear dos sesiones.
+
+**En tu código:** tabla `whatsapp_inbound` con `wamid` (id del mensaje de WhatsApp) como llave primaria:
+
+```sql
+INSERT INTO whatsapp_inbound (wamid, from_phone) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+-- rowCount = 1 → mensaje nuevo, procesarlo
+-- rowCount = 0 → ya lo vimos, ignorarlo
+```
+
+Lo vas a usar en la tarea A3. El test "whatsapp_inbound ignora un wamid repetido" ya lo comprueba.
+
+**Pregunta de entrevista.** *"¿Qué pasa si un webhook llega dos veces?"* → Guardar un id único del evento y procesar solo si la inserción fue nueva; responder 200 rápido para reducir reintentos.
+
+**Para leer más:** [PostgreSQL: INSERT … ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT).
+
+---
+
+## 5. Tokens seguros
+
+**Qué es.** Un valor imposible de adivinar que da acceso temporal a algo (aquí: reservar a nombre de un teléfono).
+
+**En tu código** (`src/api/sessions.service.ts`):
+
+```ts
+const token = randomBytes(32).toString("base64url"); // 256 bits aleatorios → 43 caracteres
+```
+
+- `crypto.randomBytes` usa el generador criptográfico del sistema operativo. **`Math.random()` no sirve para esto**: es predecible.
+- 32 bytes = 256 bits = 2^256 combinaciones. Recorrerlas es imposible.
+- `base64url` usa solo `A-Z a-z 0-9 - _`, seguros en una URL (base64 normal usa `+` y `/`).
+- Un token **no** debe contener datos (como el teléfono). Es solo una llave; los datos se buscan en la base con ella.
+- Mitigaciones extra: **vence** (30 min) y es de **un solo uso**.
+
+**Ejercicio.** En la consola de Node: `require('crypto').randomBytes(32).toString('base64url').length`. ¿Por qué da 43? (Pista: base64 codifica 3 bytes en 4 caracteres; 32 bytes → 42,67 → 43 sin relleno.)
+
+**Pregunta de entrevista.** *"¿Por qué no usar el id de la cita o el teléfono en el enlace?"* → Son adivinables o enumerables; cualquiera podría reservar o ver datos de otro. Un token aleatorio, con vencimiento y de un solo uso, no.
+
+**Para leer más:** [Node.js: crypto.randomBytes](https://nodejs.org/api/crypto.html#cryptorandombytessize-callback) · [OWASP: Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+---
+
+## 6. Transacciones y `SELECT ... FOR UPDATE` ⭐
+
+Este es el tema más valioso de A1 para entrevistas. Dedícale tiempo.
+
+**El problema (condición de carrera).** El cliente hace doble clic en "Confirmar". Llegan dos peticiones con el mismo token casi al mismo tiempo:
+
+```
+Petición 1: lee sesión → used_at = NULL ✓ → reserva 10:00 → marca usada
+Petición 2: lee sesión → used_at = NULL ✓ → reserva 11:00 → marca usada
+                         ↑ las dos leyeron ANTES de que la otra escribiera
+Resultado: un enlace de "un solo uso" creó dos citas.
+```
+
+**La solución.** Dentro de una transacción, leer la fila **bloqueándola**:
+
+```ts
+const client = await pool.connect();          // una conexión fija para toda la transacción
+await client.query("BEGIN");
+await client.query("SELECT ... FROM booking_sessions WHERE token = $1 FOR UPDATE", [token]);
+// ← si otra transacción ya bloqueó esta fila, esta línea ESPERA hasta que la otra termine
+// ... validar, reservar, marcar usada ...
+await client.query("COMMIT");                // libera el bloqueo
+```
+
+Ahora la petición 2 espera; cuando la 1 hace COMMIT, la 2 lee `used_at` ya lleno y responde 410.
+
+**Detalles que importan:**
+
+- `pool.query()` toma cualquier conexión libre en cada llamada. Una transacción necesita **la misma** conexión para todo: por eso `pool.connect()`.
+- `client.release()` va en `finally`: si no devuelves la conexión, el pool se queda sin conexiones y la API se congela.
+- Si algo lanza un error, `ROLLBACK` deshace todo lo de la transacción.
+- Si la hora está ocupada se hace `ROLLBACK` a propósito: la sesión no se marca usada y el cliente puede reintentar.
+
+**Relación con lo que ya tenías.** El `EXCLUDE` de `02-no-overlap.sql` resuelve otra carrera: dos clientes **distintos** pidiendo la misma hora. `FOR UPDATE` resuelve el **mismo** cliente usando el mismo enlace dos veces. Son dos problemas distintos y cada uno tiene su herramienta.
+
+**Ejercicio (hazlo, vale la pena).** En `sessions.service.ts`, borra temporalmente `FOR UPDATE` de la consulta de `reservarConSesion`. Corre solo ese archivo:
+
+```powershell
+npx jest tests/sessions.test.ts -t "doble clic"
+```
+
+Es posible que el test falle (dos 201) o que pase por suerte: así son las condiciones de carrera. Córrelo varias veces. Restaura el `FOR UPDATE`.
+
+**Pregunta de entrevista.** *"¿Cómo evitas que dos peticiones simultáneas procesen lo mismo dos veces?"* → Bloqueo de fila con `SELECT ... FOR UPDATE` en una transacción, o una restricción única en la base, o un `UPDATE ... WHERE used_at IS NULL` atómico revisando `rowCount`. Saber nombrar las tres opciones y sus trade-offs suma mucho.
+
+**Para leer más:** [PostgreSQL: Explicit Locking (row-level locks)](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS) · [node-postgres: Transactions](https://node-postgres.com/features/transactions).
+
+---
+
+## 7. Códigos HTTP: 400, 404, 409, 410, 422
+
+| Código | Significa | En este proyecto |
+| --- | --- | --- |
+| 400 | La petición está mal formada | Token con formato inválido, falta `start` |
+| 404 | No existe | Token que nunca existió |
+| 409 | Choca con el estado actual | Hora ocupada (`CONFLICT`) |
+| **410** | **Existió pero ya no está disponible** | Enlace vencido o ya usado |
+| 422 | Bien formada pero rompe una regla | Fuera de horario, en el pasado |
+
+**¿Por qué 410 y no 404?** 404 dice "esto no existe"; 410 dice "existió y ya no sirve". La web puede mostrar un mensaje distinto: "tu enlace venció, pide uno nuevo por WhatsApp".
+
+**En tu código:** `src/api/http-errors.ts`. El servicio no sabe nada de HTTP; devuelve un `code` y la ruta lo traduce. Así el agente y el MCP usan los mismos servicios sin hablar HTTP.
+
+**Para leer más:** [MDN: HTTP response status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status).
+
+---
+
+## 8. Probar concurrencia y tipos en Jest
+
+**`test.each`:** una tabla de casos, un test por fila. Cada fila cambia **una sola cosa**, así cuando falla sabes exactamente qué regla se rompió.
+
+**Probar concurrencia:** lanzar dos peticiones con `Promise.all` y verificar el resultado combinado, no el orden:
+
+```ts
+const [a, b] = await Promise.all([post(token, "10:00"), post(token, "11:00")]);
+expect([a.status, b.status].sort()).toEqual([201, 410]); // no importa cuál ganó
+expect(await countAppointments()).toBe(1);
+```
+
+**Probar tipos (en compilación, no en ejecución):**
+
+```ts
+const _appointmentCabeEnContrato = (v: AppointmentView): AppointmentResponse => v;
+```
+
+Esta función nunca se llama. Solo existe para que `tsc` falle si `AppointmentView` deja de ser compatible con el contrato.
+
+**Reloj controlado:** las funciones reciben `now` como parámetro (`crearSesion(input, now)`). Así un test puede crear una sesión "de hace 31 minutos" sin esperar 31 minutos.
+
+**Ejercicio.** Agrega a `sessions.test.ts` un caso: sesión creada hace 29 minutos → `GET` responde 200. Luego una de hace 30 minutos exactos → ¿qué responde y por qué? (Mira `expiresAt <= now` en `checkUsable`.)
+
+**Para leer más:** [Jest: test.each](https://jestjs.io/docs/api#testeachtablename-fn-timeout) · [supertest](https://github.com/ladjs/supertest).
+
+---
+
+## 9. Docker: imagen, contenedor, puertos y volúmenes
+
+| Concepto | Qué es | En tu proyecto |
+| --- | --- | --- |
+| **Imagen** | Una "foto" congelada de tu app y sus dependencias | Se construye con el `Dockerfile` |
+| **Contenedor** | Una imagen corriendo | `barberia-api`, `barberia-db` |
+| **Puerto** `3001:3000` | `tu_PC:contenedor` | Abres `localhost:3001`; adentro la API escucha en 3000 |
+| **Volumen** | Datos que sobreviven al contenedor | `pgdata` guarda la base |
+
+**Lo que te pasó:** cambiaste el código, pero el contenedor `api` seguía corriendo la imagen vieja → `/catalog` daba 404. Docker **no** reconstruye solo:
+
+```powershell
+docker compose up -d --build api   # reconstruye la imagen con el código actual
+docker compose down -v             # -v también borra volúmenes (¡la base!)
+```
+
+**Flujo recomendado para desarrollar:** solo la base en Docker (`docker compose up -d db`) y la API con `npm run api`. Docker completo para probar "como en producción".
+
+**Pregunta de entrevista.** *"¿Diferencia entre imagen y contenedor?"* → La imagen es la plantilla inmutable; el contenedor es una instancia en ejecución de esa imagen, con su propio estado.
+
+**Para leer más:** [Docker: What is a container?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/) · [Compose: `up --build`](https://docs.docker.com/reference/cli/docker/compose/up/).
+
+---
+
+## 10. Git: saltos de línea y ramas apiladas
+
+**Saltos de línea.** Windows termina cada línea con `\r\n` (CRLF); Linux y macOS con `\n` (LF). Si el repo guarda LF y tu editor escribe CRLF, Git ve "todo el archivo cambió" aunque el texto sea igual. Por eso aparecían 7 archivos modificados.
+
+```powershell
+git diff --ignore-cr-at-eol --stat   # muestra solo los cambios reales
+```
+
+La solución definitiva es un `.gitattributes` en la raíz:
+
+```
+* text=auto eol=lf
+```
+
+Va en un commit aparte, porque toca muchos archivos de una vez.
+
+**Ramas apiladas.** `feat/booking-sessions` salió de `feat/whatsapp-contract`, no de `main`, porque A1 necesita las tablas de la Fase 0. Al abrir PRs: primero el de la rama de abajo, o uno solo con la de arriba (que incluye ambas).
+
+**Para leer más:** [git-scm: gitattributes](https://git-scm.com/docs/gitattributes) (sección *End-of-line conversion*).

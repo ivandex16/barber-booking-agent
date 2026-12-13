@@ -1,0 +1,101 @@
+# Bitácora: WhatsApp + web de reservas
+
+Registro de lo que se va construyendo según [`PLAN-WHATSAPP.md`](../PLAN-WHATSAPP.md).
+Cada entrada dice **qué** se hizo, **por qué**, **dónde** quedó, **qué decisiones** se tomaron y **qué falló** en el camino.
+Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
+
+## Estado general
+
+| Fase / tarea | Estado | Rama |
+| --- | --- | --- |
+| Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
+| A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
+| A2–A8: WhatsApp | ⏳ | — |
+| B1–B8: web | ⏳ | — |
+
+---
+
+## 2026-12-11 — Idea y análisis
+
+- Se analizó cuadro por cuadro una demo de TikTok (@grills_ofi, "Barber Mafia"): el cliente escribe por WhatsApp → recibe botones → abre una web → elige barbero, servicio, día y hora → confirma → recibe en el chat un texto y una tarjeta con imagen.
+- **Decisión:** construirlo sobre el proyecto existente (`barber-booking-agent`) y no en un repo nuevo. La API, las reglas de negocio y el agente ya existen; WhatsApp y la web son dos clientes más.
+- **Decisión:** usar la **Meta WhatsApp Cloud API oficial** (gratis para pruebas con número de test).
+- **Diferenciador frente al video:** además del botón, el cliente podrá escribir en lenguaje natural y responderá el agente de Gemini.
+
+## 2026-12-13 — Plan v2: dos carriles en paralelo
+
+- El repo ya tenía API Express, EXCLUDE contra cruces, Docker, MCP y CI. El plan se reescribió partiendo de ahí.
+- **Decisión:** trabajar en dos carriles (A: WhatsApp/backend, B: web) con un **contrato** acordado primero. La web avanza con datos simulados (MSW) sin esperar al backend.
+
+## 2026-12-13 — Fase 0: contrato
+
+**Rama:** `feat/whatsapp-contract` · **Commit:** `3004267` · **Tests:** 74/74 ✅
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `db/03-whatsapp.sql` | Nuevo. Columnas visuales (`specialty`, `photo_url`, `description`, `image_url`), tabla `booking_sessions`, tabla `whatsapp_inbound`, datos ficticios |
+| `src/api/contract.ts` | Nuevo. Esquemas Zod de lo que la web pide y recibe |
+| `src/api/catalog.service.ts` | Nuevo. Arma la respuesta de `GET /catalog` |
+| `src/api/db.ts` | Agregado: `listCatalogBarbers`, `listCatalogServices`. Cambiado: `resetDb()` también limpia las tablas nuevas |
+| `src/api/routes.ts` | Agregado: `GET /catalog` |
+| `tests/contract.test.ts` | Nuevo. Respuestas reales contra el contrato + restricciones SQL |
+
+**Decisiones**
+
+- **`GET /catalog` nuevo en vez de ampliar `/barbers`.** `/barbers` es lo mismo que ve el agente; meterle URLs de fotos gastaría tokens del modelo y rompería tests del agente y del MCP. Un endpoint por consumidor.
+- **El teléfono nunca viaja desde la web.** `SessionBookingBody` solo acepta `barberId`, `serviceId`, `start`; Zod descarta cualquier otro campo.
+- **Las reglas también en la base:** formato del token, `expires_at > created_at`, "usada ⇔ tiene cita". Si el código falla, Postgres igual rechaza datos inválidos.
+- **Chequeo de tipos del contrato en compilación:** `tests/contract.test.ts` tiene una función que obliga a que `AppointmentView` quepa en `AppointmentResponse`. Si uno cambia sin el otro, `npm run typecheck` falla.
+
+**Qué falló / se aprendió**
+
+- `resetDb()` hacía `TRUNCATE appointments`. Con `booking_sessions` apuntando a `appointments` (llave foránea), ese TRUNCATE habría fallado y tumbado **todos** los tests. Se cambió a truncar las tres tablas juntas.
+- Git mostraba 7 archivos "modificados" sin cambios reales: eran solo saltos de línea (CRLF de Windows vs LF). Pendiente: `.gitattributes` en un commit aparte.
+
+## 2026-12-13 — A1: sesiones de reserva con token
+
+**Rama:** `feat/booking-sessions` (sale de `feat/whatsapp-contract`) · **Commit:** `3be530b` · **Typecheck:** ✅
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `src/api/sessions.service.ts` | Nuevo. `crearSesion`, `leerSesion`, `reservarConSesion` |
+| `src/api/routes.ts` | Agregado: `GET /sessions/:token`, `POST /sessions/:token/appointments` |
+| `src/api/http-errors.ts` | Agregado: `SESSION_NOT_FOUND` → 404, `SESSION_EXPIRED` / `SESSION_USED` → 410 |
+| `tests/sessions.test.ts` | Nuevo. Creación, lectura, reserva, reuso, hora ocupada, doble clic, vencida |
+| `scripts/new-session.ts` | Nuevo. Crea un enlace de prueba sin WhatsApp |
+
+**Decisiones**
+
+- **Token de 32 bytes con `crypto.randomBytes`** en base64url (43 caracteres). No se puede adivinar ni recorrer.
+- **Vence en 30 min y sirve una sola vez.**
+- **Si la hora está ocupada (409), la sesión NO se gasta:** el cliente puede volver al paso 3 y elegir otra.
+- **Doble clic → una sola cita:** `SELECT ... FOR UPDATE` bloquea la fila de la sesión dentro de una transacción; la segunda petición espera, ve `used_at` lleno y recibe 410.
+- **`created_at` lo pone el código, no `NOW()`:** permite crear sesiones "del pasado" en las pruebas sin violar el CHECK `expires_at > created_at`.
+- **Nombre del perfil de WhatsApp limpio:** se recortan espacios; si queda con menos de 2 letras se guarda `NULL` y la cita usa "Cliente WhatsApp".
+
+**Qué falló / se aprendió**
+
+- `relation "booking_sessions" does not exist` al correr el script: la base de **desarrollo** se creó antes de `03-whatsapp.sql`, y Docker solo ejecuta `db/*.sql` cuando el volumen está vacío. Solución: aplicar el archivo a mano o `docker compose down -v`. Los tests no fallan porque crean `barberia_test` desde cero cada vez.
+- `/catalog` respondía 404 en `localhost:3001`: el contenedor `api` corría una **imagen vieja**. Docker no reconstruye solo; hace falta `docker compose up -d --build api`.
+- ✅ Después de `--build`, `http://localhost:3001/catalog` responde con barberos y servicios con sus datos visuales.
+- La API de Docker está en el puerto **3001** de tu PC (`API_PORT=3001` en `.env`), no en 3000.
+
+**Cómo verificar**
+
+```powershell
+npm test
+npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
+# abrir http://localhost:3001/sessions/<token>  → {"clientName":"Andrés", ...}
+```
+
+---
+
+## Pendientes técnicos (deuda)
+
+- `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
+- `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
+- Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
