@@ -13,8 +13,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | A2–A8: WhatsApp | ⏳ | — |
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
-| B3: bienvenida + paso 1 (barbero) | ✅ escrito, probado en navegador | `feat/booking-sessions` |
-| B4–B8: wizard | ⏳ | — |
+| B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
+| B4: paso 2 (servicio) | ✅ escrito, probado en navegador | `feat/booking-sessions` |
+| B5–B8: wizard | ⏳ | — |
 
 ---
 
@@ -184,6 +185,33 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 - **El navegador integrado de la app no permite Service Workers**, así que MSW no arranca ahí. En Chrome sí. Por eso se agregó el `try/catch` en `main.tsx`.
 - La foto con alto fijo dejaba un hueco grande antes del título; ahora la zona de la foto crece con la pantalla (`flex-1`).
 - El selector de tema (solo desarrollo) tapaba el botón principal; se movió arriba a la derecha.
+
+## 2026-12-13 — B4: paso 2 (elige tu servicio)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/wizard/steps/ServiceStep.tsx` | Lista de servicios con precio y duración; el elegido se resalta y se expande con su foto; botón "Continuar · $25.000" deshabilitado hasta elegir |
+| `web/src/components/StepLayout.tsx` | Esqueleto de los pasos 2–4: barra, "PASO n/4" con progreso, contenido y botón fijo abajo |
+| `web/src/components/ChosenCard.tsx` | Tarjeta "Tu barbero · Carlos · Cambiar" (se reutiliza en pasos 3 y 4) |
+| `web/src/format.ts` | `cop(25000)` → `$25.000`, `duration(90)` → `1 h 30 min` |
+| `web/src/wizard/Wizard.tsx` | Paso "service" conectado; si falta el barbero, vuelve al paso 1 |
+| `web/src/dev/ThemeSwitcher.tsx` | Ahora es una pestaña plegable arriba al centro: no tapa nada |
+
+**Decisiones**
+
+- **La selección es local hasta "Continuar":** tocar un servicio solo lo marca; el estado del wizard cambia al confirmar. Así volver atrás conserva lo elegido.
+- **Accesible como grupo de opciones:** `role="radiogroup"` y cada fila `role="radio"` con `aria-checked`; un lector de pantalla dice "Corte, seleccionado, 2 de 3".
+- **Animar la altura sin JavaScript:** la foto se expande con `grid-template-rows: 0fr → 1fr` (truco CSS moderno; antes había que medir la altura con JS).
+- **Botón pegado abajo (`sticky`)** con un degradado detrás: en celulares bajos la lista se desplaza y el botón sigue a la vista.
+
+**Probado** en el navegador de la app (375×812): elegir Carlos → paso 2 → botón deshabilitado → elegir Corte (se expande, botón "Continuar · $25.000") → Continuar (estado `{barberId: carlos, serviceId: corte}`) → Volver (Corte sigue elegido) → Cambiar (paso 1 con Carlos seleccionado).
+
+**Qué falló / se aprendió**
+
+- `Intl.NumberFormat("es-CO", { currency: "COP" })` devuelve `$ 25.000` con un espacio (en realidad un espacio "duro"). Se quita con `.replace(/\s/g, "")`.
+- El selector de tema arriba a la derecha tapaba la barra de progreso de los pasos 2–4; se convirtió en pestaña plegable.
 
 ---
 

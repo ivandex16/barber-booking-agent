@@ -31,6 +31,8 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 14 | TanStack Query: datos del servidor en React | B2 | Intermedio, **muy pedido** | ☐ |
 | 15 | MSW: simular la API | B2 | Intermedio | ☐ |
 | 16 | Estado de un wizard con `useReducer` y la trampa de `useEffect` | B3 | Intermedio, **muy preguntado** | ☐ |
+| 17 | Componentes accesibles: grupo de opciones (radiogroup) | B4 | Básico | ☐ |
+| 18 | CSS moderno: animar altura con grid y `position: sticky` | B4 | Básico | ☐ |
 
 Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
@@ -496,3 +498,48 @@ En Chrome reciente `scrollTo()` devuelve una **promesa**. React la tomó como "l
 **Pregunta de entrevista.** *"¿Cuándo usas `useReducer` en vez de `useState`?"* → Cuando varias piezas de estado cambian juntas o un cambio depende del estado anterior con reglas (un wizard, un carrito, un formulario complejo). Centraliza la lógica, la hace testeable y evita estados inconsistentes.
 
 **Para leer más:** [React: Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer) · [React: useEffect — cleanup](https://react.dev/reference/react/useEffect#parameters).
+
+---
+
+## 17. Componentes accesibles: grupo de opciones (radiogroup)
+
+**Qué es.** Cuando el usuario elige **una** opción de varias, la interfaz debe decirle al lector de pantalla qué es (un grupo de opciones), cuántas hay y cuál está elegida. Visualmente basta un círculo relleno; para alguien que no ve la pantalla, hace falta semántica.
+
+**En tu código:** `web/src/wizard/steps/ServiceStep.tsx`.
+
+```tsx
+<div role="radiogroup" aria-label="Servicios">
+  <button role="radio" aria-checked={selected} onClick={...}>Corte · $25.000 · 30 min</button>
+</div>
+```
+
+- `role="radiogroup"` + `aria-label`: "grupo Servicios".
+- `role="radio"` + `aria-checked`: "Corte, botón de opción, seleccionado, 2 de 3".
+- Se usa `<button>` y no un `<div onClick>`: el botón ya se enfoca con Tab y se activa con Enter/Espacio.
+- En el paso 1, los números 1-2-3 usan `aria-pressed` (botones que se mantienen activos) y `aria-label="2: Carlos"`, porque "2" solo no dice nada.
+
+**Alternativa:** `<input type="radio">` nativos con `<label>` también son correctos y dan la navegación con flechas gratis. Se eligió `button` + roles por libertad de diseño; agregar flechas al grupo es una mejora para B8.
+
+**Ejercicio.** En Chrome, DevTools → pestaña **Accessibility** (o Lighthouse → Accessibility). Selecciona la fila "Corte" y mira el rol, el nombre y el estado que expone.
+
+**Para leer más:** [MDN: ARIA radio role](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/radio_role) · [WAI-ARIA APG: Radio Group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/).
+
+---
+
+## 18. CSS moderno: animar altura con grid y `position: sticky`
+
+**Animar de 0 a "lo que mida".** CSS no puede animar `height: 0` → `height: auto`. El truco moderno es una cuadrícula con una fila que pasa de `0fr` a `1fr`:
+
+```tsx
+<span className={`grid transition-[grid-template-rows] duration-300 ${selected ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+  <span className="overflow-hidden"> ...foto... </span>
+</span>
+```
+
+El contenido mide lo que mida y la fila se anima. Sin JavaScript, sin medir con `ref`.
+
+**`position: sticky`.** El botón "Continuar" está en un contenedor `sticky bottom-0`: se comporta normal mientras hay espacio, y cuando la lista es más alta que la pantalla se queda pegado abajo mientras se desplaza. El degradado `from-bg ... to-transparent` detrás evita que el texto de la lista se vea cortado bajo el botón.
+
+**Ejercicio.** En DevTools, pon el celular en 375×600 (pantalla baja) y desplázate en el paso 2: el botón queda fijo y la lista pasa por detrás del degradado.
+
+**Para leer más:** [CSS-Tricks: animating height with grid](https://css-tricks.com/css-grid-can-do-auto-height-transitions/) · [MDN: position sticky](https://developer.mozilla.org/en-US/docs/Web/CSS/position#sticky_positioning).

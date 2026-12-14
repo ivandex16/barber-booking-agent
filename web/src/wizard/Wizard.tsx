@@ -7,6 +7,7 @@ import { Splash } from "./Splash";
 import { initialWizard, wizardReducer } from "./state";
 import { BarberStep } from "./steps/BarberStep";
 import { ComingSoonStep } from "./steps/ComingSoonStep";
+import { ServiceStep } from "./steps/ServiceStep";
 
 /** La bienvenida se ve al menos este tiempo, aunque los datos lleguen antes (si no, parpadea). */
 const SPLASH_MIN_MS = 900;
@@ -39,16 +40,35 @@ export function Wizard() {
   if (catalog.error) return <SessionProblem error={catalog.error} onRetry={() => void catalog.refetch()} />;
   if (!splashDone || !session.data || !catalog.data) return <Splash />;
 
+  const { barbers, services } = catalog.data;
+  const barber = barbers.find((b) => b.id === state.barberId);
+  const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
+
+  // Sin barbero elegido (no debería pasar) los demás pasos no tienen sentido: se vuelve al paso 1.
+  if (state.step !== "barber" && !barber) {
+    return <BarberStep barbers={barbers} onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })} />;
+  }
+
   switch (state.step) {
     case "barber":
       return (
         <BarberStep
-          barbers={catalog.data.barbers}
+          barbers={barbers}
           initialBarberId={state.barberId}
           onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })}
         />
       );
+    case "service":
+      return (
+        <ServiceStep
+          barber={barber!}
+          services={services}
+          initialServiceId={state.serviceId}
+          onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
+          onChangeBarber={backToBarber}
+        />
+      );
     default:
-      return <ComingSoonStep state={state} task="B4 · Elige tu servicio" onBack={() => dispatch({ type: "goTo", step: "barber" })} />;
+      return <ComingSoonStep state={state} task="B5 · ¿Cuándo vienes?" onBack={() => dispatch({ type: "goTo", step: "service" })} />;
   }
 }
