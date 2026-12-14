@@ -12,8 +12,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
 | A2: cliente de WhatsApp (+ A8: teléfonos) | ✅ commit `c5580a4` | `feat/whatsapp-client` |
 | Cuenta de Meta | 🟡 app creada; número de prueba sin registrar (límite temporal de Meta) | — |
-| A3: webhook seguro | ✅ escrito, prueba rápida OK; faltan los tests con Postgres | `feat/whatsapp-webhook` |
-| A4–A7 + simulador | ⏳ | — |
+| A3: webhook seguro | ✅ tests OK con Postgres | `feat/whatsapp-webhook` |
+| A4: bot (saludo, botones, enlace) | ✅ escrito, 10 tests | `feat/whatsapp-bot` |
+| Simulador de WhatsApp, A5–A7 | ⏳ | — |
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
 | B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
@@ -441,6 +442,39 @@ Para que no se repita, y para contarlo en una entrevista ("integraciones reales 
 - **Sin configuración, la ruta no existe** (404): la API funciona igual sin WhatsApp.
 
 **Verificado sin Postgres** con una copia temporal de la prueba (fuera del repo): challenge, 403, 401 sin firma, 200 firmado, mismo mensaje dos veces → procesado una vez, el resto de la API sigue leyendo JSON. **Faltan** los tests con Postgres (`npm test`).
+
+## 2026-12-14 — A4: el bot
+
+**Rama:** `feat/whatsapp-bot` (sale de `feat/whatsapp-webhook`).
+
+| Archivo | Para qué |
+| --- | --- |
+| `src/whatsapp/bot.ts` | `createBot(deps)` → función que el webhook llama con cada mensaje |
+| `tests/whatsapp.bot.test.ts` | 10 pruebas con cliente y sesión falsos (sin red ni base) |
+| `src/api/server.ts` | El webhook ahora entrega los mensajes al bot, que responde con el cliente de A2 y crea sesiones con A1 |
+| `.env.example` | `BARBERSHOP_NAME`, `BARBERSHOP_ADDRESS`, `BARBERSHOP_HOURS`, `BARBERSHOP_MAPS_URL` (opcionales) |
+
+**Qué responde**
+
+| Llega | Responde |
+| --- | --- |
+| Cualquier texto | "¡Hola, Mateo! 👋 Bienvenido a *Filo Barber Club*. ¿En qué te podemos ayudar?" + botones **Agendar cita · Ver ubicación · Necesito ayuda** |
+| Botón "Agendar cita" | Crea la sesión (celular local + nombre del perfil) y manda el botón **Reservar cita** con `PUBLIC_WEB_URL/reservar?t=<token>` |
+| Botón "Ver ubicación" | Dirección y horario (y enlace de mapa si hay `BARBERSHOP_MAPS_URL`) |
+| Botón "Necesito ayuda" | Cómo hablar con una persona |
+| Foto, audio, sticker… | "Por ahora solo entiendo texto y botones 🙂" + saludo |
+| Botón desconocido | Saludo |
+| Número de otro país | Aviso; no se crea sesión (las sesiones guardan el celular colombiano) |
+
+**Decisiones**
+
+- **El bot no sabe de HTTP ni de Meta:** recibe el mensaje ya interpretado y usa dependencias que se le pasan (`wa`, `createSession`). Se prueba con dobles, en milisegundos.
+- **Primer nombre** en el saludo (el perfil puede traer nombre completo).
+- **Datos de la barbería por variables de entorno** con valores ficticios por defecto: cambiar de barbería no exige tocar código.
+- **Si crear la sesión falla, el error sube** y el webhook lo registra (A3); no se manda un enlace roto.
+- Por ahora **todo texto recibe el saludo**; el texto libre irá al agente de Gemini en A7.
+
+**Git:** los archivos de A3 quedaron preparados (`git add`) pero sin commit, y Claude creó `feat/whatsapp-bot` desde ahí antes de notarlo. Se volvió a `feat/whatsapp-webhook` para hacer el commit de A3 y luego mover `feat/whatsapp-bot` encima (ver comandos del chat).
 
 ---
 
