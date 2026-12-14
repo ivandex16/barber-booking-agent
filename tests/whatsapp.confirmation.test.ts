@@ -90,6 +90,37 @@ describe("createBookingNotifier", () => {
   });
 });
 
+describe("createBookingNotifier con tarjeta (A6)", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const waFake = () => ({
+    sendText: jest.fn().mockResolvedValue({ messageId: "t" }),
+    uploadMedia: jest.fn().mockResolvedValue({ mediaId: "MEDIA_1" }),
+    sendImage: jest.fn().mockResolvedValue({ messageId: "i" }),
+  });
+
+  test("render → subir → imagen con el resumen como pie de foto (y no manda texto aparte)", async () => {
+    const wa = waFake();
+    const renderCard = jest.fn().mockResolvedValue(png);
+    await createBookingNotifier({ wa, shop, renderCard, log: () => {} })(cita);
+    expect(renderCard).toHaveBeenCalledWith(cita, shop);
+    expect(wa.uploadMedia).toHaveBeenCalledWith({ data: png, mimeType: "image/png", filename: "cita-A001.png" });
+    expect(wa.sendImage).toHaveBeenCalledWith({ to: "573001234567", mediaId: "MEDIA_1", caption: confirmationText(cita, shop) });
+    expect(wa.sendText).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["el render", (wa: ReturnType<typeof waFake>, r: jest.Mock) => r.mockRejectedValue(new Error("fuente rota"))],
+    ["la subida", (wa: ReturnType<typeof waFake>) => wa.uploadMedia.mockRejectedValue(new Error("413"))],
+    ["el envío de la imagen", (wa: ReturnType<typeof waFake>) => wa.sendImage.mockRejectedValue(new Error("131053"))],
+  ])("si falla %s, se manda el texto de siempre", async (_caso, romper) => {
+    const wa = waFake();
+    const renderCard = jest.fn().mockResolvedValue(png);
+    romper(wa, renderCard);
+    await createBookingNotifier({ wa, shop, renderCard, log: () => {} })(cita);
+    expect(wa.sendText).toHaveBeenCalledWith({ to: "573001234567", body: confirmationText(cita, shop) });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Integración con la API (Postgres)
 // ---------------------------------------------------------------------------

@@ -26,6 +26,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 # De la etapa build solo nos traemos el resultado.
 COPY --from=build /app/dist ./dist
 
+# Fuentes y fotos para la tarjeta "CITA AGENDADA" (A6). card.ts las busca en ./assets/card.
+COPY assets ./assets
+
 # No correr como root dentro del contenedor (la imagen de node ya trae el usuario "node").
 USER node
 

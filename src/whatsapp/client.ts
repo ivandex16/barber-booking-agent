@@ -108,6 +108,14 @@ const GraphErrorBody = z.object({
   error: z.object({ message: z.string(), code: z.number().optional(), fbtrace_id: z.string().optional() }),
 });
 const SendResponse = z.object({ messages: z.array(z.object({ id: z.string() })).min(1) });
+const UploadResponse = z.object({ id: z.string().min(1) });
+
+/** Archivo para subir a Meta (A6: la tarjeta PNG). Meta acepta imágenes JPEG/PNG de hasta 5 MB. */
+export interface MediaUpload {
+  data: Uint8Array;
+  mimeType: "image/png" | "image/jpeg";
+  filename: string;
+}
 
 // ---------------------------------------------------------------------------
 // Cliente
@@ -135,20 +143,25 @@ export function createWhatsAppClient(config: WhatsAppConfig, options: ClientOpti
   const retryDelayMs = options.retryDelayMs ?? 500;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const log = options.log ?? ((line: string) => console.info(line));
-  const url = `${GRAPH_BASE_URL}/${config.apiVersion}/${config.phoneNumberId}/messages`;
+  const base = `${GRAPH_BASE_URL}/${config.apiVersion}/${config.phoneNumberId}`;
+  const url = `${base}/messages`;
+  const mediaUrl = `${base}/media`;
 
-  async function post(kind: string, to: string, payload: Record<string, unknown>): Promise<SendResult> {
-    const body = JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...payload });
-
+  /**
+   * Hace la petición con reintentos (red caída, 429, 5xx) y backoff exponencial.
+   * `label` es lo que sale en el log (el celular enmascarado o "media"): nunca el token.
+   */
+  async function request<T>(
+    kind: string,
+    label: string,
+    target: string,
+    init: () => RequestInit,
+    read: (json: unknown) => T,
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const started = Date.now();
       try {
-        const res = await doFetch(url, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-          body,
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        const res = await doFetch(target, { ...init(), signal: AbortSignal.timeout(timeoutMs) });
         const json: unknown = await res.json().catch(() => null);
 
         if (!res.ok) {
@@ -157,18 +170,29 @@ export function createWhatsAppClient(config: WhatsAppConfig, options: ClientOpti
           throw new WhatsAppApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.fbtrace_id);
         }
 
-        const { messages } = SendResponse.parse(json);
-        log(`[whatsapp] ${kind} → ${maskPhone(to)} ok ${Date.now() - started} ms`);
-        return { messageId: messages[0]!.id };
+        const result = read(json);
+        log(`[whatsapp] ${kind} → ${label} ok ${Date.now() - started} ms`);
+        return result;
       } catch (err) {
         // Red caída o timeout: sin respuesta, se puede reintentar. Errores de Meta: según retryable.
         const retryable = err instanceof WhatsAppApiError ? err.retryable : !(err instanceof z.ZodError);
         const detail = err instanceof WhatsAppApiError ? `${err.status}${err.code ? ` code ${err.code}` : ""}` : String(err);
-        log(`[whatsapp] ${kind} → ${maskPhone(to)} falló (intento ${attempt + 1}): ${detail}`);
+        log(`[whatsapp] ${kind} → ${label} falló (intento ${attempt + 1}): ${detail}`);
         if (!retryable || attempt >= retries) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
       }
     }
+  }
+
+  async function post(kind: string, to: string, payload: Record<string, unknown>): Promise<SendResult> {
+    const body = JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...payload });
+    return request(
+      kind,
+      maskPhone(to),
+      url,
+      () => ({ method: "POST", headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" }, body }),
+      (json) => ({ messageId: SendResponse.parse(json).messages[0]!.id }),
+    );
   }
 
   // Los métodos son async: si la validación falla, el error llega como promesa rechazada
@@ -217,6 +241,30 @@ export function createWhatsAppClient(config: WhatsAppConfig, options: ClientOpti
         type: "image",
         image: { ...(m.link ? { link: m.link } : { id: m.mediaId }), ...(m.caption ? { caption: m.caption } : {}) },
       });
+    },
+
+    /**
+     * Sube un archivo a Meta y devuelve su id, para mandarlo con sendImage({ mediaId }).
+     * Sirve cuando la imagen no tiene URL pública (la tarjeta se genera en memoria).
+     * multipart/form-data: el Content-Type (con el boundary) lo pone fetch a partir del FormData.
+     */
+    async uploadMedia(file: MediaUpload): Promise<{ mediaId: string }> {
+      if (file.data.byteLength === 0 || file.data.byteLength > 5 * 1024 * 1024) {
+        throw new RangeError(`La imagen debe pesar entre 1 byte y 5 MB (pesa ${file.data.byteLength} bytes)`);
+      }
+      return request(
+        "subida",
+        "media",
+        mediaUrl,
+        () => {
+          const form = new FormData();
+          form.append("messaging_product", "whatsapp");
+          form.append("type", file.mimeType);
+          form.append("file", new Blob([new Uint8Array(file.data)], { type: file.mimeType }), file.filename);
+          return { method: "POST", headers: { Authorization: `Bearer ${config.token}` }, body: form };
+        },
+        (json) => ({ mediaId: UploadResponse.parse(json).id }),
+      );
     },
 
     /**

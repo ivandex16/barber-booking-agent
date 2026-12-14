@@ -188,3 +188,61 @@ describe("errores y reintentos", () => {
     expect(lines.join("\n")).toContain("57******4567");
   });
 });
+
+describe("uploadMedia (A6: subir la tarjeta a Meta)", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+  /** fetch falso para multipart: guarda el FormData tal cual (no es JSON). */
+  function fakeUpload(...responses: Array<{ status: number; body: unknown }>) {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fn = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init! });
+      const next = responses.shift()!;
+      return new Response(JSON.stringify(next.body), { status: next.status, headers: { "Content-Type": "application/json" } });
+    });
+    return { fetch: fn as unknown as typeof fetch, calls };
+  }
+
+  test("POST multipart a /{phone-number-id}/media con el token y devuelve el id", async () => {
+    const f = fakeUpload({ status: 200, body: { id: "MEDIA_123" } });
+    const wa = createWhatsAppClient(config, { fetch: f.fetch, retryDelayMs: 1, log: () => {} });
+    await expect(wa.uploadMedia({ data: png, mimeType: "image/png", filename: "cita-A001.png" })).resolves.toEqual({
+      mediaId: "MEDIA_123",
+    });
+
+    const { url, init } = f.calls[0]!;
+    expect(url).toBe("https://graph.facebook.com/v27.0/1234567890/media");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer TOKEN_DE_PRUEBA");
+    // El Content-Type con el boundary lo pone fetch: si lo fijáramos a mano, Meta no podría leer el archivo.
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    const form = init.body as FormData;
+    expect(form.get("messaging_product")).toBe("whatsapp");
+    expect(form.get("type")).toBe("image/png");
+    const file = form.get("file") as File;
+    expect(file.name).toBe("cita-A001.png");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(png);
+  });
+
+  test("500 y luego éxito: reintenta la subida", async () => {
+    const f = fakeUpload({ status: 500, body: { error: { message: "fallo" } } }, { status: 200, body: { id: "M2" } });
+    const wa = createWhatsAppClient(config, { fetch: f.fetch, retryDelayMs: 1, log: () => {} });
+    await expect(wa.uploadMedia({ data: png, mimeType: "image/png", filename: "a.png" })).resolves.toEqual({ mediaId: "M2" });
+    expect(f.calls).toHaveLength(2);
+  });
+
+  test("archivo vacío o de más de 5 MB: ni siquiera llega a Meta", async () => {
+    const f = fakeUpload();
+    const wa = createWhatsAppClient(config, { fetch: f.fetch, retryDelayMs: 1, log: () => {} });
+    await expect(wa.uploadMedia({ data: new Uint8Array(0), mimeType: "image/png", filename: "a.png" })).rejects.toThrow("5 MB");
+    await expect(
+      wa.uploadMedia({ data: new Uint8Array(5 * 1024 * 1024 + 1), mimeType: "image/png", filename: "a.png" }),
+    ).rejects.toThrow("5 MB");
+    expect(f.calls).toHaveLength(0);
+  });
+
+  test("después se manda con sendImage({ mediaId }) y pie de foto", async () => {
+    const f = fakeFetch(ok());
+    await client(f).sendImage({ to: TO, mediaId: "MEDIA_123", caption: "Tu cita" });
+    expect(f.calls[0]!.body).toMatchObject({ type: "image", image: { id: "MEDIA_123", caption: "Tu cita" } });
+  });
+});

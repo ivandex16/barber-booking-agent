@@ -11,6 +11,7 @@ import type { AppointmentView } from "../api/booking.service";
 import { crearSesion } from "../api/sessions.service";
 import { barbershopFromEnv, createBot } from "./bot";
 import { createWhatsAppClient, DEFAULT_API_VERSION, loadWhatsAppConfig } from "./client";
+import { renderBookingCard } from "./card";
 import { createBookingNotifier } from "./confirmation";
 import { createWhatsAppSimulator } from "./simulator";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "./webhook";
@@ -43,7 +44,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
       mode: "simulator",
       simulator: sim.router,
       webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa, ...botDeps }) }),
-      onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop }),
+      onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard }),
     };
   }
 
@@ -53,6 +54,6 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
   return {
     mode: "meta",
     webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa, ...botDeps }) }),
-    onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop }),
+    onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard }),
   };
 }

@@ -3,6 +3,9 @@
 // Flujo: la web hace POST /sessions/:token/appointments → la API guarda la cita y responde 201 →
 // DESPUÉS, sin hacer esperar a la web, se manda este mensaje al celular de la sesión.
 //
+// A6: si hay generador de tarjeta (card.ts), el mensaje es la tarjeta "CITA AGENDADA" en PNG con el
+// texto como pie de foto. Si la tarjeta falla (render, subida o envío), se manda el texto solo.
+//
 // Reglas:
 //   - si el envío falla, la cita NO se cae: ya está guardada; solo se registra el error;
 //   - es un mensaje de texto libre (no plantilla) porque el cliente nos escribió hace menos de 30 min
@@ -57,8 +60,10 @@ export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): s
 }
 
 export interface BookingNotifierDeps {
-  wa: Pick<WhatsAppClient, "sendText">;
+  wa: Pick<WhatsAppClient, "sendText"> & Partial<Pick<WhatsAppClient, "uploadMedia" | "sendImage">>;
   shop: BarbershopInfo;
+  /** renderBookingCard de card.ts. Sin esto (o sin uploadMedia/sendImage) se manda solo texto. */
+  renderCard?: (appt: AppointmentView, shop: BarbershopInfo) => Promise<Uint8Array>;
   log?: (line: string) => void;
 }
 
@@ -70,8 +75,23 @@ export function createBookingNotifier(deps: BookingNotifierDeps) {
   const log = deps.log ?? ((line: string) => console.log(line));
   return async function onSessionBooked(appt: AppointmentView): Promise<void> {
     const to = toWhatsAppId(appt.clientPhone);
+    const text = confirmationText(appt, deps.shop);
+    const { uploadMedia, sendImage } = deps.wa;
+
+    if (deps.renderCard && uploadMedia && sendImage) {
+      try {
+        const png = await deps.renderCard(appt, deps.shop);
+        const { mediaId } = await uploadMedia({ data: png, mimeType: "image/png", filename: `cita-${appt.id}.png` });
+        await sendImage({ to, mediaId, caption: text });
+        log(`[whatsapp] tarjeta de ${appt.id} enviada a ${maskPhone(to)}`);
+        return;
+      } catch (err) {
+        log(`[whatsapp] la tarjeta de ${appt.id} falló, se manda solo texto: ${(err as Error).message}`);
+      }
+    }
+
     try {
-      await deps.wa.sendText({ to, body: confirmationText(appt, deps.shop) });
+      await deps.wa.sendText({ to, body: text });
       log(`[whatsapp] confirmación de ${appt.id} enviada a ${maskPhone(to)}`);
     } catch (err) {
       log(`[whatsapp] no se pudo enviar la confirmación de ${appt.id} a ${maskPhone(to)}: ${(err as Error).message}`);

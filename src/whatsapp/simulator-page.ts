@@ -118,8 +118,9 @@ export const SIMULATOR_PAGE = /* html */ `<!doctype html>
     const m = e.message;
     if (m.type === "text") return bubble("out", fmt(m.text.body), e.at);
     if (m.type === "image") {
-      const src = m.image.link || "";
-      return bubble("out", (src ? '<img class="media" src="' + esc(src) + '" alt="" />' : "<i>[imagen " + esc(m.image.id) + "]</i>") + (m.image.caption ? "<div>" + fmt(m.image.caption) + "</div>" : ""), e.at);
+      // Por URL (link) o subida antes al simulador (id → GET media/:id).
+      const src = m.image.link || (m.image.id ? base + "media/" + encodeURIComponent(m.image.id) : "");
+      return bubble("out", (src ? '<img class="media" src="' + esc(src) + '" alt="Imagen" onload="chat.scrollTop = chat.scrollHeight" />' : "<i>[imagen]</i>") + (m.image.caption ? "<div>" + fmt(m.image.caption) + "</div>" : ""), e.at);
     }
     if (m.type === "template") return bubble("out", "<i>[plantilla " + esc(m.template.name) + "]</i>", e.at);
     if (m.type === "interactive") {
