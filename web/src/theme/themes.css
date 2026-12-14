@@ -1,0 +1,160 @@
+/*
+  Temas de la web de reservas. ÚNICA fuente de los colores: los componentes usan
+  solo estas variables (var(--accent), var(--bg)...), nunca un color escrito a mano.
+
+  Cambiar de tema:  <html data-theme="oro">     (sin atributo = "mafia", el del video)
+  Crear un tema:    copia un bloque [data-theme="..."], cambia los valores y agrega
+                    el nombre a THEMES en src/theme/themes.ts (y en theme-preview.html).
+                    El preview tiene un panel "Personalizar" que genera el bloque por ti.
+
+  Contraste (WCAG): --text y --text-muted pasan 4.5:1 sobre --bg y --surface en todos los temas.
+  --on-accent sobre --accent: en "mafia" (3.1:1) y "electrico" (3.7:1) solo alcanza para texto
+  GRANDE en negrita (botones: 1.25rem bold). Nunca texto pequeño sobre --accent.
+*/
+
+/* ------------------------------------------------------------------------- */
+/* Tokens que no dependen del tema                                            */
+/* ------------------------------------------------------------------------- */
+:root {
+  --font-display: "Anton", "Impact", "Arial Narrow", sans-serif; /* títulos: condensada, mayúsculas */
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Escala tipográfica (móvil primero) */
+  --text-xs: 0.75rem;    /* 12px  etiquetas ("PASO 2/4", "MAÑANA") */
+  --text-sm: 0.875rem;   /* 14px  descripciones, metadatos */
+  --text-base: 1rem;     /* 16px  cuerpo */
+  --text-lg: 1.25rem;    /* 20px  botones, nombres en tarjetas */
+  --text-xl: 1.75rem;    /* 28px  hora en el resumen */
+  --text-2xl: 2.5rem;    /* 40px  títulos de paso ("ELIGE TU SERVICIO") */
+  --text-3xl: 3.5rem;    /* 56px  nombre del barbero, "¡LISTO, ANDRÉS!" */
+  --text-hero: 5rem;     /* 80px  hora grande "10:30" */
+
+  /* Espaciado: escala de 4px */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  /* Forma y profundidad */
+  --radius-sm: 6px;      /* chips de hora */
+  --radius-md: 12px;     /* tarjetas, botones */
+  --radius-lg: 20px;     /* paneles grandes */
+  --radius-full: 999px;
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-accent: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
+
+  /* Movimiento */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-base: 280ms;
+
+  --content-max: 30rem;  /* la web es móvil: en escritorio se centra en una columna */
+}
+
+/* ------------------------------------------------------------------------- */
+/* Tema por defecto: "mafia" (el del video). Oscuro azul noche + naranja.     */
+/* ------------------------------------------------------------------------- */
+:root,
+[data-theme="mafia"] {
+  color-scheme: dark;
+  --bg: #0f1522;            /* fondo de la página */
+  --surface: #1a2233;       /* tarjetas, filas de servicio, chips */
+  --surface-raised: #232d42;/* tarjeta seleccionada, hover */
+  --border: #2c3750;        /* bordes de tarjetas y chips */
+  --text: #f5f3ef;          /* texto principal (16.5:1) */
+  --text-muted: #a3abbd;    /* descripciones, duración, etiquetas (7.9:1) */
+  --accent: #f26a1b;        /* acción principal, selección, paso actual, precio */
+  --accent-strong: #ff7d33; /* hover del botón principal */
+  --on-accent: #ffffff;     /* texto sobre --accent (solo grande en negrita) */
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent); /* fondo de lo seleccionado */
+  --hero-gradient: linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 45%, var(--bg)) 38%, var(--bg) 78%);
+  --on-hero: #ffffff;       /* texto sobre la parte alta del degradado (menú del paso 1) */
+  --success: #3ccf7a;       /* check de "¡Listo!" */
+  --danger: #ff5a5f;        /* errores: hora tomada, enlace vencido */
+  --disabled: #4a5468;      /* horas ocupadas (tachadas), botón deshabilitado */
+}
+
+/* Negro y dorado: barbería clásica premium. */
+[data-theme="oro"] {
+  color-scheme: dark;
+  --bg: #0c0b09;
+  --surface: #1a1814;
+  --surface-raised: #25221c;
+  --border: #33302a;
+  --text: #f4efe6;
+  --text-muted: #a79f90;
+  --accent: #d6a84e;
+  --accent-strong: #e6bb63;
+  --on-accent: #14100c;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --hero-gradient: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, var(--bg)) 0%, var(--bg) 70%);
+  --on-hero: #f4efe6;
+  --success: #7ccf8a;
+  --danger: #ff6b5f;
+  --disabled: #4d4840;
+}
+
+/* Verde menta sobre petróleo: moderno, fresco. */
+[data-theme="menta"] {
+  color-scheme: dark;
+  --bg: #0b1a1c;
+  --surface: #13282b;
+  --surface-raised: #1b3438;
+  --border: #24413f;
+  --text: #eef6f4;
+  --text-muted: #93aca8;
+  --accent: #2fd6a0;
+  --accent-strong: #52e3b4;
+  --on-accent: #06201a;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --hero-gradient: linear-gradient(180deg, color-mix(in srgb, var(--accent) 60%, var(--bg)) 0%, var(--bg) 72%);
+  --on-hero: #eef6f4;
+  --success: #2fd6a0;
+  --danger: #ff6b6b;
+  --disabled: #3d5553;
+}
+
+/* Azul eléctrico: urbano, nocturno. */
+[data-theme="electrico"] {
+  color-scheme: dark;
+  --bg: #0a0e24;
+  --surface: #141a3a;
+  --surface-raised: #1c2450;
+  --border: #283166;
+  --text: #eef0ff;
+  --text-muted: #9ca3c9;
+  --accent: #4c7dff;
+  --accent-strong: #6b94ff;
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --hero-gradient: linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 40%, var(--bg)) 38%, var(--bg) 78%);
+  --on-hero: #ffffff;
+  --success: #3ccf7a;
+  --danger: #ff5a6a;
+  --disabled: #3a4170;
+}
+
+/* Claro: crema y vino. Para comparar contra los oscuros. */
+[data-theme="clasico"] {
+  color-scheme: light;
+  --bg: #f4eee4;
+  --surface: #ffffff;
+  --surface-raised: #fbf6ee;
+  --border: #e2d7c6;
+  --text: #1e1a16;
+  --text-muted: #6b6157;
+  --accent: #8e1c2e;
+  --accent-strong: #a52338;
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --hero-gradient: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, #000) 0%, color-mix(in srgb, var(--accent) 30%, var(--bg)) 40%, var(--bg) 75%);
+  --on-hero: #ffffff;
+  --success: #1f8a4c;
+  --danger: #c0392b;
+  --disabled: #c9bfb1;
+  --shadow-card: 0 6px 18px rgb(60 40 20 / 0.12);
+}

@@ -1,0 +1,578 @@
+# Guía de estudio: lo que se usa en este proyecto
+
+Esta guía te enseña cada concepto **con tu propio código como ejemplo**. Se va ampliando con cada tarea del plan.
+
+Cómo usarla:
+
+1. Lee el tema y abre el archivo que se menciona en **"En tu código"**.
+2. Haz el **ejercicio**: cambia algo, rompe algo, corre los tests y mira qué pasa.
+3. Responde la **pregunta de entrevista** en voz alta, sin mirar, en menos de un minuto.
+4. Marca la casilla cuando puedas explicarlo sin la guía.
+
+Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
+
+## Progreso
+
+| # | Tema | Usado en | Nivel | ✅ |
+| --- | --- | --- | --- | --- |
+| 1 | Contrato de API con Zod | Fase 0 | Básico | ☐ |
+| 2 | Cambios de esquema aditivos y Docker init | Fase 0 | Básico | ☐ |
+| 3 | Restricciones CHECK y códigos de error de Postgres | Fase 0 | Básico | ☐ |
+| 4 | Idempotencia (`ON CONFLICT DO NOTHING`) | Fase 0 | Intermedio | ☐ |
+| 5 | Tokens seguros | A1 | Intermedio | ☐ |
+| 6 | Transacciones y `SELECT ... FOR UPDATE` | A1 | **Avanzado, muy preguntado** | ☐ |
+| 7 | Códigos HTTP: 400, 404, 409, 410, 422 | A1 | Básico | ☐ |
+| 8 | Probar concurrencia y tipos en Jest | Fase 0, A1 | Intermedio | ☐ |
+| 9 | Docker: imagen, contenedor, puertos, volúmenes | A1 | Básico | ☐ |
+| 10 | Git: saltos de línea y ramas apiladas | Fase 0 | Básico | ☐ |
+| 11 | Temas con variables CSS (design tokens) | B1 | Intermedio | ☐ |
+| 12 | Contraste de color y accesibilidad (WCAG) | B1 | Básico, **muy útil** | ☐ |
+| 13 | Vite: alias, proxy y variables de entorno | B2 | Básico | ☐ |
+| 14 | TanStack Query: datos del servidor en React | B2 | Intermedio, **muy pedido** | ☐ |
+| 15 | MSW: simular la API | B2 | Intermedio | ☐ |
+| 16 | Estado de un wizard con `useReducer` y la trampa de `useEffect` | B3 | Intermedio, **muy preguntado** | ☐ |
+| 17 | Componentes accesibles: grupo de opciones (radiogroup) | B4 | Básico | ☐ |
+| 18 | CSS moderno: animar altura con grid y `position: sticky` | B4 | Básico | ☐ |
+| 19 | Fechas y zonas horarias en el navegador | B5 | Intermedio, **fuente clásica de bugs** | ☐ |
+
+Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
+
+---
+
+## 1. Contrato de API con Zod
+
+**Qué es.** Un contrato es la definición exacta de lo que un cliente (la web) manda y recibe de un servidor (la API). Si los dos lo respetan, se pueden construir por separado y encajan al unirlos.
+
+**Por qué aquí.** Para trabajar la web y WhatsApp en paralelo. La web puede simular la API con datos que tienen la forma del contrato mientras el backend se termina.
+
+**En tu código:** `src/api/contract.ts`.
+
+Ideas clave de Zod que se usan ahí:
+
+```ts
+// 1) Un esquema sirve para validar Y para generar el tipo de TypeScript.
+export const SessionResponse = z.object({ clientName: z.string().nullable(), expiresAt: z.iso.datetime({ offset: true }) });
+export type SessionResponse = z.infer<typeof SessionResponse>; // { clientName: string | null; expiresAt: string }
+
+// 2) .pick() crea un esquema nuevo con solo algunos campos de otro.
+export const SessionBookingBody = ReservarCitaArgs.pick({ barberId: true, serviceId: true, start: true });
+
+// 3) z.object() BORRA los campos que no conoce. Por eso, si la web manda clientPhone, desaparece.
+SessionBookingBody.parse({ barberId: "carlos", serviceId: "corte", start: "...", clientPhone: "300..." });
+// → { barberId, serviceId, start }   (sin clientPhone)
+```
+
+- `.parse()` lanza un error si el dato no cumple; `.safeParse()` devuelve `{ success, data | error }` sin lanzar. Las rutas usan `safeParse` para responder 400 sin romper nada.
+- **Fuente única de verdad:** el mismo esquema valida la entrada de la API, describe las herramientas al modelo de Gemini y dará los tipos a la web.
+
+**Error común.** Escribir el tipo de TypeScript a mano **y** el esquema Zod por separado. Tarde o temprano dejan de coincidir. Siempre `z.infer`.
+
+**Ejercicio.** En `contract.ts`, cambia `clientName: z.string().nullable()` por `clientName: z.string()`. Corre `npm test`. ¿Qué test falla y por qué? (Pista: sesión sin nombre.) Deshaz el cambio.
+
+**Pregunta de entrevista.** *"¿Cómo evitas que el frontend y el backend se desincronicen?"* → Esquemas compartidos (Zod) como fuente de verdad, tipos derivados con `z.infer`, tests que validan respuestas reales contra el esquema.
+
+**Para leer más:** [zod.dev](https://zod.dev) — secciones *Basic usage*, *Objects* (`.pick`, `.strict`), *Type inference*.
+
+---
+
+## 2. Cambios de esquema aditivos y la inicialización de Docker
+
+**Qué es.** Un cambio **aditivo** solo agrega (columnas opcionales, tablas nuevas) y no rompe lo que ya funciona. Un cambio **destructivo** renombra o borra.
+
+**En tu código:** `db/03-whatsapp.sql` solo usa `ALTER TABLE ... ADD COLUMN` y `CREATE TABLE`. Las columnas nuevas aceptan `NULL`, así el agente y el MCP siguen funcionando sin saber que existen.
+
+**Cómo corre Docker tus `.sql`.** La imagen oficial de Postgres ejecuta los archivos de `/docker-entrypoint-initdb.d` en **orden alfabético** y **solo cuando el volumen de datos está vacío**. Por eso:
+
+- `01-schema.sql` → `02-no-overlap.sql` → `03-whatsapp.sql` (el número decide el orden).
+- Si la base ya existía, agregar `03-whatsapp.sql` **no hace nada** hasta que recrees el volumen. Eso causó el error `relation "booking_sessions" does not exist`.
+
+Dos formas de aplicarlo a una base existente:
+
+```powershell
+# a) Ejecutar solo el archivo nuevo (conserva los datos)
+Get-Content db/03-whatsapp.sql | docker compose exec -T db psql -U barberia -d barberia
+# b) Borrar el volumen y empezar de cero
+docker compose down -v; docker compose up -d
+```
+
+**En el mundo real** esto se resuelve con una herramienta de **migraciones** (node-pg-migrate, Prisma Migrate, Flyway) que lleva un registro de qué archivos ya se aplicaron en cada base. Es una buena mejora futura para este proyecto.
+
+**Ejercicio.** Entra a la base con `docker compose exec db psql -U barberia -d barberia` y ejecuta `\d booking_sessions`. Identifica cada CHECK y explícalo.
+
+**Pregunta de entrevista.** *"¿Cómo despliegas un cambio de base de datos sin tumbar la aplicación?"* → Cambios aditivos primero (columna nueva opcional), desplegar código que la use, y solo después, si hace falta, quitar lo viejo (patrón *expand and contract*).
+
+**Para leer más:** [Imagen oficial de Postgres en Docker Hub](https://hub.docker.com/_/postgres) — sección *Initialization scripts*.
+
+---
+
+## 3. Restricciones CHECK y códigos de error de Postgres
+
+**Qué es.** Un `CHECK` es una regla que Postgres verifica en cada `INSERT`/`UPDATE`. Si no se cumple, rechaza la fila.
+
+**En tu código** (`db/03-whatsapp.sql`):
+
+```sql
+token TEXT PRIMARY KEY CHECK (token ~ '^[A-Za-z0-9_-]{43}$'),    -- formato del token
+CHECK (expires_at > created_at),                                   -- no puede vencer antes de nacer
+CHECK ((used_at IS NULL) = (appointment_id IS NULL))               -- usada ⇔ tiene cita
+```
+
+El último es interesante: compara dos booleanos. Si `used_at` es NULL, `appointment_id` también debe serlo, y al revés. Así nunca existe una sesión "usada" sin cita.
+
+**Defensa en capas:** Zod valida en la puerta, el servicio aplica las reglas de negocio y la base garantiza la integridad aunque las dos primeras fallen.
+
+**Códigos que ya viste o vas a ver:**
+
+| Código | Nombre | Cuándo |
+| --- | --- | --- |
+| `23514` | check_violation | Un CHECK no se cumple (tests de `contract.test.ts`) |
+| `23P01` | exclusion_violation | El EXCLUDE de citas cruzadas (`02-no-overlap.sql`) |
+| `23503` | foreign_key_violation | Apuntas a un id que no existe |
+| `23505` | unique_violation | Llave primaria o UNIQUE repetida |
+| `42P01` | undefined_table | La tabla no existe (el error del script) |
+
+**Ejercicio.** En `contract.test.ts`, busca el `test.each` "Postgres rechaza". Agrega un caso que viole la llave foránea (`appointment_id` que no existe, con `used_at` lleno) y espera el código `23503`.
+
+**Pregunta de entrevista.** *"¿Validas en el backend o en la base de datos?"* → En los dos: la app da buenos mensajes de error; la base garantiza integridad incluso con bugs o accesos directos.
+
+**Para leer más:** [PostgreSQL: Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) · [Apéndice de códigos de error](https://www.postgresql.org/docs/current/errcodes-appendix.html).
+
+---
+
+## 4. Idempotencia
+
+**Qué es.** Una operación es idempotente si ejecutarla una o diez veces deja el sistema igual.
+
+**Por qué aquí.** Meta reenvía un webhook si tu servidor tarda o falla al responder. Sin idempotencia, el mismo "Hola" del cliente podría contestarse dos veces o crear dos sesiones.
+
+**En tu código:** tabla `whatsapp_inbound` con `wamid` (id del mensaje de WhatsApp) como llave primaria:
+
+```sql
+INSERT INTO whatsapp_inbound (wamid, from_phone) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+-- rowCount = 1 → mensaje nuevo, procesarlo
+-- rowCount = 0 → ya lo vimos, ignorarlo
+```
+
+Lo vas a usar en la tarea A3. El test "whatsapp_inbound ignora un wamid repetido" ya lo comprueba.
+
+**Pregunta de entrevista.** *"¿Qué pasa si un webhook llega dos veces?"* → Guardar un id único del evento y procesar solo si la inserción fue nueva; responder 200 rápido para reducir reintentos.
+
+**Para leer más:** [PostgreSQL: INSERT … ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT).
+
+---
+
+## 5. Tokens seguros
+
+**Qué es.** Un valor imposible de adivinar que da acceso temporal a algo (aquí: reservar a nombre de un teléfono).
+
+**En tu código** (`src/api/sessions.service.ts`):
+
+```ts
+const token = randomBytes(32).toString("base64url"); // 256 bits aleatorios → 43 caracteres
+```
+
+- `crypto.randomBytes` usa el generador criptográfico del sistema operativo. **`Math.random()` no sirve para esto**: es predecible.
+- 32 bytes = 256 bits = 2^256 combinaciones. Recorrerlas es imposible.
+- `base64url` usa solo `A-Z a-z 0-9 - _`, seguros en una URL (base64 normal usa `+` y `/`).
+- Un token **no** debe contener datos (como el teléfono). Es solo una llave; los datos se buscan en la base con ella.
+- Mitigaciones extra: **vence** (30 min) y es de **un solo uso**.
+
+**Ejercicio.** En la consola de Node: `require('crypto').randomBytes(32).toString('base64url').length`. ¿Por qué da 43? (Pista: base64 codifica 3 bytes en 4 caracteres; 32 bytes → 42,67 → 43 sin relleno.)
+
+**Pregunta de entrevista.** *"¿Por qué no usar el id de la cita o el teléfono en el enlace?"* → Son adivinables o enumerables; cualquiera podría reservar o ver datos de otro. Un token aleatorio, con vencimiento y de un solo uso, no.
+
+**Para leer más:** [Node.js: crypto.randomBytes](https://nodejs.org/api/crypto.html#cryptorandombytessize-callback) · [OWASP: Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+---
+
+## 6. Transacciones y `SELECT ... FOR UPDATE` ⭐
+
+Este es el tema más valioso de A1 para entrevistas. Dedícale tiempo.
+
+**El problema (condición de carrera).** El cliente hace doble clic en "Confirmar". Llegan dos peticiones con el mismo token casi al mismo tiempo:
+
+```
+Petición 1: lee sesión → used_at = NULL ✓ → reserva 10:00 → marca usada
+Petición 2: lee sesión → used_at = NULL ✓ → reserva 11:00 → marca usada
+                         ↑ las dos leyeron ANTES de que la otra escribiera
+Resultado: un enlace de "un solo uso" creó dos citas.
+```
+
+**La solución.** Dentro de una transacción, leer la fila **bloqueándola**:
+
+```ts
+const client = await pool.connect();          // una conexión fija para toda la transacción
+await client.query("BEGIN");
+await client.query("SELECT ... FROM booking_sessions WHERE token = $1 FOR UPDATE", [token]);
+// ← si otra transacción ya bloqueó esta fila, esta línea ESPERA hasta que la otra termine
+// ... validar, reservar, marcar usada ...
+await client.query("COMMIT");                // libera el bloqueo
+```
+
+Ahora la petición 2 espera; cuando la 1 hace COMMIT, la 2 lee `used_at` ya lleno y responde 410.
+
+**Detalles que importan:**
+
+- `pool.query()` toma cualquier conexión libre en cada llamada. Una transacción necesita **la misma** conexión para todo: por eso `pool.connect()`.
+- `client.release()` va en `finally`: si no devuelves la conexión, el pool se queda sin conexiones y la API se congela.
+- Si algo lanza un error, `ROLLBACK` deshace todo lo de la transacción.
+- Si la hora está ocupada se hace `ROLLBACK` a propósito: la sesión no se marca usada y el cliente puede reintentar.
+
+**Relación con lo que ya tenías.** El `EXCLUDE` de `02-no-overlap.sql` resuelve otra carrera: dos clientes **distintos** pidiendo la misma hora. `FOR UPDATE` resuelve el **mismo** cliente usando el mismo enlace dos veces. Son dos problemas distintos y cada uno tiene su herramienta.
+
+**Ejercicio (hazlo, vale la pena).** En `sessions.service.ts`, borra temporalmente `FOR UPDATE` de la consulta de `reservarConSesion`. Corre solo ese archivo:
+
+```powershell
+npx jest tests/sessions.test.ts -t "doble clic"
+```
+
+Es posible que el test falle (dos 201) o que pase por suerte: así son las condiciones de carrera. Córrelo varias veces. Restaura el `FOR UPDATE`.
+
+**Pregunta de entrevista.** *"¿Cómo evitas que dos peticiones simultáneas procesen lo mismo dos veces?"* → Bloqueo de fila con `SELECT ... FOR UPDATE` en una transacción, o una restricción única en la base, o un `UPDATE ... WHERE used_at IS NULL` atómico revisando `rowCount`. Saber nombrar las tres opciones y sus trade-offs suma mucho.
+
+**Para leer más:** [PostgreSQL: Explicit Locking (row-level locks)](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS) · [node-postgres: Transactions](https://node-postgres.com/features/transactions).
+
+---
+
+## 7. Códigos HTTP: 400, 404, 409, 410, 422
+
+| Código | Significa | En este proyecto |
+| --- | --- | --- |
+| 400 | La petición está mal formada | Token con formato inválido, falta `start` |
+| 404 | No existe | Token que nunca existió |
+| 409 | Choca con el estado actual | Hora ocupada (`CONFLICT`) |
+| **410** | **Existió pero ya no está disponible** | Enlace vencido o ya usado |
+| 422 | Bien formada pero rompe una regla | Fuera de horario, en el pasado |
+
+**¿Por qué 410 y no 404?** 404 dice "esto no existe"; 410 dice "existió y ya no sirve". La web puede mostrar un mensaje distinto: "tu enlace venció, pide uno nuevo por WhatsApp".
+
+**En tu código:** `src/api/http-errors.ts`. El servicio no sabe nada de HTTP; devuelve un `code` y la ruta lo traduce. Así el agente y el MCP usan los mismos servicios sin hablar HTTP.
+
+**Para leer más:** [MDN: HTTP response status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status).
+
+---
+
+## 8. Probar concurrencia y tipos en Jest
+
+**`test.each`:** una tabla de casos, un test por fila. Cada fila cambia **una sola cosa**, así cuando falla sabes exactamente qué regla se rompió.
+
+**Probar concurrencia:** lanzar dos peticiones con `Promise.all` y verificar el resultado combinado, no el orden:
+
+```ts
+const [a, b] = await Promise.all([post(token, "10:00"), post(token, "11:00")]);
+expect([a.status, b.status].sort()).toEqual([201, 410]); // no importa cuál ganó
+expect(await countAppointments()).toBe(1);
+```
+
+**Probar tipos (en compilación, no en ejecución):**
+
+```ts
+const _appointmentCabeEnContrato = (v: AppointmentView): AppointmentResponse => v;
+```
+
+Esta función nunca se llama. Solo existe para que `tsc` falle si `AppointmentView` deja de ser compatible con el contrato.
+
+**Reloj controlado:** las funciones reciben `now` como parámetro (`crearSesion(input, now)`). Así un test puede crear una sesión "de hace 31 minutos" sin esperar 31 minutos.
+
+**Ejercicio.** Agrega a `sessions.test.ts` un caso: sesión creada hace 29 minutos → `GET` responde 200. Luego una de hace 30 minutos exactos → ¿qué responde y por qué? (Mira `expiresAt <= now` en `checkUsable`.)
+
+**Para leer más:** [Jest: test.each](https://jestjs.io/docs/api#testeachtablename-fn-timeout) · [supertest](https://github.com/ladjs/supertest).
+
+---
+
+## 9. Docker: imagen, contenedor, puertos y volúmenes
+
+| Concepto | Qué es | En tu proyecto |
+| --- | --- | --- |
+| **Imagen** | Una "foto" congelada de tu app y sus dependencias | Se construye con el `Dockerfile` |
+| **Contenedor** | Una imagen corriendo | `barberia-api`, `barberia-db` |
+| **Puerto** `3001:3000` | `tu_PC:contenedor` | Abres `localhost:3001`; adentro la API escucha en 3000 |
+| **Volumen** | Datos que sobreviven al contenedor | `pgdata` guarda la base |
+
+**Lo que te pasó:** cambiaste el código, pero el contenedor `api` seguía corriendo la imagen vieja → `/catalog` daba 404. Docker **no** reconstruye solo:
+
+```powershell
+docker compose up -d --build api   # reconstruye la imagen con el código actual
+docker compose down -v             # -v también borra volúmenes (¡la base!)
+```
+
+**Flujo recomendado para desarrollar:** solo la base en Docker (`docker compose up -d db`) y la API con `npm run api`. Docker completo para probar "como en producción".
+
+**Pregunta de entrevista.** *"¿Diferencia entre imagen y contenedor?"* → La imagen es la plantilla inmutable; el contenedor es una instancia en ejecución de esa imagen, con su propio estado.
+
+**Para leer más:** [Docker: What is a container?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/) · [Compose: `up --build`](https://docs.docker.com/reference/cli/docker/compose/up/).
+
+---
+
+## 10. Git: saltos de línea y ramas apiladas
+
+**Saltos de línea.** Windows termina cada línea con `\r\n` (CRLF); Linux y macOS con `\n` (LF). Si el repo guarda LF y tu editor escribe CRLF, Git ve "todo el archivo cambió" aunque el texto sea igual. Por eso aparecían 7 archivos modificados.
+
+```powershell
+git diff --ignore-cr-at-eol --stat   # muestra solo los cambios reales
+```
+
+La solución definitiva es un `.gitattributes` en la raíz:
+
+```
+* text=auto eol=lf
+```
+
+Va en un commit aparte, porque toca muchos archivos de una vez.
+
+**Ramas apiladas.** `feat/booking-sessions` salió de `feat/whatsapp-contract`, no de `main`, porque A1 necesita las tablas de la Fase 0. Al abrir PRs: primero el de la rama de abajo, o uno solo con la de arriba (que incluye ambas).
+
+**Para leer más:** [git-scm: gitattributes](https://git-scm.com/docs/gitattributes) (sección *End-of-line conversion*).
+
+---
+
+## 11. Temas con variables CSS (design tokens)
+
+**Qué es.** Un *design token* es una decisión de diseño con nombre: "el color de acción es `--accent`", "el radio de tarjeta es `--radius-md`". Los componentes usan el **nombre**; el **valor** vive en un solo lugar.
+
+**En tu código:** `web/src/theme/themes.css`.
+
+```css
+:root, [data-theme="mafia"] { --accent: #f26a1b; --bg: #0f1522; }
+[data-theme="oro"]          { --accent: #d6a84e; --bg: #0c0b09; }
+
+.btn { background: var(--accent); }   /* el botón no sabe qué tema hay */
+```
+
+```js
+document.documentElement.dataset.theme = "oro"; // <html data-theme="oro"> → todo cambia al instante
+```
+
+Ideas clave:
+
+- **Cascada:** una variable definida en `<html>` la heredan todos los elementos. Cambiar el atributo cambia el valor para toda la página, sin recargar ni volver a renderizar React.
+- **Roles, no colores:** se llama `--accent`, no `--naranja`. Si mañana el acento es verde, el nombre sigue siendo verdad.
+- **`color-mix()`** crea variantes a partir de un token: `color-mix(in srgb, var(--accent) 16%, transparent)` es "el acento al 16 %". Así `--accent-soft` se ajusta solo en todos los temas.
+- **`color-scheme: dark | light`** le dice al navegador cómo pintar barras de scroll y controles nativos.
+- Con **Tailwind** (fase B2) se conectan estos tokens a clases: `bg-accent`, `text-muted`… y siguen saliendo de `themes.css`.
+
+**Error común.** Escribir `#f26a1b` "solo esta vez" en un componente. Ese componente ya no cambia con el tema. Busca en el código `#` seguido de 3 o 6 caracteres: en los componentes no debería haber ninguno.
+
+**Ejercicio.** Abre `theme-preview.html`, pulsa "Personalizar", crea un tema con tu color favorito y logra que todos los contrastes queden en verde. Copia el bloque a `themes.css` con el nombre `ivan` y agrégalo a la lista del script. Recarga y pruébalo con `?theme=ivan`.
+
+**Pregunta de entrevista.** *"¿Cómo implementarías modo oscuro o temas por cliente?"* → Tokens semánticos en variables CSS, un atributo en la raíz para cambiar de conjunto, componentes que solo consumen roles; el tema por cliente se elige por configuración (variable de entorno o dato del tenant).
+
+**Para leer más:** [MDN: Using CSS custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties) · [MDN: color-mix()](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/color-mix) · [MDN: color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme).
+
+---
+
+## 12. Contraste de color y accesibilidad (WCAG)
+
+**Qué es.** La relación de contraste mide qué tan distinto es un color de texto de su fondo, de 1:1 (igual) a 21:1 (negro sobre blanco). La guía WCAG nivel AA pide:
+
+| Caso | Mínimo |
+| --- | --- |
+| Texto normal | **4.5:1** |
+| Texto grande (≥ 24 px, o ≥ 19 px en negrita) | **3:1** |
+| Bordes y elementos de interfaz (iconos, contorno de un input) | **3:1** |
+
+**Por qué aquí.** La web se usa en el celular, muchas veces en la calle con sol. Un gris bonito pero claro se vuelve ilegible.
+
+**En tu proyecto:** el blanco sobre el naranja del video da **3.1:1**. No sirve para texto normal, pero sí para texto grande en negrita. Decisión: los botones van a 20 px bold y nunca se pone texto pequeño sobre `--accent`. En el tema "oro" se usa texto oscuro sobre el dorado (8.6:1).
+
+**Cómo se calcula** (lo hace el panel "Personalizar" de la vista previa):
+
+1. Luminancia relativa de cada color (fórmula que corrige el brillo según cómo lo percibe el ojo).
+2. `(más clara + 0.05) / (más oscura + 0.05)`.
+
+Además del contraste:
+
+- **No comunicar solo con color:** las horas ocupadas también van **tachadas**, no solo grises.
+- **Foco visible:** al navegar con teclado, el elemento enfocado tiene un anillo de 3 px.
+- **`prefers-reduced-motion`:** si la persona pidió menos animación en su sistema, se quitan las transiciones.
+
+**Ejercicio.** En el panel "Personalizar", pon el acento en amarillo (`#ffd400`) con texto blanco encima. ¿Qué contraste da el botón? Cambia el texto del botón a negro. ¿Y ahora?
+
+**Pregunta de entrevista.** *"¿Qué haces para que un frontend sea accesible?"* → Contraste AA verificado, HTML semántico (botones que son `<button>`), foco visible y navegación con teclado, textos alternativos, no depender solo del color, respetar `prefers-reduced-motion`, y probar con un lector de pantalla o con Lighthouse/axe.
+
+**Para leer más:** [WebAIM: Contrast Checker](https://webaim.org/resources/contrastchecker/) · [W3C: Understanding Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html).
+
+---
+
+## 13. Vite: alias, proxy y variables de entorno
+
+**Qué es.** Vite es el servidor de desarrollo y empaquetador de la web: arranca en milisegundos, recarga al guardar y en `npm run build` genera archivos estáticos listos para Vercel.
+
+**En tu código:** `web/vite.config.ts`.
+
+- **Alias** `@contract` → `../src/api/contract.ts`: la web importa los tipos de la API sin copiarlos. El mismo alias va en `tsconfig.json` (`paths`) para que TypeScript también lo entienda; Vite y TS se configuran por separado.
+- **Proxy:** la web llama a `/api/catalog`; en desarrollo Vite la reenvía a `http://localhost:3001/catalog`. Para el navegador todo viene del mismo origen, así que no hay error de **CORS**.
+- **Variables de entorno:** solo las que empiezan por `VITE_` llegan al navegador (`import.meta.env.VITE_THEME`). Lo demás (`API_PROXY_TARGET`) solo lo ve la configuración. **Nunca** pongas secretos en una variable `VITE_`: cualquiera los ve en el código descargado.
+
+**Ejercicio.** Cambia `VITE_THEME=oro` en `web/.env`, reinicia `npm run dev` y abre la web sin `?theme=`. Luego borra el localStorage (DevTools → Application) si el selector ya había guardado otro.
+
+**Pregunta de entrevista.** *"¿Qué es CORS y cómo lo resolviste?"* → El navegador bloquea respuestas de otro origen salvo que el servidor lo permita con cabeceras `Access-Control-Allow-*`. En desarrollo, un proxy del servidor de desarrollo; en producción, configurar CORS en la API solo para el dominio de la web.
+
+**Para leer más:** [Vite: server.proxy](https://vite.dev/config/server-options#server-proxy) · [Vite: Env Variables and Modes](https://vite.dev/guide/env-and-mode) · [MDN: CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS).
+
+---
+
+## 14. TanStack Query: datos del servidor en React
+
+**Qué es.** Una librería para pedir, guardar en caché y actualizar datos que vienen de una API. Reemplaza el patrón `useEffect + useState(loading) + useState(error)` escrito a mano en cada componente.
+
+**En tu código:** `web/src/api/hooks.ts`.
+
+```tsx
+const catalog = useCatalog();          // { data, isLoading, error, refetch, ... }
+if (catalog.isLoading) return <Spinner />;
+catalog.data?.barbers.map(...)
+```
+
+Ideas clave:
+
+- **`queryKey`** identifica el dato en la caché: `["slots", barberId, serviceId, date]`. Si cambia la fecha, es otra entrada y se pide sola.
+- **`enabled`**: no pide horarios hasta tener barbero, servicio y fecha.
+- **`staleTime`**: cuánto tiempo un dato se considera fresco. Catálogo 5 min (casi no cambia); horarios 15 s (otro cliente puede reservar).
+- **`retry`**: los 4xx no se reintentan; la red sí, una vez.
+- **`useMutation`** para escribir (reservar). En `onError`, si es 409 se **invalida** la caché de horarios para que se vuelvan a pedir.
+
+**Error común.** Copiar los datos del servidor a un `useState` "para editarlos". Ahora hay dos fuentes de verdad que se desincronizan. El estado del servidor vive en Query; el estado de la interfaz (qué paso del wizard, qué eligió el usuario) en `useState`.
+
+**Pregunta de entrevista.** *"¿Diferencia entre estado del servidor y estado del cliente?"* → El del servidor es una copia en caché de algo que vive en otro lado y puede quedar viejo (necesita caché, revalidación, reintentos); el del cliente es propio de la interfaz. Mezclarlos es la fuente de muchos bugs.
+
+**Para leer más:** [TanStack Query: Overview](https://tanstack.com/query/latest/docs/framework/react/overview) · [Query Keys](https://tanstack.com/query/latest/docs/framework/react/guides/query-keys) · [Mutations](https://tanstack.com/query/latest/docs/framework/react/guides/mutations).
+
+---
+
+## 15. MSW: simular la API
+
+**Qué es.** Mock Service Worker intercepta las peticiones `fetch` **en el navegador** (con un Service Worker) y responde con datos simulados. La app no sabe que es falso: llama a `/api/catalog` igual que en producción.
+
+**Por qué aquí.** Para construir la web (carril B) sin esperar al backend (carril A), y para probar estados difíciles de provocar con la API real: enlace vencido, hora ocupada justo al confirmar, red lenta.
+
+**En tu código:** `web/src/mocks/`.
+
+- `fixtures.ts`: los datos pasan por `CatalogResponse.parse(...)`. Si el contrato cambia y los datos simulados no, la web falla al arrancar: el simulador nunca miente sobre la forma.
+- `handlers.ts`: `?t=vencido` → 410; reservar a las 11:00 → 409; `delay()` para ver los estados de carga.
+- `main.tsx`: MSW solo arranca en desarrollo y con `VITE_USE_MOCKS=true`. En producción ni se descarga.
+- `public/mockServiceWorker.js` lo genera `npx msw init public --save`; se sube a Git.
+
+**Ejercicio.** Con la web en marcha, abre DevTools → Network y mira la petición a `/api/catalog`: aparece como servida por el Service Worker. Cambia `VITE_USE_MOCKS=false` (con la API en Docker) y compara.
+
+**Pregunta de entrevista.** *"¿Cómo desarrollas el frontend si el backend no está listo?"* → Acordar un contrato (esquemas/tipos compartidos u OpenAPI), simular la API con MSW validando los datos contra ese contrato, y conectar a la API real al final; los mismos handlers sirven luego para tests.
+
+**Para leer más:** [MSW: Getting started](https://mswjs.io/docs/getting-started) · [MSW: Browser integration](https://mswjs.io/docs/integrations/browser).
+
+---
+
+## 16. Estado de un wizard con `useReducer` y la trampa de `useEffect`
+
+### `useReducer` para un flujo de varios pasos
+
+**Qué es.** En vez de varios `useState` sueltos (`step`, `barberId`, `serviceId`, `date`, `start`), un solo objeto de estado y una función **reductora** que dice cómo cambia según la **acción**.
+
+**En tu código:** `web/src/wizard/state.ts`.
+
+```ts
+dispatch({ type: "chooseBarber", barberId: "luis" });
+// el reductor decide TODO lo que cambia: pasar al paso "service" y, si el barbero es otro,
+// borrar el día y la hora (otro barbero trabaja otros días).
+```
+
+Por qué conviene aquí:
+
+- **Las reglas viven en un solo lugar.** "Cambiar de servicio borra la hora" está en el reductor, no repetido en cada botón.
+- **Es una función pura:** recibe estado y acción, devuelve estado nuevo. Se prueba con un test sin React.
+- **Estados imposibles evitados:** nunca hay una hora elegida de un barbero que ya no es el seleccionado.
+
+**Ejercicio.** Escribe un test (Vitest, cuando lo instalemos) para `wizardReducer`: estado con `barberId: "carlos", date: "2026-12-15", start: "..."` + acción `chooseBarber` con `"luis"` → `date` y `start` quedan `undefined`.
+
+### La trampa de `useEffect` que dejó la pantalla en blanco
+
+Un efecto puede devolver **solo** una función de limpieza (o nada). Con una flecha sin llaves, se devuelve lo que devuelva la expresión:
+
+```ts
+useEffect(() => window.scrollTo({ top: 0 }), [step]);      // ❌ devuelve lo que devuelve scrollTo
+useEffect(() => { window.scrollTo({ top: 0 }); }, [step]); // ✅ no devuelve nada
+```
+
+En Chrome reciente `scrollTo()` devuelve una **promesa**. React la tomó como "limpieza", intentó llamarla y falló: `destroy is not a function`. Lo mismo pasa con `useEffect(async () => ...)`: una función `async` siempre devuelve una promesa.
+
+**Regla práctica:** en `useEffect`, siempre llaves, y si necesitas `async`, defínela adentro y llámala.
+
+**Pregunta de entrevista.** *"¿Cuándo usas `useReducer` en vez de `useState`?"* → Cuando varias piezas de estado cambian juntas o un cambio depende del estado anterior con reglas (un wizard, un carrito, un formulario complejo). Centraliza la lógica, la hace testeable y evita estados inconsistentes.
+
+**Para leer más:** [React: Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer) · [React: useEffect — cleanup](https://react.dev/reference/react/useEffect#parameters).
+
+---
+
+## 17. Componentes accesibles: grupo de opciones (radiogroup)
+
+**Qué es.** Cuando el usuario elige **una** opción de varias, la interfaz debe decirle al lector de pantalla qué es (un grupo de opciones), cuántas hay y cuál está elegida. Visualmente basta un círculo relleno; para alguien que no ve la pantalla, hace falta semántica.
+
+**En tu código:** `web/src/wizard/steps/ServiceStep.tsx`.
+
+```tsx
+<div role="radiogroup" aria-label="Servicios">
+  <button role="radio" aria-checked={selected} onClick={...}>Corte · $25.000 · 30 min</button>
+</div>
+```
+
+- `role="radiogroup"` + `aria-label`: "grupo Servicios".
+- `role="radio"` + `aria-checked`: "Corte, botón de opción, seleccionado, 2 de 3".
+- Se usa `<button>` y no un `<div onClick>`: el botón ya se enfoca con Tab y se activa con Enter/Espacio.
+- En el paso 1, los números 1-2-3 usan `aria-pressed` (botones que se mantienen activos) y `aria-label="2: Carlos"`, porque "2" solo no dice nada.
+
+**Alternativa:** `<input type="radio">` nativos con `<label>` también son correctos y dan la navegación con flechas gratis. Se eligió `button` + roles por libertad de diseño; agregar flechas al grupo es una mejora para B8.
+
+**Ejercicio.** En Chrome, DevTools → pestaña **Accessibility** (o Lighthouse → Accessibility). Selecciona la fila "Corte" y mira el rol, el nombre y el estado que expone.
+
+**Para leer más:** [MDN: ARIA radio role](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/radio_role) · [WAI-ARIA APG: Radio Group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/).
+
+---
+
+## 18. CSS moderno: animar altura con grid y `position: sticky`
+
+**Animar de 0 a "lo que mida".** CSS no puede animar `height: 0` → `height: auto`. El truco moderno es una cuadrícula con una fila que pasa de `0fr` a `1fr`:
+
+```tsx
+<span className={`grid transition-[grid-template-rows] duration-300 ${selected ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+  <span className="overflow-hidden"> ...foto... </span>
+</span>
+```
+
+El contenido mide lo que mida y la fila se anima. Sin JavaScript, sin medir con `ref`.
+
+**`position: sticky`.** El botón "Continuar" está en un contenedor `sticky bottom-0`: se comporta normal mientras hay espacio, y cuando la lista es más alta que la pantalla se queda pegado abajo mientras se desplaza. El degradado `from-bg ... to-transparent` detrás evita que el texto de la lista se vea cortado bajo el botón.
+
+**Ejercicio.** En DevTools, pon el celular en 375×600 (pantalla baja) y desplázate en el paso 2: el botón queda fijo y la lista pasa por detrás del degradado.
+
+**Para leer más:** [CSS-Tricks: animating height with grid](https://css-tricks.com/css-grid-can-do-auto-height-transitions/) · [MDN: position sticky](https://developer.mozilla.org/en-US/docs/Web/CSS/position#sticky_positioning).
+
+---
+
+## 19. Fechas y zonas horarias en el navegador
+
+**El problema.** `new Date()` en el navegador usa la zona horaria **del celular del cliente**, no la de la barbería. Si alguien abre el enlace desde España, o con el celular mal configurado, "hoy" y "martes" pueden caer en otro día.
+
+**La regla del proyecto:** una fecha de calendario es **texto** `YYYY-MM-DD`; un instante es texto con offset (`2026-12-15T10:00:00-05:00`). Nunca se confía en la zona del dispositivo.
+
+**En tu código:** `web/src/dates.ts`.
+
+```ts
+// "Hoy" en Bogotá, sin importar dónde esté el celular:
+new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+// → "2026-12-13"   (en-CA formatea justo como YYYY-MM-DD)
+
+// Sumar días sin que la zona lo mueva: anclar al mediodía UTC.
+const d = new Date("2026-12-31T12:00:00Z");
+d.setUTCDate(d.getUTCDate() + 1);   // → "2027-01-01"
+```
+
+¿Por qué mediodía? Medianoche UTC son las 7 p. m. del día anterior en Bogotá. Si un formateador usa la zona local, la fecha "retrocede" un día. Al mediodía hay 12 horas de margen hacia cualquier lado.
+
+**`Intl` en vez de librerías:** `Intl.DateTimeFormat` ya trae nombres de días y meses en español y conversión de zonas. Para este proyecto no hace falta `date-fns` ni `dayjs`. (Para cálculos más complejos existe la API `Temporal`, que llega a los navegadores como sucesor de `Date`.)
+
+**Relación con el backend:** es el mismo bug que se resolvió en la API ("hoy" era mañana después de las 7 p. m.). Ahí se usa `src/api/time.ts` con la misma idea.
+
+**Ejercicio.** En Chrome, DevTools → menú ⋮ → More tools → **Sensors** → Location: elige *Tokyo*. Recarga el paso 3. ¿Sigue diciendo "hoy" el día correcto de Bogotá? Prueba también a las 8 p. m. hora de Colombia.
+
+**Pregunta de entrevista.** *"¿Cómo manejas fechas entre zonas horarias?"* → Guardar instantes en UTC o con offset explícito, convertir a la zona del negocio solo para mostrar, representar fechas de calendario como texto ISO, y nunca depender de la zona del cliente para reglas de negocio.
+
+**Para leer más:** [MDN: Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat) · [MDN: Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal).

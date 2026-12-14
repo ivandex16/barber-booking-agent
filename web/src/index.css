@@ -1,0 +1,91 @@
+/* Estilos globales. Orden: Tailwind → tokens de tema → puente entre los dos. */
+@import "tailwindcss";
+@import "./theme/themes.css";
+
+/*
+  Puente: crea clases de Tailwind a partir de los tokens de themes.css.
+  `inline` hace que la clase use var(--accent) directamente, así cambia con el tema en vivo.
+    bg-accent, text-on-accent, bg-surface, border-border, text-muted, font-heading...
+*/
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-on-hero: var(--on-hero);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-disabled: var(--disabled);
+
+  --font-heading: var(--font-display); /* clase font-heading (Anton) */
+  --font-sans: var(--font-body);       /* fuente por defecto (Inter) */
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Animaciones del wizard (B3). En B8 se evalúa Motion para algo más fino. ---------- */
+
+/* Entrada de cada paso o barbero: aparece subiendo un poco. */
+.step-enter {
+  animation: step-enter var(--duration-base) var(--ease-out) both;
+}
+@keyframes step-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Logo de la bienvenida: escala y luego "respira" mientras carga. */
+.splash-logo {
+  animation:
+    splash-in 600ms var(--ease-out) both,
+    splash-breathe 1.6s ease-in-out 600ms infinite;
+}
+@keyframes splash-in {
+  from { opacity: 0; transform: scale(0.85); letter-spacing: 0.3em; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes splash-breathe {
+  50% { opacity: 0.7; }
+}
+
+/* Check de "¡Listo!": aparece creciendo con un pequeño rebote. */
+.done-check {
+  animation: done-check 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes done-check {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Silueta mientras no hay foto del barbero (las fotos con IA van en public/img/barbers/). */
+.barber-silhouette {
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--text) 22%, transparent) 0 18%, transparent 19%),
+    radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--text) 18%, transparent) 0 52%, transparent 53%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

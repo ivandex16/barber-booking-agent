@@ -1,0 +1,148 @@
+// A1: sesiones de reserva con token (el enlace que manda el bot de WhatsApp).
+
+import request from "supertest";
+import { createApp } from "../src/api/app";
+import { AppointmentResponse, SessionResponse } from "../src/api/contract";
+import { countAppointments, pool, resetDb } from "../src/api/db";
+import { crearSesion, FALLBACK_CLIENT_NAME, leerSesion, SESSION_TTL_MIN } from "../src/api/sessions.service";
+import { todayInBogota, weekdayOf } from "../src/api/time";
+
+const app = createApp();
+
+function proximoMartes(): string {
+  let d = new Date(`${todayInBogota()}T12:00:00Z`);
+  do d = new Date(d.getTime() + 86_400_000);
+  while (weekdayOf(d.toISOString().slice(0, 10)) !== 2);
+  return d.toISOString().slice(0, 10);
+}
+const MARTES = proximoMartes();
+const PHONE = "3001234567";
+const NO_EXISTE = "z".repeat(43);
+
+const cuerpo = (hora = "10:00") => ({ barberId: "carlos", serviceId: "corte", start: `${MARTES}T${hora}:00-05:00` });
+const sesion = (clientName: string | null = "Andrés") => crearSesion({ clientPhone: PHONE, clientName });
+/** Una sesión creada hace 31 min: ya venció. */
+const sesionVencida = () =>
+  crearSesion({ clientPhone: PHONE, clientName: "Andrés" }, new Date(Date.now() - (SESSION_TTL_MIN + 1) * 60_000));
+
+beforeEach(() => resetDb());
+
+describe("crearSesion", () => {
+  test("token de 43 caracteres base64url que vence en 30 min", async () => {
+    const now = new Date();
+    const { token, expiresAt } = await crearSesion({ clientPhone: PHONE }, now);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(expiresAt.getTime() - now.getTime()).toBe(SESSION_TTL_MIN * 60_000);
+  });
+
+  test("dos sesiones nunca tienen el mismo token", async () => {
+    const tokens = await Promise.all(Array.from({ length: 20 }, () => sesion()));
+    expect(new Set(tokens.map((t) => t.token)).size).toBe(20);
+  });
+
+  test.each([
+    ["  Andrés   Pérez ", "Andrés Pérez"],
+    ["A", null],
+    ["   ", null],
+    [null, null],
+  ])("limpia el nombre del perfil de WhatsApp: %j -> %j", async (entrada, esperado) => {
+    const { token } = await sesion(entrada);
+    const leida = await leerSesion(token);
+    expect(leida.ok && leida.data.clientName).toBe(esperado);
+  });
+});
+
+describe("GET /sessions/:token", () => {
+  test("200 con el nombre del cliente (sin teléfono)", async () => {
+    const { token } = await sesion();
+    const res = await request(app).get(`/sessions/${token}`);
+    expect(res.status).toBe(200);
+    expect(SessionResponse.parse(res.body).clientName).toBe("Andrés");
+    expect(JSON.stringify(res.body)).not.toContain(PHONE);
+  });
+
+  test.each([
+    ["token con formato inválido", () => "abc", 400, "invalid_arguments"],
+    ["token que no existe", async () => NO_EXISTE, 404, "SESSION_NOT_FOUND"],
+    ["sesión vencida", async () => (await sesionVencida()).token, 410, "SESSION_EXPIRED"],
+  ])("%s -> %i", async (_caso, getToken, status, error) => {
+    const res = await request(app).get(`/sessions/${await getToken()}`);
+    expect(res.status).toBe(status);
+    expect(res.body.error).toBe(error);
+  });
+});
+
+describe("POST /sessions/:token/appointments", () => {
+  test("201: reserva con el teléfono y nombre de la sesión y la marca como usada", async () => {
+    const { token } = await sesion();
+    const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo());
+    expect(res.status).toBe(201);
+    const cita = AppointmentResponse.parse(res.body);
+    expect(cita).toMatchObject({ clientPhone: PHONE, clientName: "Andrés", barber: "Carlos" });
+
+    const { rows } = await pool.query(`SELECT appointment_id, used_at FROM booking_sessions WHERE token = $1`, [token]);
+    expect(rows[0].appointment_id).toBe(cita.id);
+    expect(rows[0].used_at).not.toBeNull();
+  });
+
+  test("ignora teléfono y nombre si la web los manda", async () => {
+    const { token } = await sesion();
+    const res = await request(app)
+      .post(`/sessions/${token}/appointments`)
+      .send({ ...cuerpo(), clientPhone: "3009999999", clientName: "Intruso" });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ clientPhone: PHONE, clientName: "Andrés" });
+  });
+
+  test("sin nombre en la sesión usa el nombre por defecto", async () => {
+    const { token } = await sesion(null);
+    const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo());
+    expect(res.body.clientName).toBe(FALLBACK_CLIENT_NAME);
+  });
+
+  test("el mismo enlace no sirve dos veces -> 410 SESSION_USED", async () => {
+    const { token } = await sesion();
+    await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:00"));
+    const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("11:00"));
+    expect(res.status).toBe(410);
+    expect(res.body.error).toBe("SESSION_USED");
+    expect(await countAppointments()).toBe(1);
+
+    const get = await request(app).get(`/sessions/${token}`);
+    expect(get.body.error).toBe("SESSION_USED");
+  });
+
+  test("hora ocupada -> 409 y la sesión NO se gasta: puede elegir otra hora", async () => {
+    const otro = await crearSesion({ clientPhone: "3007654321", clientName: "Otro" });
+    await request(app).post(`/sessions/${otro.token}/appointments`).send(cuerpo("10:00"));
+
+    const { token } = await sesion();
+    const ocupada = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:00"));
+    expect(ocupada.status).toBe(409);
+    expect(ocupada.body.error).toBe("CONFLICT");
+
+    const otraHora = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:30"));
+    expect(otraHora.status).toBe(201);
+  });
+
+  test("doble clic: dos POST a la vez con el mismo token crean UNA sola cita", async () => {
+    const { token } = await sesion();
+    const [a, b] = await Promise.all([
+      request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:00")),
+      request(app).post(`/sessions/${token}/appointments`).send(cuerpo("11:00")),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 410]);
+    expect(await countAppointments()).toBe(1);
+  });
+
+  test.each([
+    ["sesión vencida", async () => (await sesionVencida()).token, cuerpo(), 410, "SESSION_EXPIRED"],
+    ["token que no existe", async () => NO_EXISTE, cuerpo(), 404, "SESSION_NOT_FOUND"],
+    ["body sin hora", async () => (await sesion()).token, { barberId: "carlos", serviceId: "corte" }, 400, "invalid_arguments"],
+  ])("%s -> %i y no crea cita", async (_caso, getToken, body, status, error) => {
+    const res = await request(app).post(`/sessions/${await getToken()}/appointments`).send(body);
+    expect(res.status).toBe(status);
+    expect(res.body.error).toBe(error);
+    expect(await countAppointments()).toBe(0);
+  });
+});

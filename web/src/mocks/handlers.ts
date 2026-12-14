@@ -1,0 +1,70 @@
+// Simulación de la API con MSW. Intercepta fetch en el navegador y responde como lo haría la API real.
+// Mientras el carril A avanza, la web se construye contra esto.
+
+import { http, HttpResponse, delay } from "msw";
+import { AppointmentResponse, SessionBookingBody } from "@contract";
+import { catalog, CONFLICT_TIME, MOCK_TOKENS, slotsFor } from "./fixtures";
+
+const error = (status: number, code: string, message: string) =>
+  HttpResponse.json({ error: code, message }, { status });
+
+function sessionError(token: string) {
+  if (token === MOCK_TOKENS.expired) return error(410, "SESSION_EXPIRED", "El enlace venció. Pide uno nuevo por WhatsApp.");
+  if (token === MOCK_TOKENS.used) return error(410, "SESSION_USED", "Ya reservaste con este enlace.");
+  if (token !== MOCK_TOKENS.valid) return error(404, "SESSION_NOT_FOUND", "Ese enlace de reserva no existe.");
+  return null;
+}
+
+export const handlers = [
+  http.get("/api/catalog", async () => {
+    await delay(300); // latencia realista para ver los estados de carga
+    return HttpResponse.json(catalog);
+  }),
+
+  http.get("/api/sessions/:token", async ({ params }) => {
+    await delay(200);
+    const token = String(params.token);
+    return sessionError(token) ?? HttpResponse.json({ clientName: "Andrés", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
+  }),
+
+  http.get("/api/slots", async ({ request }) => {
+    await delay(250);
+    const url = new URL(request.url);
+    const barber = catalog.barbers.find((b) => b.id === url.searchParams.get("barberId"));
+    const service = catalog.services.find((s) => s.id === url.searchParams.get("serviceId"));
+    const date = url.searchParams.get("date") ?? "";
+    if (!barber || !service || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return error(400, "invalid_arguments", "Parámetros inválidos.");
+    return HttpResponse.json(slotsFor(barber.name, service.name, date));
+  }),
+
+  http.post("/api/sessions/:token/appointments", async ({ params, request }) => {
+    await delay(500);
+    const token = String(params.token);
+    const sessionErr = sessionError(token);
+    if (sessionErr) return sessionErr;
+
+    const parsed = SessionBookingBody.safeParse(await request.json());
+    if (!parsed.success) return error(400, "invalid_arguments", "Datos de la reserva inválidos.");
+    const { barberId, serviceId, start } = parsed.data;
+    if (start.slice(11, 16) === CONFLICT_TIME) return error(409, "CONFLICT", "Ese horario ya está ocupado para ese barbero.");
+
+    const barber = catalog.barbers.find((b) => b.id === barberId)!;
+    const service = catalog.services.find((s) => s.id === serviceId)!;
+    const end = new Date(new Date(start).getTime() + service.durationMin * 60_000);
+    const endBogota = new Date(end.getTime() - 5 * 3_600_000).toISOString().slice(0, 16) + ":00-05:00";
+    return HttpResponse.json(
+      AppointmentResponse.parse({
+        id: "A001",
+        barber: barber.name,
+        service: service.name,
+        priceCOP: service.priceCOP,
+        clientName: "Andrés",
+        clientPhone: "3001234567",
+        start,
+        end: endBogota,
+        status: "booked",
+      }),
+      { status: 201 },
+    );
+  }),
+];

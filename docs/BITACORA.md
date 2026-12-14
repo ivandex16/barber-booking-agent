@@ -1,0 +1,250 @@
+# Bitácora: WhatsApp + web de reservas
+
+Registro de lo que se va construyendo según [`PLAN-WHATSAPP.md`](../PLAN-WHATSAPP.md).
+Cada entrada dice **qué** se hizo, **por qué**, **dónde** quedó, **qué decisiones** se tomaron y **qué falló** en el camino.
+Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
+
+## Estado general
+
+| Fase / tarea | Estado | Rama |
+| --- | --- | --- |
+| Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
+| A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
+| A2–A8: WhatsApp | ⏳ | — |
+| B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
+| B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
+| B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
+| B4: paso 2 (servicio) | ✅ | `feat/booking-sessions` |
+| B5: paso 3 (día y hora) | ✅ escrito, probado con la API real | `feat/booking-sessions` |
+| B6–B8: wizard | ⏳ | — |
+
+---
+
+## 2026-12-11 — Idea y análisis
+
+- Se analizó cuadro por cuadro una demo de TikTok (@grills_ofi, "Barber Mafia"): el cliente escribe por WhatsApp → recibe botones → abre una web → elige barbero, servicio, día y hora → confirma → recibe en el chat un texto y una tarjeta con imagen.
+- **Decisión:** construirlo sobre el proyecto existente (`barber-booking-agent`) y no en un repo nuevo. La API, las reglas de negocio y el agente ya existen; WhatsApp y la web son dos clientes más.
+- **Decisión:** usar la **Meta WhatsApp Cloud API oficial** (gratis para pruebas con número de test).
+- **Diferenciador frente al video:** además del botón, el cliente podrá escribir en lenguaje natural y responderá el agente de Gemini.
+
+## 2026-12-13 — Plan v2: dos carriles en paralelo
+
+- El repo ya tenía API Express, EXCLUDE contra cruces, Docker, MCP y CI. El plan se reescribió partiendo de ahí.
+- **Decisión:** trabajar en dos carriles (A: WhatsApp/backend, B: web) con un **contrato** acordado primero. La web avanza con datos simulados (MSW) sin esperar al backend.
+
+## 2026-12-13 — Fase 0: contrato
+
+**Rama:** `feat/whatsapp-contract` · **Commit:** `3004267` · **Tests:** 74/74 ✅
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `db/03-whatsapp.sql` | Nuevo. Columnas visuales (`specialty`, `photo_url`, `description`, `image_url`), tabla `booking_sessions`, tabla `whatsapp_inbound`, datos ficticios |
+| `src/api/contract.ts` | Nuevo. Esquemas Zod de lo que la web pide y recibe |
+| `src/api/catalog.service.ts` | Nuevo. Arma la respuesta de `GET /catalog` |
+| `src/api/db.ts` | Agregado: `listCatalogBarbers`, `listCatalogServices`. Cambiado: `resetDb()` también limpia las tablas nuevas |
+| `src/api/routes.ts` | Agregado: `GET /catalog` |
+| `tests/contract.test.ts` | Nuevo. Respuestas reales contra el contrato + restricciones SQL |
+
+**Decisiones**
+
+- **`GET /catalog` nuevo en vez de ampliar `/barbers`.** `/barbers` es lo mismo que ve el agente; meterle URLs de fotos gastaría tokens del modelo y rompería tests del agente y del MCP. Un endpoint por consumidor.
+- **El teléfono nunca viaja desde la web.** `SessionBookingBody` solo acepta `barberId`, `serviceId`, `start`; Zod descarta cualquier otro campo.
+- **Las reglas también en la base:** formato del token, `expires_at > created_at`, "usada ⇔ tiene cita". Si el código falla, Postgres igual rechaza datos inválidos.
+- **Chequeo de tipos del contrato en compilación:** `tests/contract.test.ts` tiene una función que obliga a que `AppointmentView` quepa en `AppointmentResponse`. Si uno cambia sin el otro, `npm run typecheck` falla.
+
+**Qué falló / se aprendió**
+
+- `resetDb()` hacía `TRUNCATE appointments`. Con `booking_sessions` apuntando a `appointments` (llave foránea), ese TRUNCATE habría fallado y tumbado **todos** los tests. Se cambió a truncar las tres tablas juntas.
+- Git mostraba 7 archivos "modificados" sin cambios reales: eran solo saltos de línea (CRLF de Windows vs LF). Pendiente: `.gitattributes` en un commit aparte.
+
+## 2026-12-13 — A1: sesiones de reserva con token
+
+**Rama:** `feat/booking-sessions` (sale de `feat/whatsapp-contract`) · **Commit:** `3be530b` · **Typecheck:** ✅
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `src/api/sessions.service.ts` | Nuevo. `crearSesion`, `leerSesion`, `reservarConSesion` |
+| `src/api/routes.ts` | Agregado: `GET /sessions/:token`, `POST /sessions/:token/appointments` |
+| `src/api/http-errors.ts` | Agregado: `SESSION_NOT_FOUND` → 404, `SESSION_EXPIRED` / `SESSION_USED` → 410 |
+| `tests/sessions.test.ts` | Nuevo. Creación, lectura, reserva, reuso, hora ocupada, doble clic, vencida |
+| `scripts/new-session.ts` | Nuevo. Crea un enlace de prueba sin WhatsApp |
+
+**Decisiones**
+
+- **Token de 32 bytes con `crypto.randomBytes`** en base64url (43 caracteres). No se puede adivinar ni recorrer.
+- **Vence en 30 min y sirve una sola vez.**
+- **Si la hora está ocupada (409), la sesión NO se gasta:** el cliente puede volver al paso 3 y elegir otra.
+- **Doble clic → una sola cita:** `SELECT ... FOR UPDATE` bloquea la fila de la sesión dentro de una transacción; la segunda petición espera, ve `used_at` lleno y recibe 410.
+- **`created_at` lo pone el código, no `NOW()`:** permite crear sesiones "del pasado" en las pruebas sin violar el CHECK `expires_at > created_at`.
+- **Nombre del perfil de WhatsApp limpio:** se recortan espacios; si queda con menos de 2 letras se guarda `NULL` y la cita usa "Cliente WhatsApp".
+
+**Qué falló / se aprendió**
+
+- `relation "booking_sessions" does not exist` al correr el script: la base de **desarrollo** se creó antes de `03-whatsapp.sql`, y Docker solo ejecuta `db/*.sql` cuando el volumen está vacío. Solución: aplicar el archivo a mano o `docker compose down -v`. Los tests no fallan porque crean `barberia_test` desde cero cada vez.
+- `/catalog` respondía 404 en `localhost:3001`: el contenedor `api` corría una **imagen vieja**. Docker no reconstruye solo; hace falta `docker compose up -d --build api`.
+- ✅ Después de `--build`, `http://localhost:3001/catalog` responde con barberos y servicios con sus datos visuales.
+- La API de Docker está en el puerto **3001** de tu PC (`API_PORT=3001` en `.env`), no en 3000.
+
+**Cómo verificar**
+
+```powershell
+npm test
+npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
+# abrir http://localhost:3001/sessions/<token>  → {"clientName":"Andrés", ...}
+```
+
+## 2026-12-13 — B1: diseño de la web con temas configurables
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `web/DESIGN.md` | Nuevo. Dirección, colores con su rol, tipografía, espaciado, componentes, guía de fotos con IA, cómo cambiar el tema |
+| `web/src/theme/themes.css` | Nuevo. Tokens y 5 temas: `mafia` (default, como el video), `oro`, `menta`, `electrico`, `clasico` (claro) |
+| `web/src/theme/themes.ts` | Nuevo. Lista de temas, tema inicial (`?theme=`, localStorage, `VITE_THEME`) y `applyTheme` |
+| `web/theme-preview.html` | Nuevo. Vista previa de las 4 pantallas con selector de tema y panel "Personalizar" con contraste en vivo |
+
+**Decisiones**
+
+- **Temas con variables CSS y `data-theme`** en `<html>`: cambiar de tema no recarga ni reconstruye nada; los componentes solo usan roles (`var(--accent)`).
+- **Default "mafia"** (azul noche + naranja), como pidió Ivan, con 4 alternativas para comparar.
+- **Marca ficticia propia: "Filo Barber Club".** Se toma la estructura del video, no su nombre ni sus fotos.
+- **Contraste verificado** en cada tema. El blanco sobre naranja da 3.1:1: solo sirve para texto grande en negrita, así que los botones van a 20 px bold y nunca hay texto pequeño sobre el acento.
+- **Token `--on-hero`:** el texto del menú sobre el degradado del paso 1 tiene su propio color (en el tema claro el degradado arriba es oscuro).
+- **Fotos de barberos con IA** (decisión de Ivan): un prompt base común para que las tres parezcan del mismo estudio; fondo liso oscuro para que combine con cualquier tema; 1080×1350 webp.
+
+**Qué falló / se aprendió**
+
+- En la primera captura, "BARBER CLUB" salía naranja sobre el degradado naranja (invisible) y en el tema claro el menú quedaba oscuro sobre oscuro. Se resolvió con `--on-hero`. Lección: revisar **cada** tema, no solo el default.
+- "¡LISTO, ANDRÉS!" en dos líneas se montaba por las tildes con interlineado 0.95; se subió a 1.05.
+
+**Cómo verificar:** doble clic en `web/theme-preview.html` (o `?theme=oro`).
+
+## 2026-12-13 — B2: proyecto de la web
+
+**Qué se hizo:** `web/` pasa a ser un proyecto propio (Vite + React + TypeScript) con Tailwind conectado a los temas, TanStack Query para las llamadas, MSW para simular la API y el contrato compartido. `App.tsx` es una pantalla de comprobación; el wizard real llega en B3–B6.
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/package.json`, `vite.config.ts`, `tsconfig.json`, `index.html` | Proyecto Vite; alias `@contract`; proxy `/api` → `localhost:3001` |
+| `web/src/index.css` | Tailwind + `themes.css` + `@theme inline` (crea `bg-accent`, `text-muted`, `font-heading`…) |
+| `web/src/api/client.ts` | `fetch` a `/api`, valida cada respuesta con el contrato, `ApiError` con el código |
+| `web/src/api/hooks.ts` | `useCatalog`, `useSession`, `useSlots`, `useBookWithSession` |
+| `web/src/mocks/*` | Datos simulados validados con el contrato; tokens `demo` / `vencido` / `usado`; 409 a las 11:00 |
+| `web/src/dev/ThemeSwitcher.tsx` | Selector de tema flotante, solo en desarrollo |
+| `web/README.md`, `web/.env.example` | Cómo arrancar |
+
+**Decisiones**
+
+- **Proxy de Vite (`/api` → API):** en desarrollo la web y la API parecen el mismo origen, así no hace falta configurar CORS todavía (eso va en I1).
+- **Cada respuesta se valida con el contrato** en el cliente: si la API cambia de forma, el error aparece en un solo lugar y con un mensaje claro.
+- **No reintentar errores 4xx:** un 410 (enlace vencido) no se arregla reintentando; un error de red o 5xx sí se reintenta una vez.
+- **Tras un 409 se invalidan los horarios en caché:** si la hora se ocupó, la lista que tenía la web ya no es cierta.
+- **`zod` no se instala en `web/`:** se usa el de la raíz (el contrato lo importa desde allí). Dos copias de Zod dan errores de tipos raros. Consecuencia para el deploy (I4): hay que instalar también la raíz.
+- **Los tamaños `--text-*` de `themes.css` reemplazan la escala de Tailwind**, así `text-lg` = 20 px de DESIGN.md. Solo se usan los tamaños del diseño.
+- **Las dependencias se instalan por nombre, sin versión fija** (no había red desde el entorno de Claude para consultar versiones): npm toma la última estable y la anota en `package.json`.
+
+**Qué falló / se aprendió**
+
+- `npm install` sin versión trajo **mayores nuevas**: Vite 8, TypeScript 7 (compilador nativo), MSW 3, Tailwind 4.3, TanStack Query 5.108. Dos errores de `typecheck`:
+  - MSW 3 renombró `onUnhandledRequest` → `onUnhandledFrame` en `worker.start()`.
+  - `retry: (failures, error: unknown)` hacía que TanStack Query **dedujera** `error: unknown` para toda la query; `catalog.error.message` no compilaba. Se tipó `error: Error`. Lección: en librerías genéricas, la firma de un callback puede cambiar el tipo del resultado.
+- Ivan corrió `npm install` en la raíz antes de que `web/` tuviera `package.json`: no pasó nada malo (solo saltos de línea en `package-lock.json`), pero el install de la web va **dentro de `web/`**.
+
+## 2026-12-13 — B3: bienvenida y paso 1 (elige tu barbero)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/wizard/state.ts` | Estado del wizard con `useReducer`: paso actual y lo elegido. Cambiar de barbero borra día y hora; cambiar de servicio borra la hora |
+| `web/src/wizard/Wizard.tsx` | Carga sesión y catálogo, decide qué pantalla mostrar |
+| `web/src/wizard/Splash.tsx` | Bienvenida con el logo animado (mínimo 0,9 s para que no parpadee) |
+| `web/src/wizard/SessionProblem.tsx` | Sin token, enlace vencido/usado/inválido, sin conexión (B7 lo pule) |
+| `web/src/wizard/steps/BarberStep.tsx` | Foto grande, nombre vertical, especialidad, selector 1…N, deslizar con el dedo, flechas del teclado |
+| `web/src/wizard/steps/ComingSoonStep.tsx` | Marcador temporal de los pasos 2–4 (muestra el estado) |
+| `web/src/components/` | `TopBar`, `PrimaryButton` (con estado cargando), `BarberPhoto` (silueta si la foto no existe) |
+| `web/src/config.ts` | Nombre de la barbería y número de WhatsApp (`VITE_WHATSAPP_NUMBER`) |
+| `web/src/index.css` | Animaciones: entrada de paso, logo, silueta |
+
+**Decisiones**
+
+- **Sin librerías nuevas** (no había red para instalarlas): animaciones con CSS; Motion se evalúa en B8.
+- **Fotos con respaldo:** si `/img/barbers/<id>.webp` no existe todavía, se ve la silueta. Cuando Ivan agregue las fotos con IA aparecen solas.
+- **Enlaces a WhatsApp ocultos** si no hay número configurado, en vez de enlaces rotos.
+- **Si MSW no arranca, la app no se queda en blanco:** avisa en consola y sigue con la API real.
+
+**Probado** en el navegador de la app (375×812, temas mafia y oro), contra el catálogo real de la API en Docker y con la sesión simulada desde la consola: carga, tocar "2" → Carlos, deslizar → Luis, botón → paso 2 con `barberId: "luis"`.
+
+**Qué falló / se aprendió**
+
+- **Pantalla en blanco por `useEffect(() => window.scrollTo(...))`.** Sin llaves, la flecha devuelve lo que devuelve `scrollTo`, y en Chrome reciente es una promesa. React trata lo devuelto como función de limpieza → `destroy is not a function` → el componente se desmonta. Se corrigió con llaves. (Estudio, tema 16.)
+- **El navegador integrado de la app no permite Service Workers**, así que MSW no arranca ahí. En Chrome sí. Por eso se agregó el `try/catch` en `main.tsx`.
+- La foto con alto fijo dejaba un hueco grande antes del título; ahora la zona de la foto crece con la pantalla (`flex-1`).
+- El selector de tema (solo desarrollo) tapaba el botón principal; se movió arriba a la derecha.
+
+## 2026-12-13 — B4: paso 2 (elige tu servicio)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/wizard/steps/ServiceStep.tsx` | Lista de servicios con precio y duración; el elegido se resalta y se expande con su foto; botón "Continuar · $25.000" deshabilitado hasta elegir |
+| `web/src/components/StepLayout.tsx` | Esqueleto de los pasos 2–4: barra, "PASO n/4" con progreso, contenido y botón fijo abajo |
+| `web/src/components/ChosenCard.tsx` | Tarjeta "Tu barbero · Carlos · Cambiar" (se reutiliza en pasos 3 y 4) |
+| `web/src/format.ts` | `cop(25000)` → `$25.000`, `duration(90)` → `1 h 30 min` |
+| `web/src/wizard/Wizard.tsx` | Paso "service" conectado; si falta el barbero, vuelve al paso 1 |
+| `web/src/dev/ThemeSwitcher.tsx` | Ahora es una pestaña plegable arriba al centro: no tapa nada |
+
+**Decisiones**
+
+- **La selección es local hasta "Continuar":** tocar un servicio solo lo marca; el estado del wizard cambia al confirmar. Así volver atrás conserva lo elegido.
+- **Accesible como grupo de opciones:** `role="radiogroup"` y cada fila `role="radio"` con `aria-checked`; un lector de pantalla dice "Corte, seleccionado, 2 de 3".
+- **Animar la altura sin JavaScript:** la foto se expande con `grid-template-rows: 0fr → 1fr` (truco CSS moderno; antes había que medir la altura con JS).
+- **Botón pegado abajo (`sticky`)** con un degradado detrás: en celulares bajos la lista se desplaza y el botón sigue a la vista.
+
+**Probado** en el navegador de la app (375×812): elegir Carlos → paso 2 → botón deshabilitado → elegir Corte (se expande, botón "Continuar · $25.000") → Continuar (estado `{barberId: carlos, serviceId: corte}`) → Volver (Corte sigue elegido) → Cambiar (paso 1 con Carlos seleccionado).
+
+**Qué falló / se aprendió**
+
+- `Intl.NumberFormat("es-CO", { currency: "COP" })` devuelve `$ 25.000` con un espacio (en realidad un espacio "duro"). Se quita con `.replace(/\s/g, "")`.
+- El selector de tema arriba a la derecha tapaba la barra de progreso de los pasos 2–4; se convirtió en pestaña plegable.
+
+## 2026-12-13 — B5: paso 3 (¿cuándo vienes?)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/dates.ts` | Fechas en Bogotá sin librerías: hoy, sumar días, día de la semana, etiquetas en español, minutos ↔ "10:30", instante con `-05:00` |
+| `web/src/wizard/steps/TimeStep.tsx` | Tira de 7 días desde hoy y cuadrícula de horas (Mañana / Tarde) con libres, ocupadas tachadas, cargando, error y "sin horas" |
+| `web/src/components/ChosenCard.tsx` | Prop `initial` para la letra del cuadrito |
+| `web/src/wizard/Wizard.tsx` | Paso "time" conectado |
+
+**Decisiones**
+
+- **Cuadrícula cada 30 min** aunque la API dé horas libres cada 10 min. 60 botones serían ilegibles en un celular. Una hora se muestra libre si su inicio exacto (10:00, 10:30…) está libre.
+- **Ocupadas tachadas, no ocultas:** el cliente entiende que el día está lleno, no vacío. Se tachan (no solo gris) para no depender del color.
+- **Días cerrados deshabilitados:** los que la barbería no abre o el barbero no trabaja. Se elige solo el primer día disponible.
+- **Las horas que ya pasaron hoy no se muestran.**
+- **Fechas como texto `YYYY-MM-DD` y cálculos al mediodía UTC:** así la zona horaria del celular del cliente nunca mueve el día. Es el mismo bug "hoy era mañana después de las 7 p. m." que ya se resolvió en la API (README, *What broke first* #1).
+- **Cambiar de día borra la hora elegida** (en el reductor y en el estado local).
+
+**Probado** con los horarios **reales** de la API en Docker: domingo 13 (hoy) y lunes 14 cerrados, martes 15 elegido solo, horas de 9:00 a 6:30. Con horas ocupadas simuladas en la consola: 9:30, 10:00 y 3:00 tachadas; elegir miércoles 16 a las 11:00 → estado `{date: "2026-12-16", start: "2026-12-16T11:00:00-05:00"}` → volver conserva día y hora.
+
+**Qué falló / se aprendió**
+
+- El cuadrito de la tarjeta mostraba "3" (primera letra de "30 MIN"): la tarjeta adivinaba la inicial del título. Ahora recibe `initial`.
+
+---
+
+## Pendientes técnicos (deuda)
+
+- `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
+- `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
+- La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
+- Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
