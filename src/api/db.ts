@@ -86,6 +86,32 @@ export async function findService(id: string): Promise<Service | undefined> {
   return rows[0];
 }
 
+// Catálogo con datos visuales, solo para la web (GET /catalog). Ver src/api/contract.ts.
+const CATALOG_BARBER_COLUMNS = `id, name, specialty, photo_url AS "photoUrl", work_days AS "workDays"`;
+const CATALOG_SERVICE_COLUMNS = `id, name, description, image_url AS "imageUrl", duration_min AS "durationMin", price_cop AS "priceCOP"`;
+
+export interface CatalogBarberRow extends Barber {
+  specialty: string | null;
+  photoUrl: string | null;
+}
+
+export interface CatalogServiceRow extends Service {
+  description: string | null;
+  imageUrl: string | null;
+}
+
+export async function listCatalogBarbers(): Promise<CatalogBarberRow[]> {
+  const { rows } = await pool.query<CatalogBarberRow>(`SELECT ${CATALOG_BARBER_COLUMNS} FROM barbers ORDER BY name`);
+  return rows;
+}
+
+export async function listCatalogServices(): Promise<CatalogServiceRow[]> {
+  const { rows } = await pool.query<CatalogServiceRow>(
+    `SELECT ${CATALOG_SERVICE_COLUMNS} FROM services ORDER BY duration_min`,
+  );
+  return rows;
+}
+
 // ---------------------------------------------------------------------------
 // Citas
 // ---------------------------------------------------------------------------
@@ -163,9 +189,10 @@ export async function setAppointmentStatus(id: string, status: AppointmentStatus
 // Solo para pruebas
 // ---------------------------------------------------------------------------
 
-/** Borra todas las citas y reinicia la secuencia (la siguiente vuelve a ser A001). */
+/** Borra todas las citas (y sesiones y mensajes de WhatsApp) y reinicia la secuencia (la siguiente vuelve a ser A001). */
 export async function resetDb(): Promise<void> {
-  await pool.query(`TRUNCATE appointments; ALTER SEQUENCE appointment_seq RESTART WITH 1`);
+  // booking_sessions apunta a appointments: se limpian juntas o Postgres no deja hacer TRUNCATE.
+  await pool.query(`TRUNCATE appointments, booking_sessions, whatsapp_inbound; ALTER SEQUENCE appointment_seq RESTART WITH 1`);
 }
 
 export async function countAppointments(): Promise<number> {

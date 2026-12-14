@@ -15,6 +15,7 @@ import {
   type Result,
 } from "./booking.service";
 import { pool } from "./db";
+import { catalogo } from "./catalog.service";
 import { httpStatusFor } from "./http-errors";
 import {
   CancelarCitaArgs,
@@ -53,6 +54,11 @@ router.get("/health", async (_req, res) => {
 router.get("/barbers", async (_req, res) => {
   const result = await listarBarberosYServicios();
   res.json(result.data);
+});
+
+// Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
+router.get("/catalog", async (_req, res) => {
+  res.json(await catalogo());
 });
 
 // GET /slots?barberId=carlos&serviceId=corte&date=2026-12-15

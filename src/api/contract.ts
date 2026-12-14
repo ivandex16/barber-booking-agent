@@ -1,0 +1,123 @@
+// Contrato entre la API y la web de reservas (Fase 0 de PLAN-WHATSAPP.md).
+//
+// Es la forma EXACTA de lo que la web pide y recibe. Con esto fijado, los dos carriles avanzan en paralelo:
+//   - Carril A (backend/WhatsApp) implementa estos endpoints.
+//   - Carril B (web) importa estos tipos y simula las respuestas con MSW mientras A termina.
+// Si alguien cambia una forma aquí, el typecheck falla en los dos lados.
+//
+// Los esquemas de ENTRADA se validan en las rutas. Los de SALIDA se usan en las pruebas
+// (la respuesta real debe pasar .parse) y en la web (fixtures de MSW).
+
+import { z } from "zod";
+import { ReservarCitaArgs } from "./schemas";
+
+// ---------------------------------------------------------------------------
+// Errores: misma forma que ya devuelve routes.ts → { error, message? }
+// ---------------------------------------------------------------------------
+
+export const ApiError = z.object({
+  error: z.string(), // "CONFLICT", "invalid_arguments", "SESSION_EXPIRED"...
+  message: z.string().optional(),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+/** Errores propios de las sesiones de reserva (además de los de booking.service). */
+export const SESSION_ERRORS = {
+  SESSION_NOT_FOUND: 404, // el token no existe
+  SESSION_EXPIRED: 410, // pasaron más de 30 min
+  SESSION_USED: 410, // ya se reservó con este enlace
+} as const;
+export type SessionErrorCode = keyof typeof SESSION_ERRORS;
+
+// ---------------------------------------------------------------------------
+// GET /catalog → barberos y servicios con datos visuales (solo para la web)
+// /barbers no cambia: es lo que ve el agente y conviene que siga corto.
+// ---------------------------------------------------------------------------
+
+export const CatalogBarber = z.object({
+  id: z.string(),
+  name: z.string(),
+  specialty: z.string().nullable(),
+  photoUrl: z.string().nullable(),
+  workDays: z.array(z.number().int().min(0).max(6)), // 0 = domingo ... 6 = sábado
+});
+
+export const CatalogService = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  durationMin: z.number().int().positive(),
+  priceCOP: z.number().int().nonnegative(),
+});
+
+export const CatalogResponse = z.object({
+  businessHours: z.object({
+    days: z.array(z.number().int().min(0).max(6)),
+    open: z.string().regex(/^\d{2}:\d{2}$/), // "09:00"
+    close: z.string().regex(/^\d{2}:\d{2}$/), // "19:00"
+    slotStepMin: z.number().int().positive(),
+  }),
+  barbers: z.array(CatalogBarber),
+  services: z.array(CatalogService),
+});
+export type CatalogBarber = z.infer<typeof CatalogBarber>;
+export type CatalogService = z.infer<typeof CatalogService>;
+export type CatalogResponse = z.infer<typeof CatalogResponse>;
+
+// ---------------------------------------------------------------------------
+// GET /slots?barberId&serviceId&date → ya existe; aquí solo se documenta su respuesta.
+// ---------------------------------------------------------------------------
+
+/** Instante con offset de Bogotá, como lo devuelve formatBogota: 2026-12-15T10:30:00-05:00 */
+const BogotaDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00-05:00$/);
+
+export const SlotsResponse = z.object({
+  date: z.iso.date(),
+  barber: z.string(), // nombre, no id
+  service: z.string(),
+  slots: z.array(BogotaDateTime),
+});
+export type SlotsResponse = z.infer<typeof SlotsResponse>;
+
+// ---------------------------------------------------------------------------
+// Sesiones de reserva (carril A, tarea A1)
+// ---------------------------------------------------------------------------
+
+/** 32 bytes aleatorios en base64url = 43 caracteres. */
+export const SessionToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export const SessionParams = z.object({ token: SessionToken });
+
+/** GET /sessions/:token → 200 | 404 SESSION_NOT_FOUND | 410 SESSION_EXPIRED / SESSION_USED */
+export const SessionResponse = z.object({
+  clientName: z.string().nullable(), // nombre del perfil de WhatsApp; puede no venir
+  expiresAt: z.iso.datetime({ offset: true }),
+});
+export type SessionResponse = z.infer<typeof SessionResponse>;
+
+/**
+ * POST /sessions/:token/appointments → 201 AppointmentResponse
+ *   400 invalid_arguments · 404/410 sesión · 409 CONFLICT · 422 OUTSIDE_HOURS / IN_PAST
+ * Sin clientPhone ni clientName: salen de la sesión, nunca de la web.
+ */
+export const SessionBookingBody = ReservarCitaArgs.pick({
+  barberId: true,
+  serviceId: true,
+  start: true,
+});
+export type SessionBookingBody = z.infer<typeof SessionBookingBody>;
+
+/** Igual a AppointmentView de booking.service.ts. */
+export const AppointmentResponse = z.object({
+  id: z.string().regex(/^A\d+$/),
+  barber: z.string(),
+  service: z.string(),
+  priceCOP: z.number().int(),
+  clientName: z.string(),
+  clientPhone: z.string(),
+  start: BogotaDateTime,
+  end: BogotaDateTime,
+  status: z.enum(["booked", "cancelled"]),
+});
+export type AppointmentResponse = z.infer<typeof AppointmentResponse>;
