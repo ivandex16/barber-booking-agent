@@ -10,8 +10,10 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | --- | --- | --- |
 | Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
-| A2: cliente de WhatsApp (+ A8: teléfonos) | ✅ escrito, 33 tests | `feat/whatsapp-client` |
-| A3–A7: webhook, flujo, confirmación, tarjeta, agente | ⏳ | — |
+| A2: cliente de WhatsApp (+ A8: teléfonos) | ✅ commit `c5580a4` | `feat/whatsapp-client` |
+| Cuenta de Meta | 🟡 app creada; número de prueba sin registrar (límite temporal de Meta) | — |
+| A3: webhook seguro | ✅ escrito, prueba rápida OK; faltan los tests con Postgres | `feat/whatsapp-webhook` |
+| A4–A7 + simulador | ⏳ | — |
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
 | B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
@@ -403,6 +405,42 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 
 - Los métodos lanzaban el error de validación de forma **síncrona** (el `parse` ocurría antes de devolver la promesa), así que `await cliente.enviar(...).catch(...)` no lo atrapaba. Ocho pruebas lo detectaron. Se hicieron `async`. (Estudio, tema 21.)
 - Las pruebas de este archivo no necesitan Postgres; se pueden correr solas con `--globalSetup` vacío.
+
+## 2026-12-13/14 — Cuenta de Meta: lo que pasó
+
+Para que no se repita, y para contarlo en una entrevista ("integraciones reales tienen fricción").
+
+1. **Registro de desarrollador** bloqueado al agregar el correo: *"no puedes realizar el cambio… dispositivo que no usas habitualmente"*. Causa: se hizo en **Safari**, y para Meta es otro dispositivo aunque la app de Facebook esté en el mismo iPhone. Se resolvió entrando por el camino de confianza.
+2. **App "Filo barber"** creada con el caso de uso "Conectarte con los clientes a través de WhatsApp" y el portafolio "Ivan javier". Cuenta de WhatsApp de prueba: "Test Messaging Account". Número de prueba: +1 555 650 3353.
+3. **Token sin acceso** (`whatsapp-check.ts`: código 100/33 al leer el número y la cuenta). Al generar el token se eligió "solo cuentas actuales" sin marcar la de prueba. Se quitó la integración en Facebook → Integraciones comerciales para que la ventana de permisos volviera a salir.
+4. **"Se produjo un problema al registrar +1 (555) 650-3353"** y **"No se pudo enviar el código de verificación (#2655019)"**. En WhatsApp Manager la cuenta aparece **sin números**: el número de prueba nunca quedó registrado. No era el aviso de Términos (no había). Conclusión: **límite temporal de Meta sobre la cuenta/app nueva**. Se decidió no insistir (reintentar puede alargarlo) y volver a probar en 24–48 h.
+
+**Herramienta nueva:** `scripts/whatsapp-check.ts` (no envía nada, no imprime el token): dice si el token es válido, sus permisos, si ve el número y qué números tiene la cuenta.
+
+**Decisión:** seguir con A3 y un **simulador de WhatsApp** para no depender de Meta.
+
+## 2026-12-14 — A3: webhook seguro
+
+**Rama:** `feat/whatsapp-webhook`.
+
+| Archivo | Para qué |
+| --- | --- |
+| `src/whatsapp/signature.ts` | `signPayload` y `isValidSignature`: HMAC-SHA256 con el App Secret, comparación en tiempo constante |
+| `src/whatsapp/inbound.ts` | Esquema tolerante del webhook de Meta → `InboundMessage` (`text`, `button`, `unsupported`); `recordInbound` (idempotencia en `whatsapp_inbound`) |
+| `src/whatsapp/webhook.ts` | `GET` verificación (challenge) y `POST` mensajes: firma → 401, responder 200 ya, procesar después, uno por uno, errores aislados |
+| `src/api/app.ts` | `createApp({ whatsappWebhook })`: el webhook se monta **antes** de `express.json()` |
+| `src/api/server.ts` | Monta el webhook solo si hay `WHATSAPP_VERIFY_TOKEN` y `WHATSAPP_APP_SECRET`; por ahora solo registra lo que llega (el bot es A4) |
+| `tests/whatsapp.webhook.test.ts` | Verificación, firma (sin, falsa, body alterado), texto, botón, tipos no soportados, solo estados, duplicado (con Postgres), bot que falla, logs sin número |
+
+**Decisiones**
+
+- **Body crudo para la firma** (`express.raw` solo en esta ruta): si Express lo convierte a JSON y de vuelta a texto, cambian espacios u orden y la firma ya no coincide.
+- **`timingSafeEqual`**: comparar firmas con `===` filtra información por el tiempo de respuesta.
+- **200 aunque el JSON no se reconozca** (si la firma es válida): si no, Meta reintenta sin fin.
+- **Idempotencia en la base** con `INSERT … ON CONFLICT DO NOTHING`: atómico incluso con dos POST simultáneos.
+- **Sin configuración, la ruta no existe** (404): la API funciona igual sin WhatsApp.
+
+**Verificado sin Postgres** con una copia temporal de la prueba (fuera del repo): challenge, 403, 401 sin firma, 200 firmado, mismo mensaje dos veces → procesado una vez, el resto de la API sigue leyendo JSON. **Faltan** los tests con Postgres (`npm test`).
 
 ---
 

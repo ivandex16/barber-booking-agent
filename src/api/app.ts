@@ -1,11 +1,18 @@
 // Arma la app de Express sin arrancar el servidor.
 // Así las pruebas (supertest) usan la misma app sin abrir un puerto.
 
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { router } from "./routes";
 
-export function createApp() {
+export interface AppOptions {
+  /** Webhook de WhatsApp (src/whatsapp/webhook.ts). Si no se pasa, la ruta no existe. */
+  whatsappWebhook?: Router;
+}
+
+export function createApp(options: AppOptions = {}) {
   const app = express();
+  // El webhook va ANTES de express.json(): necesita el body crudo para verificar la firma de Meta.
+  if (options.whatsappWebhook) app.use("/webhook/whatsapp", options.whatsappWebhook);
   app.use(express.json()); // lee el body JSON de POST
 
   app.use(router);

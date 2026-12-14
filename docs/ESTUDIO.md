@@ -37,6 +37,7 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 20 | History API: el botón atrás en una app de una sola página | B8 | Intermedio | ☐ |
 | 21 | Integrar una API externa: reintentos, errores y secretos | A2 | Intermedio, **clave para el rol** | ☐ |
 | 22 | WhatsApp Cloud API: tipos de mensaje y ventana de 24 h | A2 | Básico | ☐ |
+| 23 | Webhooks seguros: firma HMAC, body crudo y responder rápido | A3 | Intermedio, **muy preguntado** | ☐ |
 
 Próximos temas (llegan con las siguientes tareas): webhooks y firma HMAC, idempotencia en el webhook, imágenes generadas en el servidor, Motion, Vitest/Playwright.
 
@@ -683,3 +684,34 @@ Quien llama con `await` + `try/catch` no nota la diferencia, pero `cliente.sendT
 **Ejercicio.** Cuando tengas la app de Meta: corre `scripts/whatsapp-send.ts <tu celular> texto` **sin** haberle escrito antes al número de prueba. Lee el código de error (131047) y explica por qué ocurre.
 
 **Para leer más:** [Meta: Interactive CTA URL messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-cta-url-messages/) · [Meta: Cloud API — Messages](https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages/).
+
+---
+
+## 23. Webhooks seguros: firma HMAC, body crudo y responder rápido ⭐
+
+**Qué es un webhook.** Al revés que una API normal: en vez de que tú preguntes "¿hay mensajes nuevos?", **Meta te llama** (POST a tu URL) cada vez que llega uno. Tu URL es pública, así que cualquiera podría llamarla haciéndose pasar por Meta.
+
+**En tu código:** `src/whatsapp/webhook.ts` y `src/whatsapp/signature.ts`.
+
+**1. Firma HMAC.** Meta y tú comparten un secreto (el App Secret). Meta calcula `HMAC-SHA256(secreto, body)` y lo manda en `X-Hub-Signature-256`. Tú lo recalculas: si coincide, el mensaje es de Meta y nadie lo modificó. Sin el secreto es imposible falsificarla.
+
+```ts
+const expected = "sha256=" + createHmac("sha256", appSecret).update(rawBody).digest("hex");
+timingSafeEqual(Buffer.from(expected), Buffer.from(header)); // no ===
+```
+
+**2. Body CRUDO.** La firma es sobre los **bytes exactos** que llegaron. Si Express hace `JSON.parse` y tú haces `JSON.stringify` para firmar, pueden cambiar espacios, el orden o los escapes de las tildes → la firma no coincide aunque el mensaje sea legítimo. Por eso esta ruta usa `express.raw()` y se monta **antes** del `express.json()` global.
+
+**3. Comparación en tiempo constante.** `a === b` se detiene en el primer carácter distinto. Midiendo cuánto tarda la respuesta, un atacante podría adivinar la firma carácter por carácter (*timing attack*). `timingSafeEqual` siempre tarda lo mismo.
+
+**4. Responder rápido.** Meta espera un 200 en pocos segundos; si no, **reintenta**. Por eso se responde 200 primero y se procesa después. Consecuencia: puede llegar el mismo mensaje dos veces → **idempotencia** (tema 4): `INSERT … ON CONFLICT DO NOTHING` por `wamid`.
+
+**5. Aislar errores.** Si procesar un mensaje falla, se registra y se sigue con los demás; el webhook nunca responde 500 por un error del bot (Meta reintentaría y el error se repetiría).
+
+**6. Verificación (GET).** Al conectar la URL en Meta, Meta llama con `hub.mode=subscribe`, `hub.verify_token` (un texto que tú inventas) y `hub.challenge`; si el token coincide, devuelves el challenge. Así Meta comprueba que la URL es tuya.
+
+**Ejercicio.** En `tests/whatsapp.webhook.test.ts` está la prueba "body modificado después de firmar". Léela y explica por qué da 401 aunque la firma sea "real". Después, en `webhook.ts`, cambia `express.raw(...)` por `express.json()` y corre las pruebas: ¿qué falla y por qué? Deshaz el cambio.
+
+**Pregunta de entrevista.** *"¿Cómo aseguras un webhook?"* → Verificar la firma HMAC sobre el body crudo con comparación en tiempo constante, HTTPS, responder 2xx rápido y procesar de forma asíncrona, idempotencia por id de evento, y no confiar en nada del payload sin validarlo.
+
+**Para leer más:** [Meta: Webhooks — validar payloads](https://developers.facebook.com/docs/graph-api/webhooks/getting-started#validate-payloads) · [Node.js: crypto.timingSafeEqual](https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b).
