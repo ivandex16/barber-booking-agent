@@ -1,12 +1,15 @@
 // Orquesta el flujo: carga sesión y catálogo, muestra la bienvenida y el paso actual.
 
 import { useEffect, useReducer, useState } from "react";
-import { useCatalog, useSession } from "../api/hooks";
+import { SessionBookingBody, type AppointmentResponse } from "@contract";
+import { ApiError } from "../api/client";
+import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
 import { initialWizard, wizardReducer } from "./state";
 import { BarberStep } from "./steps/BarberStep";
-import { ComingSoonStep } from "./steps/ComingSoonStep";
+import { DoneStep } from "./steps/DoneStep";
+import { ReviewStep } from "./steps/ReviewStep";
 import { ServiceStep } from "./steps/ServiceStep";
 import { TimeStep } from "./steps/TimeStep";
 
@@ -28,6 +31,10 @@ export function Wizard() {
   const catalog = useCatalog();
   const splashDone = useMinDelay(SPLASH_MIN_MS);
   const [state, dispatch] = useReducer(wizardReducer, initialWizard);
+  const booking = useBookWithSession(token ?? "");
+  const [appointment, setAppointment] = useState<AppointmentResponse>();
+  const [bookingError, setBookingError] = useState<string>();
+  const [sessionLost, setSessionLost] = useState<ApiError>();
 
   // Al cambiar de paso, volver arriba (en el celular el botón queda abajo).
   // Con llaves: un efecto solo puede devolver una función de limpieza, y en Chrome reciente
@@ -37,6 +44,7 @@ export function Wizard() {
   }, [state.step]);
 
   if (!token) return <SessionProblem error="NO_TOKEN" />;
+  if (sessionLost) return <SessionProblem error={sessionLost} />;
   if (session.error) return <SessionProblem error={session.error} onRetry={() => void session.refetch()} />;
   if (catalog.error) return <SessionProblem error={catalog.error} onRetry={() => void catalog.refetch()} />;
   if (!splashDone || !session.data || !catalog.data) return <Splash />;
@@ -46,6 +54,30 @@ export function Wizard() {
   const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
+
+  /** Reserva de verdad. Cada respuesta de la API lleva a un lugar distinto. */
+  const confirm = () => {
+    if (!barber || !service || !state.start) return;
+    setBookingError(undefined);
+    // El catálogo trae ids como texto; el contrato solo acepta los conocidos. Se valida antes de enviar.
+    const body = SessionBookingBody.safeParse({ barberId: barber.id, serviceId: service.id, start: state.start });
+    if (!body.success) return setBookingError("No pudimos preparar la reserva. Vuelve a elegir barbero y servicio.");
+    booking.mutate(
+      body.data,
+      {
+        onSuccess: (appt) => {
+          setAppointment(appt);
+          dispatch({ type: "booked" });
+        },
+        onError: (err) => {
+          if (!(err instanceof ApiError)) return setBookingError("No pudimos conectar. Revisa tu internet e inténtalo de nuevo.");
+          if (err.code === "CONFLICT") return dispatch({ type: "slotTaken" }); // hooks.ts ya refrescó los horarios
+          if (err.status === 404 || err.status === 410) return setSessionLost(err); // enlace vencido o usado
+          setBookingError(err.message); // 422 fuera de horario / en el pasado, 5xx...
+        },
+      },
+    );
+  };
 
   // Sin barbero elegido (no debería pasar) los demás pasos no tienen sentido: se vuelve al paso 1.
   if (state.step !== "barber" && !barber) {
@@ -80,12 +112,27 @@ export function Wizard() {
           businessHours={catalog.data.businessHours}
           initialDate={state.date}
           initialStart={state.start}
+          notice={state.notice}
           onChooseDate={(date) => dispatch({ type: "chooseDate", date })}
           onChooseTime={(start) => dispatch({ type: "chooseTime", start })}
           onChangeService={backToService}
         />
       );
-    default:
-      return <ComingSoonStep state={state} task="B6 · Revisa tu cita" onBack={() => dispatch({ type: "goTo", step: "time" })} />;
+    case "review":
+      if (!service || !state.start) return null;
+      return (
+        <ReviewStep
+          barber={barber!}
+          service={service}
+          start={state.start}
+          clientName={session.data.clientName}
+          submitting={booking.isPending}
+          error={bookingError}
+          onConfirm={confirm}
+          onChangeTime={() => dispatch({ type: "goTo", step: "time" })}
+        />
+      );
+    case "done":
+      return appointment ? <DoneStep appointment={appointment} barber={barber!} /> : null;
   }
 }

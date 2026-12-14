@@ -65,6 +65,15 @@ body {
   50% { opacity: 0.7; }
 }
 
+/* Check de "¡Listo!": aparece creciendo con un pequeño rebote. */
+.done-check {
+  animation: done-check 500ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes done-check {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Silueta mientras no hay foto del barbero (las fotos con IA van en public/img/barbers/). */
 .barber-silhouette {
   background:

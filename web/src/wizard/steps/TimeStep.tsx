@@ -37,6 +37,7 @@ export function TimeStep({
   businessHours,
   initialDate,
   initialStart,
+  notice,
   onChooseDate,
   onChooseTime,
   onChangeService,
@@ -46,6 +47,7 @@ export function TimeStep({
   businessHours: CatalogResponse["businessHours"];
   initialDate?: string;
   initialStart?: string;
+  notice?: string;
   onChooseDate: (date: string) => void;
   onChooseTime: (start: string) => void;
   onChangeService: () => void;
@@ -81,6 +83,11 @@ export function TimeStep({
         onChange={onChangeService}
       />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">¿Cuándo vienes?</h1>
+      {notice && (
+        <p role="alert" className="rounded-[var(--radius-sm)] border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+          {notice}
+        </p>
+      )}
 
       <section aria-label="Día">
         <p className="mb-2 text-xs font-bold tracking-[0.12em] text-muted uppercase">{monthLabel(date ?? today)}</p>

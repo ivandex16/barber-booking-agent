@@ -12,6 +12,8 @@ export interface WizardState {
   serviceId?: string;
   date?: string; // YYYY-MM-DD
   start?: string; // 2026-12-15T10:00:00-05:00
+  /** Aviso para mostrar en el paso actual (ej. "esa hora se acaba de ocupar"). */
+  notice?: string;
 }
 
 export type WizardAction =
@@ -20,6 +22,7 @@ export type WizardAction =
   | { type: "chooseDate"; date: string }
   | { type: "chooseTime"; start: string }
   | { type: "goTo"; step: Step }
+  | { type: "slotTaken" }
   | { type: "booked" };
 
 export const initialWizard: WizardState = { step: "barber" };
@@ -35,9 +38,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       // Otra duración cambia los horarios libres: se borra la hora, se conserva el día.
       return { ...state, step: "time", serviceId: action.serviceId, start: state.serviceId === action.serviceId ? state.start : undefined };
     case "chooseDate":
-      return { ...state, date: action.date, start: undefined };
+      return { ...state, date: action.date, start: undefined, notice: undefined };
     case "chooseTime":
-      return { ...state, step: "review", start: action.start };
+      return { ...state, step: "review", start: action.start, notice: undefined };
+    case "slotTaken":
+      // 409 al confirmar: otra persona tomó la hora. Se vuelve al paso 3 sin hora y con aviso.
+      return { ...state, step: "time", start: undefined, notice: "Esa hora se acaba de ocupar. Elige otra, por favor." };
     case "goTo":
       return { ...state, step: action.step };
     case "booked":
