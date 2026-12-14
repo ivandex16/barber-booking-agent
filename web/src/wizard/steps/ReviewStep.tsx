@@ -18,7 +18,6 @@ export function ReviewStep({
   submitting,
   error,
   onConfirm,
-  onBack,
   onChangeBarber,
   onChangeService,
   onChangeTime,
@@ -30,7 +29,6 @@ export function ReviewStep({
   submitting: boolean;
   error?: string;
   onConfirm: () => void;
-  onBack: () => void;
   onChangeBarber: () => void;
   onChangeService: () => void;
   onChangeTime: () => void;
@@ -54,7 +52,6 @@ export function ReviewStep({
   return (
     <StepLayout
       step={4}
-      onBack={onBack}
       footer={
         <div className="flex flex-col gap-3">
           {unavailable && (

@@ -15,7 +15,6 @@ export function ServiceStep({
   editing = false,
   onChoose,
   onChangeBarber,
-  onBack,
 }: {
   barber: CatalogBarber;
   services: CatalogService[];
@@ -24,7 +23,6 @@ export function ServiceStep({
   editing?: boolean;
   onChoose: (serviceId: string) => void;
   onChangeBarber: () => void;
-  onBack: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(initialServiceId);
   const selected = services.find((s) => s.id === selectedId);
@@ -32,14 +30,13 @@ export function ServiceStep({
   return (
     <StepLayout
       step={2}
-      onBack={onBack}
       footer={
         <PrimaryButton disabled={!selected} onClick={() => selected && onChoose(selected.id)}>
           {selected ? `${editing ? "Guardar cambio" : "Continuar"} · ${cop(selected.priceCOP)}` : "Elige un servicio"}
         </PrimaryButton>
       }
     >
-      <ChosenCard label="Tu barbero" title={barber.name} imageUrl={barber.photoUrl} onChange={onChangeBarber} />
+      <ChosenCard label="Tu barbero" title={barber.name} imageUrl={barber.photoUrl} actions={[{ label: "Cambiar", onClick: onChangeBarber }]} />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">Elige tu servicio</h1>
 
       <div role="radiogroup" aria-label="Servicios" className="flex flex-col gap-2">

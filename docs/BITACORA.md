@@ -359,6 +359,22 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 
 **Lección:** validar contra la fuente de verdad (la API) en vez de borrar datos "por si acaso" da mejor experiencia y es más correcto: el paso 3 y el resumen usan la misma consulta que el servidor usará al reservar.
 
+### Sin botón "← Atrás" visible
+
+**Decisión (Ivan + Claude):** con "Cambiar" en cada paso, el "← Atrás" de arriba sobraba: dos formas de hacer lo mismo en una pantalla pequeña, y la referencia no lo tiene. **Se mantiene el atrás del celular/navegador** (`useStepHistory`): es el gesto que la gente usa sin pensar y, sin él, saldría de la página y perdería lo elegido.
+
+| Paso | Qué se puede cambiar ahí |
+| --- | --- |
+| 2. Servicio | Barbero |
+| 3. Día y hora | Barbero o servicio (nuevo: antes solo servicio) |
+| 4. Resumen | Barbero, servicio, día y hora |
+| Todos | Atrás del celular = paso anterior |
+
+- `ChosenCard` ahora recibe `actions` (uno o varios enlaces) en vez de un solo `onChange`.
+- En el paso 3 la tarjeta muestra el detalle del servicio arriba (puede ocupar dos líneas) y el barbero abajo: con dos enlaces, "30 MIN · $25.000" se cortaba.
+
+**Probado:** sin "← Atrás" en los pasos 2–4; paso 3 con "Cambiar barbero" y "Cambiar servicio"; cambiar de Carlos a Andrés conserva el servicio y el día; atrás ×2 y adelante ×2 del navegador van paso a paso; "Corte + barba · 50 min · $35.000" se lee completo.
+
 ---
 
 ## Pendientes técnicos (deuda)

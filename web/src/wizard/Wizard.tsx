@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
-import { canShow, initialWizard, wizardReducer, type Step } from "./state";
+import { canShow, initialWizard, wizardReducer } from "./state";
 import { BarberStep } from "./steps/BarberStep";
 import { DoneStep } from "./steps/DoneStep";
 import { ReviewStep } from "./steps/ReviewStep";
@@ -62,12 +62,6 @@ export function Wizard() {
   const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
-  /** "← Atrás": paso anterior. useStepHistory alinea el historial, igual que con el atrás del celular. */
-  const PREVIOUS: Partial<Record<Step, Step>> = { service: "barber", time: "service", review: "time" };
-  const back = () => {
-    const prev = PREVIOUS[state.step];
-    if (prev) dispatch({ type: "goTo", step: prev });
-  };
 
   /** Reserva de verdad. Cada respuesta de la API lleva a un lugar distinto. */
   const confirm = () => {
@@ -117,7 +111,6 @@ export function Wizard() {
           editing={state.returnToReview}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
           onChangeBarber={backToBarber}
-          onBack={back}
         />
       );
     case "time":
@@ -132,8 +125,8 @@ export function Wizard() {
           notice={state.notice}
           onChooseDate={(date) => dispatch({ type: "chooseDate", date })}
           onChooseTime={(start) => dispatch({ type: "chooseTime", start })}
+          onChangeBarber={backToBarber}
           onChangeService={backToService}
-          onBack={back}
         />
       );
     case "review":
@@ -147,7 +140,6 @@ export function Wizard() {
           submitting={booking.isPending}
           error={bookingError}
           onConfirm={confirm}
-          onBack={back}
           onChangeBarber={() => dispatch({ type: "edit", step: "barber" })}
           onChangeService={() => dispatch({ type: "edit", step: "service" })}
           onChangeTime={() => dispatch({ type: "edit", step: "time" })}

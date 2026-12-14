@@ -4,38 +4,16 @@ import type { ReactNode } from "react";
 import { TOTAL_STEPS } from "../wizard/state";
 import { TopBar } from "./TopBar";
 
-export function StepLayout({
-  step,
-  children,
-  footer,
-  onBack,
-}: {
-  step: number;
-  children: ReactNode;
-  footer: ReactNode;
-  /** Volver al paso anterior. El Wizard usa history.back() para que el botón atrás del celular haga lo mismo. */
-  onBack?: () => void;
-}) {
+// Sin botón "← Atrás": cada paso tiene "Cambiar" para lo ya elegido, y el atrás del celular
+// vuelve al paso anterior (useStepHistory). Dos formas de hacer lo mismo en pantalla sobraban.
+export function StepLayout({ step, children, footer }: { step: number; children: ReactNode; footer: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar />
       <div className="flex flex-col gap-2 px-5" aria-label={`Paso ${step} de ${TOTAL_STEPS}`}>
-        <div className="flex items-center justify-between">
-          {onBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              className="-ml-1 rounded px-1 text-sm font-semibold text-accent focus-visible:outline-3 focus-visible:outline-text"
-            >
-              ← Atrás
-            </button>
-          ) : (
-            <span />
-          )}
-          <span className="text-xs font-bold tracking-[0.12em] text-muted uppercase">
-            Paso {step}/{TOTAL_STEPS}
-          </span>
-        </div>
+        <span className="text-xs font-bold tracking-[0.12em] text-muted uppercase">
+          Paso {step}/{TOTAL_STEPS}
+        </span>
         <div className="h-1 overflow-hidden rounded-full bg-surface-raised" aria-hidden="true">
           <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(step / TOTAL_STEPS) * 100}%` }} />
         </div>
