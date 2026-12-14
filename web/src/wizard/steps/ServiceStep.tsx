@@ -12,6 +12,7 @@ export function ServiceStep({
   barber,
   services,
   initialServiceId,
+  editing = false,
   onChoose,
   onChangeBarber,
   onBack,
@@ -19,6 +20,8 @@ export function ServiceStep({
   barber: CatalogBarber;
   services: CatalogService[];
   initialServiceId?: string;
+  /** Vino de "Cambiar" en el resumen: el botón vuelve al resumen. */
+  editing?: boolean;
   onChoose: (serviceId: string) => void;
   onChangeBarber: () => void;
   onBack: () => void;
@@ -32,7 +35,7 @@ export function ServiceStep({
       onBack={onBack}
       footer={
         <PrimaryButton disabled={!selected} onClick={() => selected && onChoose(selected.id)}>
-          {selected ? `Continuar · ${cop(selected.priceCOP)}` : "Elige un servicio"}
+          {selected ? `${editing ? "Guardar cambio" : "Continuar"} · ${cop(selected.priceCOP)}` : "Elige un servicio"}
         </PrimaryButton>
       }
     >

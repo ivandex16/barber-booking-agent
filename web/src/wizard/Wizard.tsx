@@ -62,7 +62,6 @@ export function Wizard() {
   const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
-  const backToTime = () => dispatch({ type: "goTo", step: "time" });
   /** "← Atrás": paso anterior. useStepHistory alinea el historial, igual que con el atrás del celular. */
   const PREVIOUS: Partial<Record<Step, Step>> = { service: "barber", time: "service", review: "time" };
   const back = () => {
@@ -105,6 +104,7 @@ export function Wizard() {
         <BarberStep
           barbers={barbers}
           initialBarberId={state.barberId}
+          editing={state.returnToReview}
           onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })}
         />
       );
@@ -114,6 +114,7 @@ export function Wizard() {
           barber={barber!}
           services={services}
           initialServiceId={state.serviceId}
+          editing={state.returnToReview}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
           onChangeBarber={backToBarber}
           onBack={back}
@@ -147,9 +148,9 @@ export function Wizard() {
           error={bookingError}
           onConfirm={confirm}
           onBack={back}
-          onChangeBarber={backToBarber}
-          onChangeService={backToService}
-          onChangeTime={backToTime}
+          onChangeBarber={() => dispatch({ type: "edit", step: "barber" })}
+          onChangeService={() => dispatch({ type: "edit", step: "service" })}
+          onChangeTime={() => dispatch({ type: "edit", step: "time" })}
         />
       );
     case "done":

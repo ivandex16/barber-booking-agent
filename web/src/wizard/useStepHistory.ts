@@ -61,7 +61,14 @@ export function useStepHistory(step: Step, goTo: (step: Step) => void, canShow: 
       return;
     }
     const diff = indexOf(step) - indexOf(prev);
-    if (diff > 0) window.history.pushState({ wizardStep: step } satisfies HistoryState, "");
-    else window.history.go(diff); // "Cambiar", "← Atrás" o "esa hora se ocupó": retroceder, no apilar
+    if (diff > 0) {
+      // Normalmente es 1 paso. Tras "Cambiar servicio" se salta del 2 al 4: se apila también el 3,
+      // para que "atrás" desde el resumen siga llevando al paso 3.
+      for (let i = indexOf(prev) + 1; i <= indexOf(step); i++) {
+        window.history.pushState({ wizardStep: ORDER[i] } satisfies HistoryState, "");
+      }
+    } else {
+      window.history.go(diff); // "Cambiar", "← Atrás" o "esa hora se ocupó": retroceder, no apilar
+    }
   }, [step]);
 }

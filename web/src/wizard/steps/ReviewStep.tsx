@@ -2,11 +2,12 @@
 // Cada dato tiene su "Cambiar": se puede corregir cualquier cosa sin empezar de nuevo.
 
 import type { CatalogBarber, CatalogService } from "@contract";
+import { useSlots } from "../../api/hooks";
 import { BarberPhoto } from "../../components/BarberPhoto";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { StepLayout } from "../../components/StepLayout";
 import { whatsappLink } from "../../config";
-import { clockLabel, longDateLabel, minutesOf } from "../../dates";
+import { clockLabel, longDateLabel, minutesOf, weekdayOf } from "../../dates";
 import { cop, duration } from "../../format";
 
 export function ReviewStep({
@@ -35,6 +36,12 @@ export function ReviewStep({
   onChangeTime: () => void;
 }) {
   const min = minutesOf(start);
+  // ¿La hora sigue libre con ESTE barbero y ESTE servicio? (pudo cambiar con "Cambiar", o alguien la tomó)
+  const slots = useSlots({ barberId: barber.id, serviceId: service.id, date: start.slice(0, 10) });
+  const unavailable = !!slots.data && !slots.data.slots.some((s) => minutesOf(s) === min);
+  const date = start.slice(0, 10);
+  const worksThatDay = barber.workDays.includes(weekdayOf(date));
+  const dayName = longDateLabel(date).split(",")[0]; // "martes"
   const wa = whatsappLink("Hola, quiero mover o cancelar mi cita");
 
   const rows: { label: string; value: string; onChange?: () => void; changeLabel?: string }[] = [
@@ -50,12 +57,31 @@ export function ReviewStep({
       onBack={onBack}
       footer={
         <div className="flex flex-col gap-3">
+          {unavailable && (
+            <div role="alert" className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+              <p>
+                {worksThatDay ? (
+                  <>
+                    A las {clockLabel(min)} {min < 12 * 60 ? "a. m." : "p. m."} no hay espacio para {service.name.toLowerCase()} con {barber.name}
+                    {service.durationMin > 30 ? ` (dura ${duration(service.durationMin)})` : ""}.
+                  </>
+                ) : (
+                  <>
+                    {barber.name} no atiende los {dayName}.
+                  </>
+                )}
+              </p>
+              <button type="button" onClick={onChangeTime} className="self-start font-semibold underline">
+                Elegir otra hora
+              </button>
+            </div>
+          )}
           {error && (
             <p role="alert" className="rounded-[var(--radius-sm)] border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
-          <PrimaryButton loading={submitting} onClick={onConfirm}>
+          <PrimaryButton loading={submitting} disabled={unavailable} onClick={onConfirm}>
             {submitting ? "Reservando…" : "¡Confirmar cita!"}
           </PrimaryButton>
           {wa && <p className="text-center text-xs text-muted">Si necesitas moverla, escríbenos por WhatsApp.</p>}

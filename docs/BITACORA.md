@@ -341,6 +341,24 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 - Primera versión: cada cambio de paso hacía `pushState`. Tras "Cambiar servicio", el atrás del navegador volvía a "Revisa tu cita" (el navegador recuerda el orden de **visita**, no el de los pasos). Se cambió a `history.go(-n)` al retroceder. (Estudio, tema 20.)
 - "10:30 a. m." se partía en dos líneas al agregar "Cambiar" al lado: `whitespace-nowrap`.
 
+### Cambiar una opción sin repetir las demás
+
+**Lo que notó Ivan:** al usar "Cambiar servicio" tenía que volver a elegir la hora, aunque solo quería cambiar el servicio.
+
+**Por qué pasaba:** el reductor borraba la hora al cambiar de servicio (y día y hora al cambiar de barbero) "por si acaso" ya no cabían.
+
+**Ahora:**
+
+- **Nunca se borran día ni hora al cambiar barbero o servicio.** La validez se comprueba con la API, que es la que sabe:
+  - el **resumen** pide `/slots` para la combinación actual; si la hora ya no está libre muestra el motivo ("Luis no atiende los martes" o "A las 1:30 p. m. no hay espacio para corte + barba con Andrés (dura 50 min)"), un botón "Elegir otra hora" y **deshabilita Confirmar**;
+  - el **paso 3** deja marcada la hora traída solo si sigue libre, y conserva el día solo si el barbero atiende ese día.
+- **"Cambiar" desde el resumen vuelve directo al resumen** al elegir (acción `edit` y bandera `returnToReview` en el reductor). Los botones lo dicen: "Elegir a Luis", "Guardar cambio · $15.000".
+- El historial apila los pasos intermedios al saltar del 2 al 4, para que "atrás" desde el resumen siga llevando al paso 3.
+
+**Probado con la API real** (la cita real A001 ocupa a Andrés el martes de 2:00 a 2:50): Andrés · Corte · 1:30 → Cambiar servicio → Barba: vuelve al resumen con 1:30 → Corte + barba: aviso "no hay espacio… dura 50 min" y Confirmar deshabilitado → atrás: paso 3 sin hora marcada → 1:00: resumen sin aviso → Cambiar barbero → Luis: "Luis no atiende los martes" → Elegir otra hora: paso 3 en el miércoles.
+
+**Lección:** validar contra la fuente de verdad (la API) en vez de borrar datos "por si acaso" da mejor experiencia y es más correcto: el paso 3 y el resumen usan la misma consulta que el servidor usará al reservar.
+
 ---
 
 ## Pendientes técnicos (deuda)
