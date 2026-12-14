@@ -33,6 +33,7 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 16 | Estado de un wizard con `useReducer` y la trampa de `useEffect` | B3 | Intermedio, **muy preguntado** | ☐ |
 | 17 | Componentes accesibles: grupo de opciones (radiogroup) | B4 | Básico | ☐ |
 | 18 | CSS moderno: animar altura con grid y `position: sticky` | B4 | Básico | ☐ |
+| 19 | Fechas y zonas horarias en el navegador | B5 | Intermedio, **fuente clásica de bugs** | ☐ |
 
 Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
@@ -543,3 +544,35 @@ El contenido mide lo que mida y la fila se anima. Sin JavaScript, sin medir con 
 **Ejercicio.** En DevTools, pon el celular en 375×600 (pantalla baja) y desplázate en el paso 2: el botón queda fijo y la lista pasa por detrás del degradado.
 
 **Para leer más:** [CSS-Tricks: animating height with grid](https://css-tricks.com/css-grid-can-do-auto-height-transitions/) · [MDN: position sticky](https://developer.mozilla.org/en-US/docs/Web/CSS/position#sticky_positioning).
+
+---
+
+## 19. Fechas y zonas horarias en el navegador
+
+**El problema.** `new Date()` en el navegador usa la zona horaria **del celular del cliente**, no la de la barbería. Si alguien abre el enlace desde España, o con el celular mal configurado, "hoy" y "martes" pueden caer en otro día.
+
+**La regla del proyecto:** una fecha de calendario es **texto** `YYYY-MM-DD`; un instante es texto con offset (`2026-12-15T10:00:00-05:00`). Nunca se confía en la zona del dispositivo.
+
+**En tu código:** `web/src/dates.ts`.
+
+```ts
+// "Hoy" en Bogotá, sin importar dónde esté el celular:
+new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+// → "2026-12-13"   (en-CA formatea justo como YYYY-MM-DD)
+
+// Sumar días sin que la zona lo mueva: anclar al mediodía UTC.
+const d = new Date("2026-12-31T12:00:00Z");
+d.setUTCDate(d.getUTCDate() + 1);   // → "2027-01-01"
+```
+
+¿Por qué mediodía? Medianoche UTC son las 7 p. m. del día anterior en Bogotá. Si un formateador usa la zona local, la fecha "retrocede" un día. Al mediodía hay 12 horas de margen hacia cualquier lado.
+
+**`Intl` en vez de librerías:** `Intl.DateTimeFormat` ya trae nombres de días y meses en español y conversión de zonas. Para este proyecto no hace falta `date-fns` ni `dayjs`. (Para cálculos más complejos existe la API `Temporal`, que llega a los navegadores como sucesor de `Date`.)
+
+**Relación con el backend:** es el mismo bug que se resolvió en la API ("hoy" era mañana después de las 7 p. m.). Ahí se usa `src/api/time.ts` con la misma idea.
+
+**Ejercicio.** En Chrome, DevTools → menú ⋮ → More tools → **Sensors** → Location: elige *Tokyo*. Recarga el paso 3. ¿Sigue diciendo "hoy" el día correcto de Bogotá? Prueba también a las 8 p. m. hora de Colombia.
+
+**Pregunta de entrevista.** *"¿Cómo manejas fechas entre zonas horarias?"* → Guardar instantes en UTC o con offset explícito, convertir a la zona del negocio solo para mostrar, representar fechas de calendario como texto ISO, y nunca depender de la zona del cliente para reglas de negocio.
+
+**Para leer más:** [MDN: Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat) · [MDN: Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal).

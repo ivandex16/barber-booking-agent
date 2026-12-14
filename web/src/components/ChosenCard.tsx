@@ -6,11 +6,14 @@ export function ChosenCard({
   label,
   title,
   imageUrl,
+  initial,
   onChange,
 }: {
   label: string;
   title: string;
   imageUrl?: string | null;
+  /** Letra del cuadrito si no hay foto. Por defecto, la primera del título. */
+  initial?: string;
   onChange: () => void;
 }) {
   const [failed, setFailed] = useState(false);
@@ -20,7 +23,7 @@ export function ChosenCard({
         {imageUrl && !failed ? (
           <img src={imageUrl} alt="" className="size-full object-cover object-top" onError={() => setFailed(true)} />
         ) : (
-          title[0]
+          (initial ?? title[0])
         )}
       </div>
       <div className="min-w-0 flex-1">

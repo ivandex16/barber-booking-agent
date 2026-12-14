@@ -8,6 +8,7 @@ import { initialWizard, wizardReducer } from "./state";
 import { BarberStep } from "./steps/BarberStep";
 import { ComingSoonStep } from "./steps/ComingSoonStep";
 import { ServiceStep } from "./steps/ServiceStep";
+import { TimeStep } from "./steps/TimeStep";
 
 /** La bienvenida se ve al menos este tiempo, aunque los datos lleguen antes (si no, parpadea). */
 const SPLASH_MIN_MS = 900;
@@ -42,7 +43,9 @@ export function Wizard() {
 
   const { barbers, services } = catalog.data;
   const barber = barbers.find((b) => b.id === state.barberId);
+  const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
+  const backToService = () => dispatch({ type: "goTo", step: "service" });
 
   // Sin barbero elegido (no debería pasar) los demás pasos no tienen sentido: se vuelve al paso 1.
   if (state.step !== "barber" && !barber) {
@@ -68,7 +71,21 @@ export function Wizard() {
           onChangeBarber={backToBarber}
         />
       );
+    case "time":
+      if (!service) return null; // no debería pasar: el reductor siempre guarda el servicio antes de "time"
+      return (
+        <TimeStep
+          barber={barber!}
+          service={service}
+          businessHours={catalog.data.businessHours}
+          initialDate={state.date}
+          initialStart={state.start}
+          onChooseDate={(date) => dispatch({ type: "chooseDate", date })}
+          onChooseTime={(start) => dispatch({ type: "chooseTime", start })}
+          onChangeService={backToService}
+        />
+      );
     default:
-      return <ComingSoonStep state={state} task="B5 · ¿Cuándo vienes?" onBack={() => dispatch({ type: "goTo", step: "service" })} />;
+      return <ComingSoonStep state={state} task="B6 · Revisa tu cita" onBack={() => dispatch({ type: "goTo", step: "time" })} />;
   }
 }

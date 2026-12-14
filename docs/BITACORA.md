@@ -14,8 +14,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
 | B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
-| B4: paso 2 (servicio) | ✅ escrito, probado en navegador | `feat/booking-sessions` |
-| B5–B8: wizard | ⏳ | — |
+| B4: paso 2 (servicio) | ✅ | `feat/booking-sessions` |
+| B5: paso 3 (día y hora) | ✅ escrito, probado con la API real | `feat/booking-sessions` |
+| B6–B8: wizard | ⏳ | — |
 
 ---
 
@@ -213,10 +214,37 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 - `Intl.NumberFormat("es-CO", { currency: "COP" })` devuelve `$ 25.000` con un espacio (en realidad un espacio "duro"). Se quita con `.replace(/\s/g, "")`.
 - El selector de tema arriba a la derecha tapaba la barra de progreso de los pasos 2–4; se convirtió en pestaña plegable.
 
+## 2026-12-13 — B5: paso 3 (¿cuándo vienes?)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/dates.ts` | Fechas en Bogotá sin librerías: hoy, sumar días, día de la semana, etiquetas en español, minutos ↔ "10:30", instante con `-05:00` |
+| `web/src/wizard/steps/TimeStep.tsx` | Tira de 7 días desde hoy y cuadrícula de horas (Mañana / Tarde) con libres, ocupadas tachadas, cargando, error y "sin horas" |
+| `web/src/components/ChosenCard.tsx` | Prop `initial` para la letra del cuadrito |
+| `web/src/wizard/Wizard.tsx` | Paso "time" conectado |
+
+**Decisiones**
+
+- **Cuadrícula cada 30 min** aunque la API dé horas libres cada 10 min. 60 botones serían ilegibles en un celular. Una hora se muestra libre si su inicio exacto (10:00, 10:30…) está libre.
+- **Ocupadas tachadas, no ocultas:** el cliente entiende que el día está lleno, no vacío. Se tachan (no solo gris) para no depender del color.
+- **Días cerrados deshabilitados:** los que la barbería no abre o el barbero no trabaja. Se elige solo el primer día disponible.
+- **Las horas que ya pasaron hoy no se muestran.**
+- **Fechas como texto `YYYY-MM-DD` y cálculos al mediodía UTC:** así la zona horaria del celular del cliente nunca mueve el día. Es el mismo bug "hoy era mañana después de las 7 p. m." que ya se resolvió en la API (README, *What broke first* #1).
+- **Cambiar de día borra la hora elegida** (en el reductor y en el estado local).
+
+**Probado** con los horarios **reales** de la API en Docker: domingo 13 (hoy) y lunes 14 cerrados, martes 15 elegido solo, horas de 9:00 a 6:30. Con horas ocupadas simuladas en la consola: 9:30, 10:00 y 3:00 tachadas; elegir miércoles 16 a las 11:00 → estado `{date: "2026-12-16", start: "2026-12-16T11:00:00-05:00"}` → volver conserva día y hora.
+
+**Qué falló / se aprendió**
+
+- El cuadrito de la tarjeta mostraba "3" (primera letra de "30 MIN"): la tarjeta adivinaba la inicial del título. Ahora recibe `initial`.
+
 ---
 
 ## Pendientes técnicos (deuda)
 
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
 - `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
+- La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).

@@ -113,7 +113,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 | B2 ✅ | `web/` con Vite + React + TS + Tailwind; MSW con las respuestas del contrato | `npm run dev` muestra datos simulados |
 | B3 ✅ | Splash con logo + Paso 1 "Elige tu barbero" (foto grande, nombre vertical, selector 1–N) | Se puede cambiar de barbero |
 | B4 ✅ | Paso 2 "Elige tu servicio" (lista, precio, duración, expandir con foto, botón "Continuar · $precio") | |
-| B5 | Paso 3 "¿Cuándo vienes?" (tira de días, horas mañana/tarde, ocupadas tachadas) | Usa `/slots` |
+| B5 ✅ | Paso 3 "¿Cuándo vienes?" (tira de días, horas mañana/tarde, ocupadas tachadas) | Usa `/slots` |
 | B6 | Paso 4 "Revisa tu cita" + pantalla "¡Listo, Andrés!" | |
 | B7 | Estados: cargando, sesión vencida, hora tomada (409 → volver al paso 3), sin horarios ese día | Cada estado se ve en MSW |
 | B8 | Animaciones (transición entre pasos, check de éxito) y pulido móvil | Revisión en 375 px |
