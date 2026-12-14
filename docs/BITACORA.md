@@ -12,8 +12,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
 | A2–A8: WhatsApp | ⏳ | — |
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
-| B2: proyecto web (Vite + Tailwind + Query + MSW) | 🟡 escrito, falta `npm install` y verificar | `feat/booking-sessions` |
-| B3–B8: wizard | ⏳ | — |
+| B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
+| B3: bienvenida + paso 1 (barbero) | ✅ escrito, probado en navegador | `feat/booking-sessions` |
+| B4–B8: wizard | ⏳ | — |
 
 ---
 
@@ -151,6 +152,38 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
   - MSW 3 renombró `onUnhandledRequest` → `onUnhandledFrame` en `worker.start()`.
   - `retry: (failures, error: unknown)` hacía que TanStack Query **dedujera** `error: unknown` para toda la query; `catalog.error.message` no compilaba. Se tipó `error: Error`. Lección: en librerías genéricas, la firma de un callback puede cambiar el tipo del resultado.
 - Ivan corrió `npm install` en la raíz antes de que `web/` tuviera `package.json`: no pasó nada malo (solo saltos de línea en `package-lock.json`), pero el install de la web va **dentro de `web/`**.
+
+## 2026-12-13 — B3: bienvenida y paso 1 (elige tu barbero)
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/wizard/state.ts` | Estado del wizard con `useReducer`: paso actual y lo elegido. Cambiar de barbero borra día y hora; cambiar de servicio borra la hora |
+| `web/src/wizard/Wizard.tsx` | Carga sesión y catálogo, decide qué pantalla mostrar |
+| `web/src/wizard/Splash.tsx` | Bienvenida con el logo animado (mínimo 0,9 s para que no parpadee) |
+| `web/src/wizard/SessionProblem.tsx` | Sin token, enlace vencido/usado/inválido, sin conexión (B7 lo pule) |
+| `web/src/wizard/steps/BarberStep.tsx` | Foto grande, nombre vertical, especialidad, selector 1…N, deslizar con el dedo, flechas del teclado |
+| `web/src/wizard/steps/ComingSoonStep.tsx` | Marcador temporal de los pasos 2–4 (muestra el estado) |
+| `web/src/components/` | `TopBar`, `PrimaryButton` (con estado cargando), `BarberPhoto` (silueta si la foto no existe) |
+| `web/src/config.ts` | Nombre de la barbería y número de WhatsApp (`VITE_WHATSAPP_NUMBER`) |
+| `web/src/index.css` | Animaciones: entrada de paso, logo, silueta |
+
+**Decisiones**
+
+- **Sin librerías nuevas** (no había red para instalarlas): animaciones con CSS; Motion se evalúa en B8.
+- **Fotos con respaldo:** si `/img/barbers/<id>.webp` no existe todavía, se ve la silueta. Cuando Ivan agregue las fotos con IA aparecen solas.
+- **Enlaces a WhatsApp ocultos** si no hay número configurado, en vez de enlaces rotos.
+- **Si MSW no arranca, la app no se queda en blanco:** avisa en consola y sigue con la API real.
+
+**Probado** en el navegador de la app (375×812, temas mafia y oro), contra el catálogo real de la API en Docker y con la sesión simulada desde la consola: carga, tocar "2" → Carlos, deslizar → Luis, botón → paso 2 con `barberId: "luis"`.
+
+**Qué falló / se aprendió**
+
+- **Pantalla en blanco por `useEffect(() => window.scrollTo(...))`.** Sin llaves, la flecha devuelve lo que devuelve `scrollTo`, y en Chrome reciente es una promesa. React trata lo devuelto como función de limpieza → `destroy is not a function` → el componente se desmonta. Se corrigió con llaves. (Estudio, tema 16.)
+- **El navegador integrado de la app no permite Service Workers**, así que MSW no arranca ahí. En Chrome sí. Por eso se agregó el `try/catch` en `main.tsx`.
+- La foto con alto fijo dejaba un hueco grande antes del título; ahora la zona de la foto crece con la pantalla (`flex-1`).
+- El selector de tema (solo desarrollo) tapaba el botón principal; se movió arriba a la derecha.
 
 ---
 

@@ -40,6 +40,38 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* ---------- Animaciones del wizard (B3). En B8 se evalúa Motion para algo más fino. ---------- */
+
+/* Entrada de cada paso o barbero: aparece subiendo un poco. */
+.step-enter {
+  animation: step-enter var(--duration-base) var(--ease-out) both;
+}
+@keyframes step-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Logo de la bienvenida: escala y luego "respira" mientras carga. */
+.splash-logo {
+  animation:
+    splash-in 600ms var(--ease-out) both,
+    splash-breathe 1.6s ease-in-out 600ms infinite;
+}
+@keyframes splash-in {
+  from { opacity: 0; transform: scale(0.85); letter-spacing: 0.3em; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes splash-breathe {
+  50% { opacity: 0.7; }
+}
+
+/* Silueta mientras no hay foto del barbero (las fotos con IA van en public/img/barbers/). */
+.barber-silhouette {
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--text) 22%, transparent) 0 18%, transparent 19%),
+    radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--text) 18%, transparent) 0 52%, transparent 53%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -30,6 +30,7 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 13 | Vite: alias, proxy y variables de entorno | B2 | Básico | ☐ |
 | 14 | TanStack Query: datos del servidor en React | B2 | Intermedio, **muy pedido** | ☐ |
 | 15 | MSW: simular la API | B2 | Intermedio | ☐ |
+| 16 | Estado de un wizard con `useReducer` y la trampa de `useEffect` | B3 | Intermedio, **muy preguntado** | ☐ |
 
 Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
@@ -454,3 +455,44 @@ Ideas clave:
 **Pregunta de entrevista.** *"¿Cómo desarrollas el frontend si el backend no está listo?"* → Acordar un contrato (esquemas/tipos compartidos u OpenAPI), simular la API con MSW validando los datos contra ese contrato, y conectar a la API real al final; los mismos handlers sirven luego para tests.
 
 **Para leer más:** [MSW: Getting started](https://mswjs.io/docs/getting-started) · [MSW: Browser integration](https://mswjs.io/docs/integrations/browser).
+
+---
+
+## 16. Estado de un wizard con `useReducer` y la trampa de `useEffect`
+
+### `useReducer` para un flujo de varios pasos
+
+**Qué es.** En vez de varios `useState` sueltos (`step`, `barberId`, `serviceId`, `date`, `start`), un solo objeto de estado y una función **reductora** que dice cómo cambia según la **acción**.
+
+**En tu código:** `web/src/wizard/state.ts`.
+
+```ts
+dispatch({ type: "chooseBarber", barberId: "luis" });
+// el reductor decide TODO lo que cambia: pasar al paso "service" y, si el barbero es otro,
+// borrar el día y la hora (otro barbero trabaja otros días).
+```
+
+Por qué conviene aquí:
+
+- **Las reglas viven en un solo lugar.** "Cambiar de servicio borra la hora" está en el reductor, no repetido en cada botón.
+- **Es una función pura:** recibe estado y acción, devuelve estado nuevo. Se prueba con un test sin React.
+- **Estados imposibles evitados:** nunca hay una hora elegida de un barbero que ya no es el seleccionado.
+
+**Ejercicio.** Escribe un test (Vitest, cuando lo instalemos) para `wizardReducer`: estado con `barberId: "carlos", date: "2026-12-15", start: "..."` + acción `chooseBarber` con `"luis"` → `date` y `start` quedan `undefined`.
+
+### La trampa de `useEffect` que dejó la pantalla en blanco
+
+Un efecto puede devolver **solo** una función de limpieza (o nada). Con una flecha sin llaves, se devuelve lo que devuelva la expresión:
+
+```ts
+useEffect(() => window.scrollTo({ top: 0 }), [step]);      // ❌ devuelve lo que devuelve scrollTo
+useEffect(() => { window.scrollTo({ top: 0 }); }, [step]); // ✅ no devuelve nada
+```
+
+En Chrome reciente `scrollTo()` devuelve una **promesa**. React la tomó como "limpieza", intentó llamarla y falló: `destroy is not a function`. Lo mismo pasa con `useEffect(async () => ...)`: una función `async` siempre devuelve una promesa.
+
+**Regla práctica:** en `useEffect`, siempre llaves, y si necesitas `async`, defínela adentro y llámala.
+
+**Pregunta de entrevista.** *"¿Cuándo usas `useReducer` en vez de `useState`?"* → Cuando varias piezas de estado cambian juntas o un cambio depende del estado anterior con reglas (un wizard, un carrito, un formulario complejo). Centraliza la lógica, la hace testeable y evita estados inconsistentes.
+
+**Para leer más:** [React: Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer) · [React: useEffect — cleanup](https://react.dev/reference/react/useEffect#parameters).
