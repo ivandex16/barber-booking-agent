@@ -25,8 +25,10 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 8 | Probar concurrencia y tipos en Jest | Fase 0, A1 | Intermedio | ☐ |
 | 9 | Docker: imagen, contenedor, puertos, volúmenes | A1 | Básico | ☐ |
 | 10 | Git: saltos de línea y ramas apiladas | Fase 0 | Básico | ☐ |
+| 11 | Temas con variables CSS (design tokens) | B1 | Intermedio | ☐ |
+| 12 | Contraste de color y accesibilidad (WCAG) | B1 | Básico, **muy útil** | ☐ |
 
-Próximos temas (llegan con las siguientes tareas): webhooks y firma HMAC, WhatsApp Cloud API, Tailwind, TanStack Query, MSW, Motion, Playwright.
+Próximos temas (llegan con las siguientes tareas): Vite, Tailwind, TanStack Query, MSW, Motion, Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
 ---
 
@@ -314,3 +316,71 @@ Va en un commit aparte, porque toca muchos archivos de una vez.
 **Ramas apiladas.** `feat/booking-sessions` salió de `feat/whatsapp-contract`, no de `main`, porque A1 necesita las tablas de la Fase 0. Al abrir PRs: primero el de la rama de abajo, o uno solo con la de arriba (que incluye ambas).
 
 **Para leer más:** [git-scm: gitattributes](https://git-scm.com/docs/gitattributes) (sección *End-of-line conversion*).
+
+---
+
+## 11. Temas con variables CSS (design tokens)
+
+**Qué es.** Un *design token* es una decisión de diseño con nombre: "el color de acción es `--accent`", "el radio de tarjeta es `--radius-md`". Los componentes usan el **nombre**; el **valor** vive en un solo lugar.
+
+**En tu código:** `web/src/theme/themes.css`.
+
+```css
+:root, [data-theme="mafia"] { --accent: #f26a1b; --bg: #0f1522; }
+[data-theme="oro"]          { --accent: #d6a84e; --bg: #0c0b09; }
+
+.btn { background: var(--accent); }   /* el botón no sabe qué tema hay */
+```
+
+```js
+document.documentElement.dataset.theme = "oro"; // <html data-theme="oro"> → todo cambia al instante
+```
+
+Ideas clave:
+
+- **Cascada:** una variable definida en `<html>` la heredan todos los elementos. Cambiar el atributo cambia el valor para toda la página, sin recargar ni volver a renderizar React.
+- **Roles, no colores:** se llama `--accent`, no `--naranja`. Si mañana el acento es verde, el nombre sigue siendo verdad.
+- **`color-mix()`** crea variantes a partir de un token: `color-mix(in srgb, var(--accent) 16%, transparent)` es "el acento al 16 %". Así `--accent-soft` se ajusta solo en todos los temas.
+- **`color-scheme: dark | light`** le dice al navegador cómo pintar barras de scroll y controles nativos.
+- Con **Tailwind** (fase B2) se conectan estos tokens a clases: `bg-accent`, `text-muted`… y siguen saliendo de `themes.css`.
+
+**Error común.** Escribir `#f26a1b` "solo esta vez" en un componente. Ese componente ya no cambia con el tema. Busca en el código `#` seguido de 3 o 6 caracteres: en los componentes no debería haber ninguno.
+
+**Ejercicio.** Abre `theme-preview.html`, pulsa "Personalizar", crea un tema con tu color favorito y logra que todos los contrastes queden en verde. Copia el bloque a `themes.css` con el nombre `ivan` y agrégalo a la lista del script. Recarga y pruébalo con `?theme=ivan`.
+
+**Pregunta de entrevista.** *"¿Cómo implementarías modo oscuro o temas por cliente?"* → Tokens semánticos en variables CSS, un atributo en la raíz para cambiar de conjunto, componentes que solo consumen roles; el tema por cliente se elige por configuración (variable de entorno o dato del tenant).
+
+**Para leer más:** [MDN: Using CSS custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties) · [MDN: color-mix()](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/color-mix) · [MDN: color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme).
+
+---
+
+## 12. Contraste de color y accesibilidad (WCAG)
+
+**Qué es.** La relación de contraste mide qué tan distinto es un color de texto de su fondo, de 1:1 (igual) a 21:1 (negro sobre blanco). La guía WCAG nivel AA pide:
+
+| Caso | Mínimo |
+| --- | --- |
+| Texto normal | **4.5:1** |
+| Texto grande (≥ 24 px, o ≥ 19 px en negrita) | **3:1** |
+| Bordes y elementos de interfaz (iconos, contorno de un input) | **3:1** |
+
+**Por qué aquí.** La web se usa en el celular, muchas veces en la calle con sol. Un gris bonito pero claro se vuelve ilegible.
+
+**En tu proyecto:** el blanco sobre el naranja del video da **3.1:1**. No sirve para texto normal, pero sí para texto grande en negrita. Decisión: los botones van a 20 px bold y nunca se pone texto pequeño sobre `--accent`. En el tema "oro" se usa texto oscuro sobre el dorado (8.6:1).
+
+**Cómo se calcula** (lo hace el panel "Personalizar" de la vista previa):
+
+1. Luminancia relativa de cada color (fórmula que corrige el brillo según cómo lo percibe el ojo).
+2. `(más clara + 0.05) / (más oscura + 0.05)`.
+
+Además del contraste:
+
+- **No comunicar solo con color:** las horas ocupadas también van **tachadas**, no solo grises.
+- **Foco visible:** al navegar con teclado, el elemento enfocado tiene un anillo de 3 px.
+- **`prefers-reduced-motion`:** si la persona pidió menos animación en su sistema, se quitan las transiciones.
+
+**Ejercicio.** En el panel "Personalizar", pon el acento en amarillo (`#ffd400`) con texto blanco encima. ¿Qué contraste da el botón? Cambia el texto del botón a negro. ¿Y ahora?
+
+**Pregunta de entrevista.** *"¿Qué haces para que un frontend sea accesible?"* → Contraste AA verificado, HTML semántico (botones que son `<button>`), foco visible y navegación con teclado, textos alternativos, no depender solo del color, respetar `prefers-reduced-motion`, y probar con un lector de pantalla o con Lighthouse/axe.
+
+**Para leer más:** [WebAIM: Contrast Checker](https://webaim.org/resources/contrastchecker/) · [W3C: Understanding Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html).

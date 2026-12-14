@@ -11,7 +11,8 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
 | A2–A8: WhatsApp | ⏳ | — |
-| B1–B8: web | ⏳ | — |
+| B1: diseño y temas | ✅ escrito | `feat/booking-sessions` (sin commit) |
+| B2–B8: web | ⏳ | — |
 
 ---
 
@@ -91,6 +92,33 @@ npm test
 npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 # abrir http://localhost:3001/sessions/<token>  → {"clientName":"Andrés", ...}
 ```
+
+## 2026-12-13 — B1: diseño de la web con temas configurables
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `web/DESIGN.md` | Nuevo. Dirección, colores con su rol, tipografía, espaciado, componentes, guía de fotos con IA, cómo cambiar el tema |
+| `web/src/theme/themes.css` | Nuevo. Tokens y 5 temas: `mafia` (default, como el video), `oro`, `menta`, `electrico`, `clasico` (claro) |
+| `web/src/theme/themes.ts` | Nuevo. Lista de temas, tema inicial (`?theme=`, localStorage, `VITE_THEME`) y `applyTheme` |
+| `web/theme-preview.html` | Nuevo. Vista previa de las 4 pantallas con selector de tema y panel "Personalizar" con contraste en vivo |
+
+**Decisiones**
+
+- **Temas con variables CSS y `data-theme`** en `<html>`: cambiar de tema no recarga ni reconstruye nada; los componentes solo usan roles (`var(--accent)`).
+- **Default "mafia"** (azul noche + naranja), como pidió Ivan, con 4 alternativas para comparar.
+- **Marca ficticia propia: "Filo Barber Club".** Se toma la estructura del video, no su nombre ni sus fotos.
+- **Contraste verificado** en cada tema. El blanco sobre naranja da 3.1:1: solo sirve para texto grande en negrita, así que los botones van a 20 px bold y nunca hay texto pequeño sobre el acento.
+- **Token `--on-hero`:** el texto del menú sobre el degradado del paso 1 tiene su propio color (en el tema claro el degradado arriba es oscuro).
+- **Fotos de barberos con IA** (decisión de Ivan): un prompt base común para que las tres parezcan del mismo estudio; fondo liso oscuro para que combine con cualquier tema; 1080×1350 webp.
+
+**Qué falló / se aprendió**
+
+- En la primera captura, "BARBER CLUB" salía naranja sobre el degradado naranja (invisible) y en el tema claro el menú quedaba oscuro sobre oscuro. Se resolvió con `--on-hero`. Lección: revisar **cada** tema, no solo el default.
+- "¡LISTO, ANDRÉS!" en dos líneas se montaba por las tildes con interlineado 0.95; se subió a 1.05.
+
+**Cómo verificar:** doble clic en `web/theme-preview.html` (o `?theme=oro`).
 
 ---
 
