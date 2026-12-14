@@ -35,8 +35,10 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 18 | CSS moderno: animar altura con grid y `position: sticky` | B4 | Básico | ☐ |
 | 19 | Fechas y zonas horarias en el navegador | B5 | Intermedio, **fuente clásica de bugs** | ☐ |
 | 20 | History API: el botón atrás en una app de una sola página | B8 | Intermedio | ☐ |
+| 21 | Integrar una API externa: reintentos, errores y secretos | A2 | Intermedio, **clave para el rol** | ☐ |
+| 22 | WhatsApp Cloud API: tipos de mensaje y ventana de 24 h | A2 | Básico | ☐ |
 
-Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
+Próximos temas (llegan con las siguientes tareas): webhooks y firma HMAC, idempotencia en el webhook, imágenes generadas en el servidor, Motion, Vitest/Playwright.
 
 ---
 
@@ -613,3 +615,71 @@ window.addEventListener("popstate", (e) => {     // el usuario tocó atrás/adel
 **Pregunta de entrevista.** *"¿Cómo haces que el botón atrás funcione en una SPA?"* → Con la History API o un router: cada vista navegable es una entrada del historial (`pushState`), se escucha `popstate` para reaccionar, y se cuida que el historial refleje la navegación lógica (no apilar al retroceder, bloquear volver a estados inválidos).
 
 **Para leer más:** [MDN: History API](https://developer.mozilla.org/en-US/docs/Web/API/History_API) · [MDN: popstate](https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event).
+
+---
+
+## 21. Integrar una API externa: reintentos, errores y secretos ⭐
+
+Para un rol como *Forward Deployed Engineer* esto es el día a día: conectar tu sistema con el de otro (Meta, Stripe, un ERP) de forma confiable.
+
+**En tu código:** `src/whatsapp/client.ts`.
+
+**1. Validar antes de enviar.** Meta rechaza un botón de más de 20 caracteres con un 400 poco claro. Validando con Zod primero, el error aparece en tu código, con el campo exacto, y ni siquiera se gasta una llamada.
+
+**2. Clasificar los errores: ¿se arregla esperando?**
+
+| Error | ¿Reintentar? | Por qué |
+| --- | --- | --- |
+| Red caída, timeout | Sí | Puede ser momentáneo |
+| 429 (demasiadas peticiones) | Sí, esperando | Es un límite de velocidad |
+| 5xx | Sí | Falla del servidor de Meta |
+| 400, 401, 403 | **No** | El pedido está mal o falta permiso: reintentar da el mismo error |
+
+**3. Backoff exponencial.** Entre intentos se espera 500 ms, luego 1 s, luego 2 s… Si todos reintentan de inmediato, empeoran la sobrecarga.
+
+**4. Timeout.** `AbortSignal.timeout(10_000)`: sin él, una petición colgada bloquea para siempre.
+
+**5. Secretos y datos personales fuera de los logs.** El token nunca se escribe; el teléfono va enmascarado. Los logs suelen terminar en servicios externos y los lee más gente.
+
+**6. Inyección de dependencias para probar.** `createWhatsAppClient(config, { fetch })`: en producción usa el `fetch` real; en las pruebas uno falso que devuelve respuestas guionadas (éxito, 500, 429, red caída). Así se prueban los reintentos sin red y en milisegundos.
+
+**La trampa de `async` (lo que falló aquí):**
+
+```ts
+sendText(m) { const ok = Schema.parse(m); return post(...); }       // parse lanza ANTES de que exista la promesa
+async sendText(m) { const ok = Schema.parse(m); return post(...); } // ahora el error es una promesa rechazada
+```
+
+Quien llama con `await` + `try/catch` no nota la diferencia, pero `cliente.sendText(x).catch(...)` sí: sin `async`, el error se escapa. Regla: si una función devuelve una promesa, que **todos** sus errores salgan como promesa rechazada.
+
+**Ejercicio.** En `client.ts`, cambia `retries ?? 2` por `retries ?? 0` y corre `npx jest tests/whatsapp.client.test.ts`. ¿Qué pruebas fallan y por qué? Deshaz el cambio.
+
+**Pregunta de entrevista.** *"¿Cómo haces confiable una integración con una API de terceros?"* → Validar la entrada, timeouts, reintentos con backoff solo para errores transitorios, idempotencia cuando reintentar puede duplicar efectos, registro útil sin secretos, y pruebas con un cliente falso para cada tipo de falla.
+
+**Para leer más:** [AWS: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) · [MDN: AbortSignal.timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static).
+
+---
+
+## 22. WhatsApp Cloud API: tipos de mensaje y ventana de 24 h
+
+**Cómo se envía:** `POST https://graph.facebook.com/v27.0/{phone-number-id}/messages` con `Authorization: Bearer <token>`.
+
+| Tipo | Para qué en este proyecto |
+| --- | --- |
+| `text` | Mensajes simples, confirmación en texto |
+| `interactive` + `button` | Hasta 3 botones: "Agendar cita", "Ver ubicación", "Necesito ayuda". Al tocar uno, el webhook recibe su `id` |
+| `interactive` + `cta_url` | Un botón que abre la web de reservas con el token, sin mostrar la URL larga |
+| `image` | La tarjeta "CITA AGENDADA" (A6) |
+| `template` | Plantillas aprobadas por Meta, para escribir fuera de la ventana de 24 h (recordatorios) |
+
+**La ventana de 24 horas.** Cuando el cliente te escribe, tienes 24 h para responder con mensajes libres (texto, botones, imagen). Pasado ese tiempo, solo puedes enviar **plantillas aprobadas**. Por eso:
+
+- todo este flujo funciona: empieza porque el cliente escribe "hola";
+- un recordatorio "tu cita es mañana" necesita una plantilla (mejora futura);
+- para la primera prueba con el número de Meta se usa la plantilla `hello_world`, que existe por defecto.
+
+**Número de prueba de Meta:** gratis, pero solo envía a números que agregues como destinatarios permitidos (hasta 5). Si no, error 131030.
+
+**Ejercicio.** Cuando tengas la app de Meta: corre `scripts/whatsapp-send.ts <tu celular> texto` **sin** haberle escrito antes al número de prueba. Lee el código de error (131047) y explica por qué ocurre.
+
+**Para leer más:** [Meta: Interactive CTA URL messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-cta-url-messages/) · [Meta: Cloud API — Messages](https://developers.facebook.com/docs/whatsapp/cloud-api/reference/messages/).

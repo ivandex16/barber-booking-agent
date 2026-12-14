@@ -10,7 +10,8 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | --- | --- | --- |
 | Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
-| A2–A8: WhatsApp | ⏳ | — |
+| A2: cliente de WhatsApp (+ A8: teléfonos) | ✅ escrito, 33 tests | `feat/whatsapp-client` |
+| A3–A7: webhook, flujo, confirmación, tarjeta, agente | ⏳ | — |
 | B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
 | B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
@@ -374,6 +375,34 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 - En el paso 3 la tarjeta muestra el detalle del servicio arriba (puede ocupar dos líneas) y el barbero abajo: con dos enlaces, "30 MIN · $25.000" se cortaba.
 
 **Probado:** sin "← Atrás" en los pasos 2–4; paso 3 con "Cambiar barbero" y "Cambiar servicio"; cambiar de Carlos a Andrés conserva el servicio y el día; atrás ×2 y adelante ×2 del navegador van paso a paso; "Corte + barba · 50 min · $35.000" se lee completo.
+
+## 2026-12-13 — A2: cliente de WhatsApp (y A8: teléfonos)
+
+**Rama:** `feat/whatsapp-client` (sale de `feat/web-polish`).
+
+**Antes de escribir:** se consultó la documentación oficial de Meta. La versión más reciente de la Graph API es **v27.0** (nov. 2026); el botón con enlace (`cta_url`) admite 20 caracteres en el botón, 60 en encabezado y pie, 1.024 en el cuerpo.
+
+| Archivo | Para qué |
+| --- | --- |
+| `src/whatsapp/client.ts` | `createWhatsAppClient(config)`: `sendText`, `sendButtons` (hasta 3), `sendCtaUrl` (botón con enlace), `sendImage` (por URL o media id), `sendTemplate` |
+| `src/whatsapp/phone.ts` | `toWhatsAppId("3001234567")` → `"573001234567"`, `fromWhatsAppId(...)`, `maskPhone(...)` (A8) |
+| `tests/whatsapp.client.test.ts` | 33 pruebas con `fetch` falso: JSON exacto enviado, límites de Meta, reintentos, logs sin token ni número |
+| `scripts/whatsapp-send.ts` | Prueba manual contra Meta: `plantilla`, `texto`, `botones`, `enlace` |
+| `.env.example` | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `PUBLIC_WEB_URL` |
+
+**Decisiones**
+
+- **Sin SDK:** `fetch` a la Graph API. Menos dependencias y se ve exactamente qué se envía.
+- **Validar antes de enviar** con Zod (los límites de Meta): un botón de 21 caracteres falla en nuestro código con un mensaje claro, no como un 400 de Meta.
+- **Reintentos solo cuando sirven:** red caída, timeout, 429 y 5xx (hasta 3 intentos, espera que se duplica). Un 400 (ej. código 131047, fuera de la ventana de 24 h) no se reintenta.
+- **`fetch` inyectable:** las pruebas pasan uno falso; nunca se llama a Meta ni se necesita token.
+- **Nada sensible en los logs:** ni el token ni el número completo (`57******4567`).
+- **Versión configurable** (`WHATSAPP_API_VERSION`, por defecto v27.0): Meta retira versiones cada ~2 años.
+
+**Qué falló / se aprendió**
+
+- Los métodos lanzaban el error de validación de forma **síncrona** (el `parse` ocurría antes de devolver la promesa), así que `await cliente.enviar(...).catch(...)` no lo atrapaba. Ocho pruebas lo detectaron. Se hicieron `async`. (Estudio, tema 21.)
+- Las pruebas de este archivo no necesitan Postgres; se pueden correr solas con `--globalSetup` vacío.
 
 ---
 
