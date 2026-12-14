@@ -1,0 +1,163 @@
+// A5: confirmación por WhatsApp al reservar desde la web.
+
+import request from "supertest";
+import type { AppointmentView } from "../src/api/booking.service";
+import { createApp } from "../src/api/app";
+import { pool, resetDb } from "../src/api/db";
+import { crearSesion, FALLBACK_CLIENT_NAME } from "../src/api/sessions.service";
+import { todayInBogota, weekdayOf } from "../src/api/time";
+import type { BarbershopInfo } from "../src/whatsapp/bot";
+import {
+  confirmationText,
+  createBookingNotifier,
+  formatCop,
+  formatDay,
+  formatTime,
+} from "../src/whatsapp/confirmation";
+
+const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-15", hours: "Martes a sábado" };
+
+const cita: AppointmentView = {
+  id: "A001",
+  barber: "Carlos",
+  service: "Corte",
+  priceCOP: 25000,
+  clientName: "Mateo Pérez",
+  clientPhone: "3001234567",
+  start: "2026-12-15T14:30:00-05:00",
+  end: "2026-12-15T15:00:00-05:00",
+  status: "booked",
+};
+
+describe("formato del mensaje", () => {
+  test.each([
+    ["2026-12-15T10:00:00-05:00", "Martes 15 de diciembre"],
+    ["2026-01-03T10:00:00-05:00", "Sábado 3 de enero"],
+    ["2026-07-01T10:00:00-05:00", "Miércoles 1 de julio"],
+  ])("formatDay(%s) → %s", (iso, esperado) => {
+    expect(formatDay(iso)).toBe(esperado);
+  });
+
+  test.each([
+    ["2026-12-15T09:00:00-05:00", "9:00 a. m."],
+    ["2026-12-15T11:50:00-05:00", "11:50 a. m."],
+    ["2026-12-15T12:00:00-05:00", "12:00 p. m."],
+    ["2026-12-15T14:30:00-05:00", "2:30 p. m."],
+    ["2026-12-15T00:05:00-05:00", "12:05 a. m."],
+  ])("formatTime(%s) → %s", (iso, esperado) => {
+    expect(formatTime(iso)).toBe(esperado);
+  });
+
+  test.each([
+    [25000, "$25.000"],
+    [900, "$900"],
+    [1250000, "$1.250.000"],
+  ])("formatCop(%d) → %s", (valor, esperado) => {
+    expect(formatCop(valor)).toBe(esperado);
+  });
+
+  test("lleva primer nombre, servicio, barbero, fecha, hora, precio, dirección y código", () => {
+    const text = confirmationText(cita, shop);
+    expect(text).toContain("*¡Listo, Mateo!*");
+    expect(text).toContain("*Corte* con Carlos");
+    expect(text).toContain("Martes 15 de diciembre");
+    expect(text).toContain("2:30 p. m. – 3:00 p. m.");
+    expect(text).toContain("$25.000");
+    expect(text).toContain("Filo Barber Club · Calle 30 # 8-15");
+    expect(text).toContain("*A001*");
+  });
+
+  test("sin nombre de perfil no saluda a 'Cliente'", () => {
+    const text = confirmationText({ ...cita, clientName: FALLBACK_CLIENT_NAME }, shop);
+    expect(text).toContain("*¡Listo!*");
+    expect(text).not.toContain("Cliente");
+  });
+});
+
+describe("createBookingNotifier", () => {
+  test("manda el texto al número de WhatsApp (57…) del cliente", async () => {
+    const sendText = jest.fn().mockResolvedValue({ messageId: "wamid.1" });
+    await createBookingNotifier({ wa: { sendText }, shop, log: () => {} })(cita);
+    expect(sendText).toHaveBeenCalledWith({ to: "573001234567", body: confirmationText(cita, shop) });
+  });
+
+  test("si WhatsApp falla, no lanza: solo lo registra sin el celular completo", async () => {
+    const lines: string[] = [];
+    const sendText = jest.fn().mockRejectedValue(new Error("Meta caído"));
+    await expect(createBookingNotifier({ wa: { sendText }, shop, log: (l) => lines.push(l) })(cita)).resolves.toBeUndefined();
+    expect(lines.join("\n")).toContain("Meta caído");
+    expect(lines.join("\n")).not.toContain("3001234567");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Integración con la API (Postgres)
+// ---------------------------------------------------------------------------
+
+function proximoMartes(): string {
+  let d = new Date(`${todayInBogota()}T12:00:00Z`);
+  do d = new Date(d.getTime() + 86_400_000);
+  while (weekdayOf(d.toISOString().slice(0, 10)) !== 2);
+  return d.toISOString().slice(0, 10);
+}
+const cuerpo = { barberId: "carlos", serviceId: "corte", start: `${proximoMartes()}T10:00:00-05:00` };
+
+/** Una app cuyo onSessionBooked avisa por una promesa, para poder esperarlo en la prueba. */
+function appConHook(impl: (a: AppointmentView) => Promise<void> = async () => {}) {
+  let resolve!: (a: AppointmentView) => void;
+  const called = new Promise<AppointmentView>((r) => (resolve = r));
+  const hook = jest.fn(async (a: AppointmentView) => {
+    resolve(a);
+    await impl(a);
+  });
+  return { app: createApp({ onSessionBooked: hook }), hook, called };
+}
+
+describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
+  beforeEach(() => resetDb());
+
+  test("reserva con enlace → 201 y luego se llama onSessionBooked con la cita", async () => {
+    const { app, called } = appConHook();
+    const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+    const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo);
+    expect(res.status).toBe(201);
+    const appt = await called;
+    expect(appt).toMatchObject({ id: res.body.id, clientPhone: "3001234567", clientName: "Mateo", barber: "Carlos" });
+  });
+
+  test("si el aviso falla, la reserva igual queda (201 y en la base)", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { app, called } = appConHook(async () => {
+      throw new Error("WhatsApp caído");
+    });
+    const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+    const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo);
+    expect(res.status).toBe(201);
+    await called;
+    await new Promise((r) => setTimeout(r, 20));
+    const { rows } = await pool.query(`SELECT count(*)::int AS n FROM appointments`);
+    expect(rows[0].n).toBe(1);
+    spy.mockRestore();
+  });
+
+  test("hora ocupada (409) → no se avisa", async () => {
+    const { app, hook } = appConHook();
+    const s1 = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+    const s2 = await crearSesion({ clientPhone: "3009998877", clientName: "Ana" });
+    await request(app).post(`/sessions/${s1.token}/appointments`).send(cuerpo).expect(201);
+    hook.mockClear();
+    await request(app).post(`/sessions/${s2.token}/appointments`).send(cuerpo).expect(409);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  test("reserva sin enlace (POST /appointments, la del agente) → no se avisa", async () => {
+    const { app, hook } = appConHook();
+    await request(app)
+      .post("/appointments")
+      .send({ ...cuerpo, clientName: "Ana", clientPhone: "3009998877" })
+      .expect(201);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hook).not.toHaveBeenCalled();
+  });
+});

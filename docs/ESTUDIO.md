@@ -739,3 +739,26 @@ timingSafeEqual(Buffer.from(expected), Buffer.from(header)); // no ===
 **Pregunta de entrevista.** *"¿Cómo pruebas una integración con un servicio externo que no controlas?"* → Inyectar el cliente HTTP, pruebas unitarias con dobles, un fake/simulador para el flujo completo en local, pruebas de contrato con la forma real de los mensajes, y pocas pruebas contra el servicio real (sandbox) en CI o manuales.
 
 **Para leer más:** [Martin Fowler: Test Double](https://martinfowler.com/bliki/TestDouble.html) · [Martin Fowler: Mocks Aren't Stubs](https://martinfowler.com/articles/mocksArentStubs.html).
+
+---
+
+## 25. Efectos secundarios después de responder (y el patrón outbox)
+
+**El problema.** Al reservar pasan dos cosas: guardar la cita (lo importante) y avisar por WhatsApp (lo secundario). Si las haces en serie antes de responder, la web espera a Meta, y si Meta falla, ¿qué le dices al cliente? ¿Que su cita falló, aunque está guardada?
+
+**La regla.** Separa lo que *define* el resultado de lo que *se deriva* de él:
+1. Guarda la cita en una transacción → ese es el resultado → responde 201.
+2. Después, "dispara y olvida" (*fire-and-forget*) el aviso. Si falla, se registra.
+
+En el código: `void Promise.resolve().then(() => onSessionBooked(appt)).catch(log)`. El `void` le dice a TypeScript y a quien lea "no espero esta promesa a propósito", y el `.catch` evita un *unhandled rejection* que en Node puede tumbar el proceso.
+
+**El hueco.** Si el servidor se reinicia entre el 201 y el envío, el aviso se pierde. La solución profesional es el **patrón outbox**:
+1. En la MISMA transacción de la cita, insertas una fila en `outbox` ("mandar confirmación de A001").
+2. Un proceso aparte lee `outbox`, envía, y marca la fila como enviada. Si falla, reintenta.
+Así o se guardan las dos cosas o ninguna, y ningún aviso se pierde. Kafka, SQS o BullMQ son versiones a gran escala de esta idea.
+
+**Ejercicio.** Con el simulador, apaga el "internet" del bot: en `setup.ts`, cambia `fetch: sim.fetch` por una función que siempre lance un error. Reserva desde la web: ¿qué ve el cliente? ¿qué sale en la consola de la API? Deshaz el cambio.
+
+**Pregunta de entrevista.** *"Después de crear un pedido hay que mandar un correo. ¿Dónde lo haces?"* → Fuera de la transacción y sin bloquear la respuesta; para no perder correos, outbox en la misma transacción + worker con reintentos e idempotencia.
+
+**Para leer más:** [microservices.io: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html).

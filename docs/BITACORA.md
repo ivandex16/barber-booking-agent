@@ -510,6 +510,41 @@ Para que no se repita, y para contarlo en una entrevista ("integraciones reales 
 
 ---
 
+## A5 · Confirmación por WhatsApp al reservar (rama `feat/whatsapp-confirmation`)
+
+**Qué hace:** cuando el cliente confirma en la web, la API guarda la cita, responde 201 y **después** manda al chat:
+
+```
+✅ ¡Listo, Mateo! Tu cita quedó agendada.
+✂️ Corte con Carlos
+📅 Martes 15 de diciembre
+🕐 10:00 a. m. – 10:30 a. m.
+💵 $25.000
+📍 Filo Barber Club · Calle 30 # 8-15…
+Código de tu cita: A001
+```
+
+**Archivos**
+
+- `src/whatsapp/confirmation.ts`: arma el texto (`confirmationText`) y `createBookingNotifier`, que lo envía y **nunca lanza**.
+- `src/api/routes.ts`: ahora es `createRouter({ onSessionBooked })` en vez de un `router` global, para poder inyectar el aviso. Solo la ruta con enlace (`/sessions/:token/appointments`) lo llama, y solo si la reserva salió bien.
+- `src/api/app.ts`: `AppOptions` hereda `onSessionBooked`.
+- `src/whatsapp/setup.ts`: el modo simulador y el modo Meta devuelven `onSessionBooked` usando el mismo cliente de WhatsApp que el bot.
+
+**Decisiones**
+
+- **Primero la respuesta, después WhatsApp.** El aviso corre cuando el 201 ya salió: la pantalla "¡Listo!" no espera a Meta.
+- **Si WhatsApp falla, la cita sigue.** Ya está guardada en Postgres; el error va al log (con el celular enmascarado). Mostrar "error" al cliente sería mentirle.
+- **Texto libre, no plantilla:** el cliente nos escribió hace menos de 30 min (lo que dura la sesión), así que estamos dentro de la ventana de 24 h.
+- **Sin `Intl`** para fechas y precios: se arman a mano para no depender de los datos de idioma de Node (en Docker `node:alpine` pueden faltar).
+- **Las reservas del agente (`POST /appointments`) no avisan:** el agente ya responde en su propia conversación.
+
+**Límite conocido:** si la API se reinicia justo entre el 201 y el envío, el mensaje se pierde. Para algo serio se usaría una tabla "outbox" (ver ESTUDIO, tema 25). Para este proyecto se acepta.
+
+**Pruebas:** `tests/whatsapp.confirmation.test.ts` (formatos, texto, notificador, y con Postgres: se avisa tras el 201, falla del aviso no tumba la reserva, 409 no avisa, reserva del agente no avisa). `tests/whatsapp.simulator.test.ts`: el flujo completo ahora termina con la confirmación en el chat.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

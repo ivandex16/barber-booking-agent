@@ -7,6 +7,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import {
+  type AppointmentView,
   cancelarCita,
   listarBarberosYServicios,
   listarHorarios,
@@ -25,7 +26,6 @@ import {
   ReservarCitaArgs,
 } from "./schemas";
 
-export const router = Router();
 
 /** Valida con Zod. Si falla, responde 400 y devuelve null. */
 function parse<T>(schema: z.ZodType<T>, input: unknown, res: Response): T | null {
@@ -47,67 +47,89 @@ function send<T>(res: Response, result: SessionResult<T>, okStatus = 200): void 
   }
 }
 
-// Para Docker y monitoreo: responde 200 solo si Postgres contesta.
-router.get("/health", async (_req, res) => {
-  await pool.query("SELECT 1");
-  res.json({ status: "ok" });
-});
+export interface RouterOptions {
+  /**
+   * Se llama DESPUÉS de responder 201 a una reserva hecha con un enlace de WhatsApp (A5):
+   * ahí se manda la confirmación al chat. Si falla, la reserva no se ve afectada.
+   */
+  onSessionBooked?: (appointment: AppointmentView) => void | Promise<void>;
+}
 
-router.get("/barbers", async (_req, res) => {
-  const result = await listarBarberosYServicios();
-  res.json(result.data);
-});
+export function createRouter(options: RouterOptions = {}): Router {
+  const router = Router();
 
-// Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
-router.get("/catalog", async (_req, res) => {
-  res.json(await catalogo());
-});
+  // Para Docker y monitoreo: responde 200 solo si Postgres contesta.
+  router.get("/health", async (_req, res) => {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok" });
+  });
 
-// GET /slots?barberId=carlos&serviceId=corte&date=2026-12-15
-router.get("/slots", async (req, res) => {
-  const args = parse(ListarHorariosArgs, req.query, res);
-  if (!args) return;
-  send(res, await listarHorarios(args));
-});
+  router.get("/barbers", async (_req, res) => {
+    const result = await listarBarberosYServicios();
+    res.json(result.data);
+  });
 
-// POST /appointments  { barberId, serviceId, start, clientName, clientPhone }
-router.post("/appointments", async (req, res) => {
-  const args = parse(ReservarCitaArgs, req.body, res);
-  if (!args) return;
-  send(res, await reservarCita(args), 201);
-});
+  // Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
+  router.get("/catalog", async (_req, res) => {
+    res.json(await catalogo());
+  });
 
-// GET /appointments?clientPhone=3001234567
-router.get("/appointments", async (req, res) => {
-  const args = parse(MisCitasArgs, req.query, res);
-  if (!args) return;
-  send(res, await misCitas(args));
-});
+  // GET /slots?barberId=carlos&serviceId=corte&date=2026-12-15
+  router.get("/slots", async (req, res) => {
+    const args = parse(ListarHorariosArgs, req.query, res);
+    if (!args) return;
+    send(res, await listarHorarios(args));
+  });
 
-// POST /appointments/A001/cancel  (no es DELETE: la cita no se borra, queda como 'cancelled')
-router.post("/appointments/:appointmentId/cancel", async (req, res) => {
-  const args = parse(CancelarCitaArgs, req.params, res);
-  if (!args) return;
-  send(res, await cancelarCita(args));
-});
+  // POST /appointments  { barberId, serviceId, start, clientName, clientPhone }
+  router.post("/appointments", async (req, res) => {
+    const args = parse(ReservarCitaArgs, req.body, res);
+    if (!args) return;
+    send(res, await reservarCita(args), 201);
+  });
 
-// ---------------------------------------------------------------------------
-// Sesiones de reserva: el enlace que manda el bot de WhatsApp (A1 de PLAN-WHATSAPP.md).
-// La web nunca envía el teléfono: sale de la sesión.
-// ---------------------------------------------------------------------------
+  // GET /appointments?clientPhone=3001234567
+  router.get("/appointments", async (req, res) => {
+    const args = parse(MisCitasArgs, req.query, res);
+    if (!args) return;
+    send(res, await misCitas(args));
+  });
 
-// GET /sessions/<token>  -> { clientName, expiresAt }
-router.get("/sessions/:token", async (req, res) => {
-  const params = parse(SessionParams, req.params, res);
-  if (!params) return;
-  send(res, await leerSesion(params.token));
-});
+  // POST /appointments/A001/cancel  (no es DELETE: la cita no se borra, queda como 'cancelled')
+  router.post("/appointments/:appointmentId/cancel", async (req, res) => {
+    const args = parse(CancelarCitaArgs, req.params, res);
+    if (!args) return;
+    send(res, await cancelarCita(args));
+  });
 
-// POST /sessions/<token>/appointments  { barberId, serviceId, start }
-router.post("/sessions/:token/appointments", async (req, res) => {
-  const params = parse(SessionParams, req.params, res);
-  if (!params) return;
-  const body = parse(SessionBookingBody, req.body, res);
-  if (!body) return;
-  send(res, await reservarConSesion(params.token, body), 201);
-});
+  // ---------------------------------------------------------------------------
+  // Sesiones de reserva: el enlace que manda el bot de WhatsApp (A1 de PLAN-WHATSAPP.md).
+  // La web nunca envía el teléfono: sale de la sesión.
+  // ---------------------------------------------------------------------------
+
+  // GET /sessions/<token>  -> { clientName, expiresAt }
+  router.get("/sessions/:token", async (req, res) => {
+    const params = parse(SessionParams, req.params, res);
+    if (!params) return;
+    send(res, await leerSesion(params.token));
+  });
+
+  // POST /sessions/<token>/appointments  { barberId, serviceId, start }
+  router.post("/sessions/:token/appointments", async (req, res) => {
+    const params = parse(SessionParams, req.params, res);
+    if (!params) return;
+    const body = parse(SessionBookingBody, req.body, res);
+    if (!body) return;
+    const result = await reservarConSesion(params.token, body);
+    send(res, result, 201);
+    // La respuesta ya salió: la web no espera a WhatsApp. Un error aquí solo va al log.
+    if (result.ok && options.onSessionBooked) {
+      const appointment = result.data;
+      void Promise.resolve()
+        .then(() => options.onSessionBooked!(appointment))
+        .catch((err) => console.error("[api] onSessionBooked falló:", err));
+    }
+  });
+
+  return router;
+}

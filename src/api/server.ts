@@ -10,7 +10,11 @@ const port = Number(process.env.PORT ?? 3000);
 // WhatsApp: simulador (WHATSAPP_SIMULATOR=true), Meta real (variables WHATSAPP_*) o nada. Ver setup.ts.
 const whatsapp = setupWhatsApp(port);
 
-const server = createApp({ whatsappWebhook: whatsapp.webhook, whatsappSimulator: whatsapp.simulator }).listen(port, (error?: Error) => {
+const server = createApp({
+  whatsappWebhook: whatsapp.webhook,
+  whatsappSimulator: whatsapp.simulator,
+  onSessionBooked: whatsapp.onSessionBooked,
+}).listen(port, (error?: Error) => {
   // Express 5 llama este callback también cuando falla (p. ej. puerto ocupado): hay que revisarlo.
   if (error) {
     const busy = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
