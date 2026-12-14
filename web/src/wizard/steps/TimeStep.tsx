@@ -41,6 +41,7 @@ export function TimeStep({
   onChooseDate,
   onChooseTime,
   onChangeService,
+  onBack,
 }: {
   barber: CatalogBarber;
   service: CatalogService;
@@ -51,6 +52,7 @@ export function TimeStep({
   onChooseDate: (date: string) => void;
   onChooseTime: (start: string) => void;
   onChangeService: () => void;
+  onBack: () => void;
 }) {
   const today = todayInBogota();
   const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(today, i));
@@ -69,6 +71,7 @@ export function TimeStep({
   return (
     <StepLayout
       step={3}
+      onBack={onBack}
       footer={
         <PrimaryButton disabled={!start} onClick={() => start && onChooseTime(start)}>
           {start ? "Continuar" : "Elige una hora"}
@@ -79,7 +82,7 @@ export function TimeStep({
         label={`${barber.name} · ${service.name}`}
         title={`${duration(service.durationMin)} · ${cop(service.priceCOP)}`}
         imageUrl={barber.photoUrl}
-        initial={barber.name[0]}
+        initial={barber.name}
         onChange={onChangeService}
       />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">¿Cuándo vienes?</h1>

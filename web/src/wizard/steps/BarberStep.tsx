@@ -41,7 +41,7 @@ export function BarberStep({
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-[62%]" style={{ background: "var(--hero-gradient)" }} aria-hidden="true" />
-      <TopBar overHero active="inicio" />
+      <TopBar overHero />
 
       {/* Zona de la foto: se puede deslizar */}
       <section

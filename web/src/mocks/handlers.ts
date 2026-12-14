@@ -24,7 +24,7 @@ export const handlers = [
   http.get("/api/sessions/:token", async ({ params }) => {
     await delay(200);
     const token = String(params.token);
-    return sessionError(token) ?? HttpResponse.json({ clientName: "Andrés", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
+    return sessionError(token) ?? HttpResponse.json({ clientName: "Mateo", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
   }),
 
   http.get("/api/slots", async ({ request }) => {
@@ -58,7 +58,7 @@ export const handlers = [
         barber: barber.name,
         service: service.name,
         priceCOP: service.priceCOP,
-        clientName: "Andrés",
+        clientName: "Mateo",
         clientPhone: "3001234567",
         start,
         end: endBogota,

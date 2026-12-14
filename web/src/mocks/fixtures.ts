@@ -19,7 +19,7 @@ export const catalog = CatalogResponse.parse({
 
 /**
  * Tokens especiales para probar cada estado sin API (los tokens reales tienen 43 caracteres):
- *   /reservar?t=demo      → sesión válida de "Andrés"
+ *   /reservar?t=demo      → sesión válida del cliente "Mateo" (a propósito, ningún barbero se llama así)
  *   /reservar?t=vencido   → 410 SESSION_EXPIRED
  *   /reservar?t=usado     → 410 SESSION_USED
  *   cualquier otro        → 404 SESSION_NOT_FOUND

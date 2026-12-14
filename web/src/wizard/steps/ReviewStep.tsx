@@ -1,4 +1,5 @@
 // Paso 4: revisa tu cita. Resumen grande (como la referencia) y el botón que reserva de verdad.
+// Cada dato tiene su "Cambiar": se puede corregir cualquier cosa sin empezar de nuevo.
 
 import type { CatalogBarber, CatalogService } from "@contract";
 import { BarberPhoto } from "../../components/BarberPhoto";
@@ -16,6 +17,9 @@ export function ReviewStep({
   submitting,
   error,
   onConfirm,
+  onBack,
+  onChangeBarber,
+  onChangeService,
   onChangeTime,
 }: {
   barber: CatalogBarber;
@@ -25,21 +29,25 @@ export function ReviewStep({
   submitting: boolean;
   error?: string;
   onConfirm: () => void;
+  onBack: () => void;
+  onChangeBarber: () => void;
+  onChangeService: () => void;
   onChangeTime: () => void;
 }) {
   const min = minutesOf(start);
   const wa = whatsappLink("Hola, quiero mover o cancelar mi cita");
 
-  const rows: [string, string][] = [
-    ["Día", longDateLabel(start.slice(0, 10))],
-    ["Servicio", `${service.name} · ${duration(service.durationMin)}`],
-    ["Precio", cop(service.priceCOP)],
-    ...(clientName ? ([["A nombre de", clientName]] as [string, string][]) : []),
+  const rows: { label: string; value: string; onChange?: () => void; changeLabel?: string }[] = [
+    { label: "Día", value: longDateLabel(start.slice(0, 10)), onChange: onChangeTime, changeLabel: "Cambiar día u hora" },
+    { label: "Servicio", value: `${service.name} · ${duration(service.durationMin)}`, onChange: onChangeService, changeLabel: "Cambiar servicio" },
+    { label: "Precio", value: cop(service.priceCOP) },
+    ...(clientName ? [{ label: "A nombre de", value: clientName }] : []),
   ];
 
   return (
     <StepLayout
       step={4}
+      onBack={onBack}
       footer={
         <div className="flex flex-col gap-3">
           {error && (
@@ -62,26 +70,43 @@ export function ReviewStep({
           <div className="absolute top-4 left-4 text-on-hero">
             <p className="text-xs font-bold tracking-[0.12em] uppercase opacity-80">Tu barbero</p>
             <p className="font-heading text-3xl leading-none uppercase">{barber.name}</p>
+            <button
+              type="button"
+              onClick={onChangeBarber}
+              aria-label="Cambiar barbero"
+              className="mt-2 rounded-full bg-bg/30 px-3 py-1 text-xs font-semibold backdrop-blur-sm focus-visible:outline-3 focus-visible:outline-text"
+            >
+              Cambiar
+            </button>
           </div>
           <BarberPhoto src={barber.photoUrl} alt={`Foto de ${barber.name}`} className="absolute right-2 bottom-0 h-40 w-32 rounded-t-[64px]" />
         </div>
 
         <div className="flex flex-col gap-4 p-4">
-          <p className="font-heading leading-none">
-            <span className="text-[length:var(--text-hero)]">{clockLabel(min)}</span>{" "}
-            <span className="text-xl text-accent">{min < 12 * 60 ? "a. m." : "p. m."}</span>
-          </p>
+          <div className="flex items-end justify-between gap-2">
+            <p className="font-heading leading-none whitespace-nowrap">
+              <span className="text-[length:var(--text-hero)]">{clockLabel(min)}</span>{" "}
+              <span className="text-xl text-accent">{min < 12 * 60 ? "a. m." : "p. m."}</span>
+            </p>
+            <button type="button" onClick={onChangeTime} aria-label="Cambiar hora" className="pb-2 text-sm font-semibold text-accent">
+              Cambiar
+            </button>
+          </div>
           <dl className="flex flex-col divide-y divide-border text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 py-2">
-                <dt className="text-muted">{k}</dt>
-                <dd className="text-right font-semibold first-letter:uppercase">{v}</dd>
+            {rows.map((r) => (
+              <div key={r.label} className="flex items-center justify-between gap-3 py-2">
+                <dt className="text-muted">{r.label}</dt>
+                <dd className="flex items-center gap-3 text-right font-semibold">
+                  <span className="first-letter:uppercase">{r.value}</span>
+                  {r.onChange && (
+                    <button type="button" onClick={r.onChange} aria-label={r.changeLabel} className="text-xs font-semibold text-accent">
+                      Cambiar
+                    </button>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
-          <button type="button" onClick={onChangeTime} className="self-start text-sm font-semibold text-accent">
-            Cambiar día u hora
-          </button>
         </div>
       </article>
     </StepLayout>

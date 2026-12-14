@@ -14,12 +14,14 @@ export function ServiceStep({
   initialServiceId,
   onChoose,
   onChangeBarber,
+  onBack,
 }: {
   barber: CatalogBarber;
   services: CatalogService[];
   initialServiceId?: string;
   onChoose: (serviceId: string) => void;
   onChangeBarber: () => void;
+  onBack: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(initialServiceId);
   const selected = services.find((s) => s.id === selectedId);
@@ -27,6 +29,7 @@ export function ServiceStep({
   return (
     <StepLayout
       step={2}
+      onBack={onBack}
       footer={
         <PrimaryButton disabled={!selected} onClick={() => selected && onChoose(selected.id)}>
           {selected ? `Continuar · ${cop(selected.priceCOP)}` : "Elige un servicio"}

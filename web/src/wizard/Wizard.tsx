@@ -6,12 +6,13 @@ import { ApiError } from "../api/client";
 import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
-import { initialWizard, wizardReducer } from "./state";
+import { canShow, initialWizard, wizardReducer, type Step } from "./state";
 import { BarberStep } from "./steps/BarberStep";
 import { DoneStep } from "./steps/DoneStep";
 import { ReviewStep } from "./steps/ReviewStep";
 import { ServiceStep } from "./steps/ServiceStep";
 import { TimeStep } from "./steps/TimeStep";
+import { useStepHistory } from "./useStepHistory";
 
 /** La bienvenida se ve al menos este tiempo, aunque los datos lleguen antes (si no, parpadea). */
 const SPLASH_MIN_MS = 900;
@@ -36,6 +37,13 @@ export function Wizard() {
   const [bookingError, setBookingError] = useState<string>();
   const [sessionLost, setSessionLost] = useState<ApiError>();
 
+  // Atrás del celular/navegador = paso anterior (antes de cualquier "return": los hooks van siempre).
+  useStepHistory(
+    state.step,
+    (step) => dispatch({ type: "goTo", step }),
+    (step) => canShow(state, step),
+  );
+
   // Al cambiar de paso, volver arriba (en el celular el botón queda abajo).
   // Con llaves: un efecto solo puede devolver una función de limpieza, y en Chrome reciente
   // scrollTo() devuelve una promesa. Sin llaves, React la toma como limpieza y se rompe.
@@ -54,6 +62,13 @@ export function Wizard() {
   const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
+  const backToTime = () => dispatch({ type: "goTo", step: "time" });
+  /** "← Atrás": paso anterior. useStepHistory alinea el historial, igual que con el atrás del celular. */
+  const PREVIOUS: Partial<Record<Step, Step>> = { service: "barber", time: "service", review: "time" };
+  const back = () => {
+    const prev = PREVIOUS[state.step];
+    if (prev) dispatch({ type: "goTo", step: prev });
+  };
 
   /** Reserva de verdad. Cada respuesta de la API lleva a un lugar distinto. */
   const confirm = () => {
@@ -101,6 +116,7 @@ export function Wizard() {
           initialServiceId={state.serviceId}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
           onChangeBarber={backToBarber}
+          onBack={back}
         />
       );
     case "time":
@@ -116,6 +132,7 @@ export function Wizard() {
           onChooseDate={(date) => dispatch({ type: "chooseDate", date })}
           onChooseTime={(start) => dispatch({ type: "chooseTime", start })}
           onChangeService={backToService}
+          onBack={back}
         />
       );
     case "review":
@@ -129,7 +146,10 @@ export function Wizard() {
           submitting={booking.isPending}
           error={bookingError}
           onConfirm={confirm}
-          onChangeTime={() => dispatch({ type: "goTo", step: "time" })}
+          onBack={back}
+          onChangeBarber={backToBarber}
+          onChangeService={backToService}
+          onChangeTime={backToTime}
         />
       );
     case "done":

@@ -34,6 +34,7 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 17 | Componentes accesibles: grupo de opciones (radiogroup) | B4 | Básico | ☐ |
 | 18 | CSS moderno: animar altura con grid y `position: sticky` | B4 | Básico | ☐ |
 | 19 | Fechas y zonas horarias en el navegador | B5 | Intermedio, **fuente clásica de bugs** | ☐ |
+| 20 | History API: el botón atrás en una app de una sola página | B8 | Intermedio | ☐ |
 
 Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
@@ -576,3 +577,39 @@ d.setUTCDate(d.getUTCDate() + 1);   // → "2027-01-01"
 **Pregunta de entrevista.** *"¿Cómo manejas fechas entre zonas horarias?"* → Guardar instantes en UTC o con offset explícito, convertir a la zona del negocio solo para mostrar, representar fechas de calendario como texto ISO, y nunca depender de la zona del cliente para reglas de negocio.
 
 **Para leer más:** [MDN: Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat) · [MDN: Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal).
+
+---
+
+## 20. History API: el botón atrás en una app de una sola página
+
+**El problema.** La web es una sola página (SPA): cambiar de paso no carga otra URL. Para el navegador seguía siendo "la misma página", así que el botón atrás del celular **salía** de la web en vez de volver al paso anterior. Es lo primero que la gente toca.
+
+**La herramienta:** la History API del navegador.
+
+```ts
+history.pushState({ wizardStep: "time" }, "");   // agrega una entrada (la URL puede quedar igual)
+history.replaceState({ wizardStep: "barber" }, ""); // reemplaza la entrada actual
+history.go(-2);                                  // retrocede 2 entradas
+window.addEventListener("popstate", (e) => {     // el usuario tocó atrás/adelante
+  e.state?.wizardStep;                           // el objeto que se guardó con pushState
+});
+```
+
+**En tu código:** `web/src/wizard/useStepHistory.ts`.
+
+**La trampa que apareció:** con un `pushState` en *cada* cambio de paso, al usar "Cambiar servicio" (de 4 a 2) se apilaba una entrada más. El historial quedaba `1, 2, 3, 4, 2, 3, 4`, y "atrás" desde el 2 llevaba al **4**. El navegador recuerda el orden de visita, no el orden lógico.
+
+**La regla que lo arregla:** el historial refleja los pasos en orden.
+
+- Avanzar un paso → `pushState` (las entradas "adelante" se descartan solas).
+- Volver a un paso anterior → `history.go(-n)`; no se agrega nada.
+- `popstate` → ir a ese paso solo si tiene sentido (`canShow`); si no, deshacer el salto.
+- Después de reservar, `popstate` vuelve a poner "¡Listo!": no se puede regresar a confirmar con un enlace gastado.
+
+**Alternativa en apps grandes:** un router (React Router, TanStack Router) con una URL por paso (`/reservar/servicio`). Aquí no se usó porque la URL lleva el token y el wizard es corto, pero la idea es la misma.
+
+**Ejercicio.** En Chrome (DevTools, modo celular), recorre hasta "Revisa tu cita", toca "Cambiar servicio", elige otro y vuelve al resumen. Ahora usa el botón atrás del navegador tres veces. Debe ir 3 → 2 → 1. Luego confirma y prueba atrás: se queda en "¡Listo!".
+
+**Pregunta de entrevista.** *"¿Cómo haces que el botón atrás funcione en una SPA?"* → Con la History API o un router: cada vista navegable es una entrada del historial (`pushState`), se escucha `popstate` para reaccionar, y se cuida que el historial refleje la navegación lógica (no apilar al retroceder, bloquear volver a estados inválidos).
+
+**Para leer más:** [MDN: History API](https://developer.mozilla.org/en-US/docs/Web/API/History_API) · [MDN: popstate](https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event).

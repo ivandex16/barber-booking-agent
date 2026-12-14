@@ -1,7 +1,8 @@
 // Crea una sesión de reserva a mano e imprime el enlace, sin pasar por WhatsApp.
 // Sirve para probar la web (carril B) contra la API real antes de tener el bot (A4).
 //
-//   npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
+//   npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Mateo"
+//   (usa un nombre de cliente que no sea el de un barbero, para no confundirlos en pantalla)
 
 import { closeDb } from "../src/api/db";
 import { crearSesion } from "../src/api/sessions.service";

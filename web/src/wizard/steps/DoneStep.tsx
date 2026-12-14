@@ -1,6 +1,8 @@
-// Cita agendada: check animado, "¡Listo, Andrés!" y la tarjeta-ticket. El resumen también llega por WhatsApp (A5).
+// Cita agendada: check animado, "¡Listo, {cliente}!" y la tarjeta-ticket. El resumen también llega por WhatsApp (A5).
+// El nombre grande es el del CLIENTE (sale de la sesión); el barbero va con su foto en la tarjeta.
 
 import type { AppointmentResponse, CatalogBarber } from "@contract";
+import { BarberAvatar } from "../../components/BarberAvatar";
 import { TopBar } from "../../components/TopBar";
 import { whatsappLink } from "../../config";
 import { clockLabel, longDateLabel, minutesOf } from "../../dates";
@@ -26,15 +28,16 @@ export function DoneStep({ appointment, barber }: { appointment: AppointmentResp
         <p className="text-muted">Tu cita quedó agendada. Te enviamos el resumen por WhatsApp.</p>
 
         <div className="flex w-full items-center gap-3 rounded-[var(--radius-md)] border border-l-4 border-border border-l-accent bg-surface p-4 text-left">
-          <div className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-raised font-heading text-lg text-accent">
-            {barber.name[0]}
-          </div>
-          <div>
+          <BarberAvatar name={barber.name} photoUrl={barber.photoUrl} className="size-14" />
+          <div className="min-w-0">
             <p className="font-heading text-xl leading-none">
               {clockLabel(min)} <span className="text-sm text-accent">{min < 12 * 60 ? "a. m." : "p. m."}</span>
             </p>
-            <p className="mt-1 text-sm text-muted first-letter:uppercase">
-              {longDateLabel(appointment.start.slice(0, 10))} · {appointment.service} con {appointment.barber} · {cop(appointment.priceCOP)}
+            <p className="mt-1 text-sm first-letter:uppercase">
+              {appointment.service} con <strong className="font-semibold text-accent">{appointment.barber}</strong>
+            </p>
+            <p className="text-sm text-muted first-letter:uppercase">
+              {longDateLabel(appointment.start.slice(0, 10))} · {cop(appointment.priceCOP)}
             </p>
           </div>
         </div>
