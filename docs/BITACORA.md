@@ -478,6 +478,38 @@ Para que no se repita, y para contarlo en una entrevista ("integraciones reales 
 
 ---
 
+## Simulador de WhatsApp (rama `feat/whatsapp-simulator`)
+
+**Por qué:** la cuenta de Meta quedó con límites temporales (no deja registrar el número de prueba). En vez de esperar, se armó un simulador para probar el flujo completo sin Meta.
+
+**Cómo funciona**
+
+- `src/whatsapp/simulator.ts` tiene dos lados:
+  - **Salida:** un `fetch` falso que se le pasa al cliente de WhatsApp. Lo que el bot "manda a Meta" se guarda en memoria y responde como Meta (`{ messages: [{ id }] }`).
+  - **Entrada:** `POST /dev/whatsapp/send` arma un payload con la misma forma que manda Meta, **lo firma con el App Secret** y lo manda al webhook real (`/webhook/whatsapp`). O sea: firma, idempotencia, bot y sesiones se prueban de verdad.
+- `src/whatsapp/simulator-page.ts`: el chat (HTML+JS sin dependencias) en `http://localhost:3000/dev/whatsapp`. Consulta `/messages` cada segundo, pinta burbujas, los botones se pueden tocar y "Reservar cita" abre la web.
+- `src/whatsapp/setup.ts`: decide el modo al arrancar → **simulador** (`WHATSAPP_SIMULATOR=true` y no producción), **Meta** (variables `WHATSAPP_*`) o **apagado**. `server.ts` quedó corto.
+- Sin `WHATSAPP_APP_SECRET`, el simulador inventa uno aleatorio en cada arranque.
+
+**Decisiones**
+
+- **Nunca en producción:** se exige `WHATSAPP_SIMULATOR=true` **y** `NODE_ENV !== "production"`. Cualquiera podría escribir "como" otro cliente si quedara expuesto.
+- **Montado antes de `express.json()`** no hace falta (usa su propio `express.json`); el webhook sí sigue antes por el body crudo.
+- **Mensajes en memoria**, no en Postgres: se pierden al reiniciar, y está bien (es herramienta de desarrollo). Botón "Limpiar" → `POST /reset`.
+- En pruebas, `deliver` se inyecta para entrar con supertest a la misma app (sin abrir puerto).
+
+**Navegador interno:** como en WhatsApp, el botón "Reservar cita" abre la web **encima del chat**, en un `<iframe>`, con una barra para cerrar (✕ o Esc), recargar o abrir en el navegador. Al cerrar se vuelve a la conversación. La web está en otro puerto (otro origen), así que la página del simulador no puede leer ni controlar lo que pasa dentro del iframe; solo la muestra.
+
+**Fallos al probarlo**
+
+- *"hola" y no pasaba nada:* el JS de la página vive dentro de un template literal de TypeScript. Ahí `\/` se convierte en `/`, así que la regex `/\/$/` llegó al navegador como `//$/`, que es **un comentario**, y todo el script dejó de funcionar. `tsc` no lo ve porque para él es solo texto. Arreglo: escribir `\\/`. La prueba de la página ahora compila el script con `new Function` para atrapar esto.
+- *Express 5 y el puerto ocupado:* `app.listen(port, cb)` llama `cb(error)` también cuando falla. El log decía "API en http://localhost:3001" y el proceso terminaba. Ahora se revisa el error y se avisa que el puerto está ocupado.
+- *Puertos:* el contenedor `api` usa el 3001 y otro programa tenía el 3000. Para desarrollar con el simulador se usó `$env:PORT=3002; npm run api` y `API_PROXY_TARGET=http://localhost:3002` en `web/.env`.
+
+**Pruebas:** `tests/whatsapp.simulator.test.ts` (necesita Postgres): página, flujo completo hola → botones → enlace → sesión en BD → reserva 201, firma incorrecta → 401 sin respuesta del bot, foto → aviso, validación 400, filtro por celular y reset.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

@@ -3,30 +3,24 @@
 
 import { createApp } from "./app";
 import { closeDb } from "./db";
-import { crearSesion } from "./sessions.service";
-import { barbershopFromEnv, createBot } from "../whatsapp/bot";
-import { createWhatsAppClient, loadWhatsAppConfig } from "../whatsapp/client";
-import { createWhatsAppWebhook, webhookConfigFromEnv } from "../whatsapp/webhook";
-
-// WhatsApp: el webhook necesita WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET; el bot, además,
-// WHATSAPP_TOKEN y WHATSAPP_PHONE_NUMBER_ID para responder. Sin eso, la API arranca sin WhatsApp.
-const webhookConfig = webhookConfigFromEnv();
-const whatsappWebhook = webhookConfig
-  ? createWhatsAppWebhook({
-      ...webhookConfig,
-      onMessage: createBot({
-        wa: createWhatsAppClient(loadWhatsAppConfig()),
-        createSession: crearSesion,
-        webUrl: process.env.PUBLIC_WEB_URL ?? "http://localhost:5173",
-        shop: barbershopFromEnv(),
-      }),
-    })
-  : undefined;
+import { setupWhatsApp } from "../whatsapp/setup";
 
 const port = Number(process.env.PORT ?? 3000);
-const server = createApp({ whatsappWebhook }).listen(port, () => {
+
+// WhatsApp: simulador (WHATSAPP_SIMULATOR=true), Meta real (variables WHATSAPP_*) o nada. Ver setup.ts.
+const whatsapp = setupWhatsApp(port);
+
+const server = createApp({ whatsappWebhook: whatsapp.webhook, whatsappSimulator: whatsapp.simulator }).listen(port, (error?: Error) => {
+  // Express 5 llama este callback también cuando falla (p. ej. puerto ocupado): hay que revisarlo.
+  if (error) {
+    const busy = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+    console.error(busy ? `El puerto ${port} está ocupado por otro programa. Usa otro, por ejemplo: $env:PORT=3002; npm run api` : error);
+    process.exit(1);
+  }
   console.log(`API de la barbería en http://localhost:${port}`);
-  console.log(whatsappWebhook ? "Webhook de WhatsApp en POST /webhook/whatsapp" : "Webhook de WhatsApp desactivado (faltan WHATSAPP_VERIFY_TOKEN / WHATSAPP_APP_SECRET)");
+  if (whatsapp.mode === "simulator") console.log(`WhatsApp: SIMULADOR en http://localhost:${port}/dev/whatsapp`);
+  else if (whatsapp.mode === "meta") console.log("WhatsApp: webhook de Meta en POST /webhook/whatsapp");
+  else console.log("WhatsApp: desactivado (ver .env.example)");
 });
 
 // Ctrl+C (o Docker al detener el contenedor): deja de aceptar peticiones y cierra Postgres.

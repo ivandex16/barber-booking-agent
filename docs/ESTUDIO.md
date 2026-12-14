@@ -715,3 +715,27 @@ timingSafeEqual(Buffer.from(expected), Buffer.from(header)); // no ===
 **Pregunta de entrevista.** *"¿Cómo aseguras un webhook?"* → Verificar la firma HMAC sobre el body crudo con comparación en tiempo constante, HTTPS, responder 2xx rápido y procesar de forma asíncrona, idempotencia por id de evento, y no confiar en nada del payload sin validarlo.
 
 **Para leer más:** [Meta: Webhooks — validar payloads](https://developers.facebook.com/docs/graph-api/webhooks/getting-started#validate-payloads) · [Node.js: crypto.timingSafeEqual](https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b).
+
+---
+
+## 24. Dobles de prueba de punta a punta: simular un servicio externo ⭐
+
+**El problema.** Tu sistema depende de un tercero (Meta) que hoy no te deja trabajar. ¿Esperas? No: lo **reemplazas en el borde** con algo que se comporta igual.
+
+**La idea clave: inyectar las dependencias.** El cliente de WhatsApp recibe `fetch` por parámetro (tema 21). En producción es el `fetch` real; en el simulador es una función que guarda el mensaje y responde como Meta. El bot ni se entera. Eso es **inyección de dependencias**: el código no crea sus dependencias, se las pasan.
+
+**Simular en el borde, no en el medio.** El simulador no llama al bot directamente: arma el JSON como Meta, lo firma y entra por el webhook. Así pruebas también la firma, la idempotencia y el parseo. Regla: cuanto más afuera pongas el doble, más código real ejercitas.
+
+**Tipos de dobles** (vocabulario de entrevista):
+- *Stub*: devuelve respuestas fijas.
+- *Mock*: además verifica cómo lo llamaron (`expect(fn).toHaveBeenCalledWith(...)`).
+- *Fake*: una implementación funcional pero simple (una BD en memoria). **El simulador es un fake.**
+- *Spy*: envuelve lo real y registra las llamadas.
+
+**Feature flags de entorno.** `WHATSAPP_SIMULATOR=true` prende el simulador, y además se exige `NODE_ENV !== "production"`: dos llaves, para que un descuido en una variable no exponga una puerta trasera.
+
+**Ejercicio.** Arranca con el simulador y escribe "hola" desde dos celulares distintos (cambia el campo de arriba). Mira en `/dev/whatsapp/messages` (sin `phone`) que los mensajes están mezclados y explica cómo los separa el filtro. Luego cambia `WHATSAPP_APP_SECRET` mientras la API corre… ¿por qué no pasa nada hasta reiniciar?
+
+**Pregunta de entrevista.** *"¿Cómo pruebas una integración con un servicio externo que no controlas?"* → Inyectar el cliente HTTP, pruebas unitarias con dobles, un fake/simulador para el flujo completo en local, pruebas de contrato con la forma real de los mensajes, y pocas pruebas contra el servicio real (sandbox) en CI o manuales.
+
+**Para leer más:** [Martin Fowler: Test Double](https://martinfowler.com/bliki/TestDouble.html) · [Martin Fowler: Mocks Aren't Stubs](https://martinfowler.com/articles/mocksArentStubs.html).

@@ -7,12 +7,15 @@ import { router } from "./routes";
 export interface AppOptions {
   /** Webhook de WhatsApp (src/whatsapp/webhook.ts). Si no se pasa, la ruta no existe. */
   whatsappWebhook?: Router;
+  /** Simulador de WhatsApp (solo desarrollo, src/whatsapp/simulator.ts) en /dev/whatsapp. */
+  whatsappSimulator?: Router;
 }
 
 export function createApp(options: AppOptions = {}) {
   const app = express();
   // El webhook va ANTES de express.json(): necesita el body crudo para verificar la firma de Meta.
   if (options.whatsappWebhook) app.use("/webhook/whatsapp", options.whatsappWebhook);
+  if (options.whatsappSimulator) app.use("/dev/whatsapp", options.whatsappSimulator);
   app.use(express.json()); // lee el body JSON de POST
 
   app.use(router);
