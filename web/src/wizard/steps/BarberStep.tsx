@@ -58,10 +58,10 @@ export function BarberStep({
             alt={`Foto de ${barber.name}`}
             className="absolute top-4 bottom-0 left-1/2 w-[min(300px,75%)] -translate-x-1/2 rounded-t-[150px]"
           />
-          <h2 className="absolute top-12 left-3 rotate-180 font-heading text-3xl leading-none text-text uppercase [writing-mode:vertical-rl]">
+          <h2 className="absolute top-12 left-3 rotate-180 font-heading text-3xl leading-none text-on-hero uppercase [writing-mode:vertical-rl] [text-shadow:0_2px_12px_rgb(0_0_0/0.35)]">
             {barber.name}
           </h2>
-          {barber.specialty && <p className="absolute bottom-10 left-20 text-sm text-muted">{barber.specialty}</p>}
+          {barber.specialty && <p className="absolute bottom-10 left-20 rounded-full bg-bg/70 px-2 py-0.5 text-sm text-muted backdrop-blur-sm">{barber.specialty}</p>}
         </div>
       </section>
 
