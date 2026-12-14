@@ -13,10 +13,13 @@ const SWIPE_MIN_PX = 50;
 export function BarberStep({
   barbers,
   initialBarberId,
+  editing = false,
   onChoose,
 }: {
   barbers: CatalogBarber[];
   initialBarberId?: string;
+  /** Vino de "Cambiar" en el resumen: el botón dice "Elegir a …" y vuelve al resumen. */
+  editing?: boolean;
   onChoose: (barberId: string) => void;
 }) {
   const [index, setIndex] = useState(() => Math.max(0, barbers.findIndex((b) => b.id === initialBarberId)));
@@ -41,7 +44,7 @@ export function BarberStep({
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-[62%]" style={{ background: "var(--hero-gradient)" }} aria-hidden="true" />
-      <TopBar overHero active="inicio" />
+      <TopBar overHero />
 
       {/* Zona de la foto: se puede deslizar */}
       <section
@@ -85,7 +88,7 @@ export function BarberStep({
           ))}
         </div>
 
-        <PrimaryButton onClick={() => onChoose(barber.id)}>Agendar con {barber.name}</PrimaryButton>
+        <PrimaryButton onClick={() => onChoose(barber.id)}>{editing ? `Elegir a ${barber.name}` : `Agendar con ${barber.name}`}</PrimaryButton>
         {wa && (
           <a href={wa} className="text-center text-sm text-muted">
             Ayuda por WhatsApp

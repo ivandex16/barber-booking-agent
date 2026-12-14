@@ -17,8 +17,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | B4: paso 2 (servicio) | ✅ | `feat/booking-sessions` |
 | B5: paso 3 (día y hora) | ✅ | `feat/booking-sessions` |
 | B6: paso 4 (revisar y reservar) + "¡Listo!" | ✅ probado de punta a punta con la API real | `feat/booking-sessions` |
-| Imágenes con IA (barberos y servicios) | ✅ en la web, revisadas en temas mafia y clásico | sin commit |
-| B7–B8: estados y pulido | ⏳ | — |
+| Imágenes con IA (barberos y servicios) | ✅ commit `2d21de9` | `feat/web-images` |
+| B8 (parte 1): quitar menú decorativo, foto del barbero en "¡Listo!", cambiar opciones antes de confirmar, atrás del celular | ✅ escrito, probado | `feat/web-polish` |
+| B7–B8 (resto): estados y animaciones | ⏳ | — |
 
 ---
 
@@ -294,10 +295,91 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 
 **Probado** en el navegador de la app (375×812): los 3 barberos en el paso 1, miniatura en "Tu barbero", foto del corte al expandir el servicio, temas mafia y clásico. Para simular la sesión con la API real se cargó la app en un `iframe` y se reemplazó `fetch` antes de que arrancara.
 
+## 2026-12-13 — B8 (parte 1): menú decorativo y claridad cliente / barbero
+
+**Rama:** `feat/web-polish` (sale de `feat/web-images`). Desde aquí se trabaja **una rama por tarea**, como en la API.
+
+**Qué detectó Ivan al probar**
+
+1. En "¡Listo, Andrés!" no quedaba claro si Andrés era el cliente o el barbero. Era el **cliente** (nombre de la sesión), pero en las pruebas se usaba "Andrés", que también es un barbero.
+2. "Inicio" y "Reservas" en la barra superior **nunca funcionaron**: eran texto decorativo copiado del diseño de referencia. Un enlace que no hace nada confunde.
+
+**Qué se hizo**
+
+| Archivo | Cambio |
+| --- | --- |
+| `web/src/components/TopBar.tsx` | Solo la marca; se quitó el menú |
+| `web/src/components/BarberAvatar.tsx` | Nuevo. Foto pequeña del barbero con la inicial de respaldo |
+| `web/src/components/ChosenCard.tsx` | Usa `BarberAvatar` (sin código repetido) |
+| `web/src/wizard/steps/DoneStep.tsx` | Ticket con la foto del barbero y "Corte con **Luis**" destacado |
+| `web/src/mocks/*`, `web/README.md`, `scripts/new-session.ts` | Cliente de prueba "Mateo" (ningún barbero se llama así) |
+
+**Decisión:** quitar el menú en vez de hacerlo funcionar. "Mis reservas" necesita un endpoint nuevo (`GET /sessions/:token/appointments`) y encaja mejor junto con **cancelar/mover la cita desde WhatsApp**, para diseñarlo una sola vez.
+
+**Probado** en el navegador de la app (tema oro): paso 1 sin menú; reserva con Luis → "¡Listo, Mateo!" con la foto de Luis en el ticket.
+
+### Cambiar opciones antes de confirmar y botón atrás del celular
+
+**Pedido de Ivan:** en las pantallas antes de confirmar debe poder cambiarse cualquier opción.
+
+**Antes:** solo se podía cambiar una cosa por pantalla, y el botón atrás del celular **salía de la página** (el wizard no tocaba el historial del navegador).
+
+| Archivo | Cambio |
+| --- | --- |
+| `web/src/wizard/useStepHistory.ts` | Nuevo. El historial del navegador sigue el **orden** de los pasos: avanzar = `pushState`; volver (Cambiar, ← Atrás, "esa hora se ocupó") = `history.go(-n)`; atrás/adelante del navegador = `popstate` → ir a ese paso si tiene sentido; en "¡Listo!" el atrás no hace nada |
+| `web/src/wizard/state.ts` | `canShow(state, step)`: no se puede ir a un paso incompleto; `goTo` no sale de "done" y borra el aviso |
+| `web/src/components/StepLayout.tsx` | "← Atrás" junto a "PASO n/4" |
+| `web/src/wizard/steps/ReviewStep.tsx` | "Cambiar" en barbero, hora, día y servicio |
+| `ServiceStep`, `TimeStep`, `Wizard` | Conectan "← Atrás" y los "Cambiar" |
+
+**Qué se conserva al volver:** todo, salvo lo que deja de tener sentido. Cambiar de barbero borra día y hora (otros horarios) y conserva el servicio; cambiar de servicio borra la hora (otra duración) y conserva el día.
+
+**Probado** con un recorrido automático en el navegador de la app (14 pasos): Cambiar servicio → Barba (hora borrada) → resumen; atrás del navegador ×3 (paso 3 con hora, paso 2, paso 1 con Luis); adelante; Cambiar barbero → Carlos (servicio conservado, hora borrada); ← Atrás; Confirmar; atrás tras reservar → se queda en "¡Listo!".
+
+**Qué falló / se aprendió**
+
+- Primera versión: cada cambio de paso hacía `pushState`. Tras "Cambiar servicio", el atrás del navegador volvía a "Revisa tu cita" (el navegador recuerda el orden de **visita**, no el de los pasos). Se cambió a `history.go(-n)` al retroceder. (Estudio, tema 20.)
+- "10:30 a. m." se partía en dos líneas al agregar "Cambiar" al lado: `whitespace-nowrap`.
+
+### Cambiar una opción sin repetir las demás
+
+**Lo que notó Ivan:** al usar "Cambiar servicio" tenía que volver a elegir la hora, aunque solo quería cambiar el servicio.
+
+**Por qué pasaba:** el reductor borraba la hora al cambiar de servicio (y día y hora al cambiar de barbero) "por si acaso" ya no cabían.
+
+**Ahora:**
+
+- **Nunca se borran día ni hora al cambiar barbero o servicio.** La validez se comprueba con la API, que es la que sabe:
+  - el **resumen** pide `/slots` para la combinación actual; si la hora ya no está libre muestra el motivo ("Luis no atiende los martes" o "A las 1:30 p. m. no hay espacio para corte + barba con Andrés (dura 50 min)"), un botón "Elegir otra hora" y **deshabilita Confirmar**;
+  - el **paso 3** deja marcada la hora traída solo si sigue libre, y conserva el día solo si el barbero atiende ese día.
+- **"Cambiar" desde el resumen vuelve directo al resumen** al elegir (acción `edit` y bandera `returnToReview` en el reductor). Los botones lo dicen: "Elegir a Luis", "Guardar cambio · $15.000".
+- El historial apila los pasos intermedios al saltar del 2 al 4, para que "atrás" desde el resumen siga llevando al paso 3.
+
+**Probado con la API real** (la cita real A001 ocupa a Andrés el martes de 2:00 a 2:50): Andrés · Corte · 1:30 → Cambiar servicio → Barba: vuelve al resumen con 1:30 → Corte + barba: aviso "no hay espacio… dura 50 min" y Confirmar deshabilitado → atrás: paso 3 sin hora marcada → 1:00: resumen sin aviso → Cambiar barbero → Luis: "Luis no atiende los martes" → Elegir otra hora: paso 3 en el miércoles.
+
+**Lección:** validar contra la fuente de verdad (la API) en vez de borrar datos "por si acaso" da mejor experiencia y es más correcto: el paso 3 y el resumen usan la misma consulta que el servidor usará al reservar.
+
+### Sin botón "← Atrás" visible
+
+**Decisión (Ivan + Claude):** con "Cambiar" en cada paso, el "← Atrás" de arriba sobraba: dos formas de hacer lo mismo en una pantalla pequeña, y la referencia no lo tiene. **Se mantiene el atrás del celular/navegador** (`useStepHistory`): es el gesto que la gente usa sin pensar y, sin él, saldría de la página y perdería lo elegido.
+
+| Paso | Qué se puede cambiar ahí |
+| --- | --- |
+| 2. Servicio | Barbero |
+| 3. Día y hora | Barbero o servicio (nuevo: antes solo servicio) |
+| 4. Resumen | Barbero, servicio, día y hora |
+| Todos | Atrás del celular = paso anterior |
+
+- `ChosenCard` ahora recibe `actions` (uno o varios enlaces) en vez de un solo `onChange`.
+- En el paso 3 la tarjeta muestra el detalle del servicio arriba (puede ocupar dos líneas) y el barbero abajo: con dos enlaces, "30 MIN · $25.000" se cortaba.
+
+**Probado:** sin "← Atrás" en los pasos 2–4; paso 3 con "Cambiar barbero" y "Cambiar servicio"; cambiar de Carlos a Andrés conserva el servicio y el día; atrás ×2 y adelante ×2 del navegador van paso a paso; "Corte + barba · 50 min · $35.000" se lee completo.
+
 ---
 
 ## Pendientes técnicos (deuda)
 
+- "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
 - `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.

@@ -6,12 +6,13 @@ import { ApiError } from "../api/client";
 import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
-import { initialWizard, wizardReducer } from "./state";
+import { canShow, initialWizard, wizardReducer } from "./state";
 import { BarberStep } from "./steps/BarberStep";
 import { DoneStep } from "./steps/DoneStep";
 import { ReviewStep } from "./steps/ReviewStep";
 import { ServiceStep } from "./steps/ServiceStep";
 import { TimeStep } from "./steps/TimeStep";
+import { useStepHistory } from "./useStepHistory";
 
 /** La bienvenida se ve al menos este tiempo, aunque los datos lleguen antes (si no, parpadea). */
 const SPLASH_MIN_MS = 900;
@@ -35,6 +36,13 @@ export function Wizard() {
   const [appointment, setAppointment] = useState<AppointmentResponse>();
   const [bookingError, setBookingError] = useState<string>();
   const [sessionLost, setSessionLost] = useState<ApiError>();
+
+  // Atrás del celular/navegador = paso anterior (antes de cualquier "return": los hooks van siempre).
+  useStepHistory(
+    state.step,
+    (step) => dispatch({ type: "goTo", step }),
+    (step) => canShow(state, step),
+  );
 
   // Al cambiar de paso, volver arriba (en el celular el botón queda abajo).
   // Con llaves: un efecto solo puede devolver una función de limpieza, y en Chrome reciente
@@ -90,6 +98,7 @@ export function Wizard() {
         <BarberStep
           barbers={barbers}
           initialBarberId={state.barberId}
+          editing={state.returnToReview}
           onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })}
         />
       );
@@ -99,6 +108,7 @@ export function Wizard() {
           barber={barber!}
           services={services}
           initialServiceId={state.serviceId}
+          editing={state.returnToReview}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
           onChangeBarber={backToBarber}
         />
@@ -115,6 +125,7 @@ export function Wizard() {
           notice={state.notice}
           onChooseDate={(date) => dispatch({ type: "chooseDate", date })}
           onChooseTime={(start) => dispatch({ type: "chooseTime", start })}
+          onChangeBarber={backToBarber}
           onChangeService={backToService}
         />
       );
@@ -129,7 +140,9 @@ export function Wizard() {
           submitting={booking.isPending}
           error={bookingError}
           onConfirm={confirm}
-          onChangeTime={() => dispatch({ type: "goTo", step: "time" })}
+          onChangeBarber={() => dispatch({ type: "edit", step: "barber" })}
+          onChangeService={() => dispatch({ type: "edit", step: "service" })}
+          onChangeTime={() => dispatch({ type: "edit", step: "time" })}
         />
       );
     case "done":

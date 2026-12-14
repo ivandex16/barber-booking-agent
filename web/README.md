@@ -13,7 +13,7 @@ npm run dev                 # http://localhost:5173/?t=demo
 
 - `VITE_USE_MOCKS=true` → datos simulados (MSW), no necesita la API.
 - `VITE_USE_MOCKS=false` → usa la API real en `API_PROXY_TARGET` (por defecto `http://localhost:3001`).
-  Crea un enlace real con `npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"` desde la raíz.
+  Crea un enlace real con `npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Mateo"` desde la raíz.
 
 Tokens de prueba con MSW: `?t=demo` (válido), `?t=vencido`, `?t=usado`, cualquier otro (no existe).
 Al reservar a las **11:00** el simulador responde 409 (hora ocupada).

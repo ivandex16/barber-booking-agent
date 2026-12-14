@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { TOTAL_STEPS } from "../wizard/state";
 import { TopBar } from "./TopBar";
 
+// Sin botón "← Atrás": cada paso tiene "Cambiar" para lo ya elegido, y el atrás del celular
+// vuelve al paso anterior (useStepHistory). Dos formas de hacer lo mismo en pantalla sobraban.
 export function StepLayout({ step, children, footer }: { step: number; children: ReactNode; footer: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">

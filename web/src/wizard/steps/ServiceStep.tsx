@@ -12,12 +12,15 @@ export function ServiceStep({
   barber,
   services,
   initialServiceId,
+  editing = false,
   onChoose,
   onChangeBarber,
 }: {
   barber: CatalogBarber;
   services: CatalogService[];
   initialServiceId?: string;
+  /** Vino de "Cambiar" en el resumen: el botón vuelve al resumen. */
+  editing?: boolean;
   onChoose: (serviceId: string) => void;
   onChangeBarber: () => void;
 }) {
@@ -29,11 +32,11 @@ export function ServiceStep({
       step={2}
       footer={
         <PrimaryButton disabled={!selected} onClick={() => selected && onChoose(selected.id)}>
-          {selected ? `Continuar · ${cop(selected.priceCOP)}` : "Elige un servicio"}
+          {selected ? `${editing ? "Guardar cambio" : "Continuar"} · ${cop(selected.priceCOP)}` : "Elige un servicio"}
         </PrimaryButton>
       }
     >
-      <ChosenCard label="Tu barbero" title={barber.name} imageUrl={barber.photoUrl} onChange={onChangeBarber} />
+      <ChosenCard label="Tu barbero" title={barber.name} imageUrl={barber.photoUrl} actions={[{ label: "Cambiar", onClick: onChangeBarber }]} />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">Elige tu servicio</h1>
 
       <div role="radiogroup" aria-label="Servicios" className="flex flex-col gap-2">

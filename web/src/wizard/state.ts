@@ -14,6 +14,8 @@ export interface WizardState {
   start?: string; // 2026-12-15T10:00:00-05:00
   /** Aviso para mostrar en el paso actual (ej. "esa hora se acaba de ocupar"). */
   notice?: string;
+  /** El cliente tocó "Cambiar" en el resumen: al elegir, vuelve directo al resumen. */
+  returnToReview?: boolean;
 }
 
 export type WizardAction =
@@ -22,30 +24,58 @@ export type WizardAction =
   | { type: "chooseDate"; date: string }
   | { type: "chooseTime"; start: string }
   | { type: "goTo"; step: Step }
+  | { type: "edit"; step: "barber" | "service" | "time" }
   | { type: "slotTaken" }
   | { type: "booked" };
 
 export const initialWizard: WizardState = { step: "barber" };
 
+/** ¿Se puede mostrar ese paso con lo elegido hasta ahora? (evita pasos vacíos al usar atrás/adelante del navegador) */
+export function canShow(state: WizardState, step: Step): boolean {
+  switch (step) {
+    case "barber":
+      return true;
+    case "service":
+      return !!state.barberId;
+    case "time":
+      return !!state.barberId && !!state.serviceId;
+    case "review":
+      return !!state.barberId && !!state.serviceId && !!state.start;
+    case "done":
+      return state.step === "done";
+  }
+}
+
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
   switch (action.type) {
-    case "chooseBarber":
-      // Otro barbero trabaja otros días y tiene otros horarios: se borra lo elegido después.
-      return state.barberId === action.barberId
-        ? { ...state, step: "service" }
-        : { step: "service", barberId: action.barberId, serviceId: state.serviceId };
-    case "chooseService":
-      // Otra duración cambia los horarios libres: se borra la hora, se conserva el día.
-      return { ...state, step: "time", serviceId: action.serviceId, start: state.serviceId === action.serviceId ? state.start : undefined };
+    // Al cambiar barbero o servicio NO se borran día ni hora: el cliente no tiene que volver a elegirlos.
+    // Si con la nueva combinación la hora ya no está libre, el paso 3 la desmarca y el resumen avisa
+    // (los dos lo comprueban con la API). Así nunca se confirma algo inválido sin obligar a repetir.
+    case "chooseBarber": {
+      const next = { ...state, barberId: action.barberId, returnToReview: false };
+      if (state.returnToReview && state.serviceId && state.start) return { ...next, step: "review" };
+      return { ...next, step: "service" };
+    }
+    case "chooseService": {
+      const next = { ...state, serviceId: action.serviceId, returnToReview: false };
+      if (state.returnToReview && state.start) return { ...next, step: "review" };
+      return { ...next, step: "time" };
+    }
     case "chooseDate":
       return { ...state, date: action.date, start: undefined, notice: undefined };
     case "chooseTime":
-      return { ...state, step: "review", start: action.start, notice: undefined };
+      return { ...state, step: "review", start: action.start, notice: undefined, returnToReview: false };
     case "slotTaken":
       // 409 al confirmar: otra persona tomó la hora. Se vuelve al paso 3 sin hora y con aviso.
       return { ...state, step: "time", start: undefined, notice: "Esa hora se acaba de ocupar. Elige otra, por favor." };
     case "goTo":
-      return { ...state, step: action.step };
+      // Después de reservar no se vuelve atrás (el enlace ya se gastó). Y no se salta a un paso incompleto.
+      if (state.step === "done" || !canShow(state, action.step)) return state;
+      return { ...state, step: action.step, notice: undefined, returnToReview: false };
+    case "edit":
+      // "Cambiar" desde el resumen: ir al paso y, al elegir, volver directo al resumen.
+      if (state.step !== "review" || !canShow(state, action.step)) return state;
+      return { ...state, step: action.step, notice: undefined, returnToReview: true };
     case "booked":
       return { ...state, step: "done" };
   }

@@ -4,7 +4,7 @@
 // (como la referencia): las libres se pueden tocar y las ocupadas salen tachadas. Así el cliente
 // entiende que el día no está vacío, solo lleno. Las horas que ya pasaron hoy no se muestran.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CatalogBarber, CatalogResponse, CatalogService } from "@contract";
 import { ApiError } from "../../api/client";
 import { useSlots } from "../../api/hooks";
@@ -40,6 +40,7 @@ export function TimeStep({
   notice,
   onChooseDate,
   onChooseTime,
+  onChangeBarber,
   onChangeService,
 }: {
   barber: CatalogBarber;
@@ -50,15 +51,22 @@ export function TimeStep({
   notice?: string;
   onChooseDate: (date: string) => void;
   onChooseTime: (start: string) => void;
+  onChangeBarber: () => void;
   onChangeService: () => void;
 }) {
   const today = todayInBogota();
   const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(today, i));
   const isOpen = (date: string) => businessHours.days.includes(weekdayOf(date)) && barber.workDays.includes(weekdayOf(date));
 
-  const [date, setDate] = useState(() => (initialDate && days.includes(initialDate) ? initialDate : days.find(isOpen)));
-  const [start, setStart] = useState(initialStart);
+  // Se conserva el día elegido antes si este barbero atiende ese día; si no, el primero disponible.
+  const [date, setDate] = useState(() => (initialDate && days.includes(initialDate) && isOpen(initialDate) ? initialDate : days.find(isOpen)));
+  // La hora elegida antes queda marcada solo si sigue en ese día y sigue libre (otro barbero o servicio
+  // pueden no tenerla): así el cliente no tiene que volver a elegirla cuando cambia otra cosa.
+  const [start, setStart] = useState(initialStart?.startsWith(date ?? "-") ? initialStart : undefined);
   const slots = useSlots({ barberId: barber.id, serviceId: service.id, date });
+  useEffect(() => {
+    if (start && slots.data && !slots.data.slots.some((s) => minutesOf(s) === minutesOf(start))) setStart(undefined);
+  }, [slots.data, start]);
 
   const pickDate = (d: string) => {
     setDate(d);
@@ -76,11 +84,14 @@ export function TimeStep({
       }
     >
       <ChosenCard
-        label={`${barber.name} · ${service.name}`}
-        title={`${duration(service.durationMin)} · ${cop(service.priceCOP)}`}
+        label={`${service.name} · ${duration(service.durationMin)} · ${cop(service.priceCOP)}`}
+        title={barber.name}
         imageUrl={barber.photoUrl}
-        initial={barber.name[0]}
-        onChange={onChangeService}
+        initial={barber.name}
+        actions={[
+          { label: "Cambiar barbero", onClick: onChangeBarber },
+          { label: "Cambiar servicio", onClick: onChangeService },
+        ]}
       />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">¿Cuándo vienes?</h1>
       {notice && (
