@@ -1,0 +1,50 @@
+/* Estilos globales. Orden: Tailwind → tokens de tema → puente entre los dos. */
+@import "tailwindcss";
+@import "./theme/themes.css";
+
+/*
+  Puente: crea clases de Tailwind a partir de los tokens de themes.css.
+  `inline` hace que la clase use var(--accent) directamente, así cambia con el tema en vivo.
+    bg-accent, text-on-accent, bg-surface, border-border, text-muted, font-heading...
+*/
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-on-hero: var(--on-hero);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-disabled: var(--disabled);
+
+  --font-heading: var(--font-display); /* clase font-heading (Anton) */
+  --font-sans: var(--font-body);       /* fuente por defecto (Inter) */
+}
+
+html,
+body,
+#root {
+  min-height: 100dvh;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

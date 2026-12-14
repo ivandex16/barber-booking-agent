@@ -1,0 +1,54 @@
+// Cliente HTTP de la web. Todas las llamadas pasan por /api (Vite lo reenvía a la API en desarrollo).
+// Cada respuesta se valida con el esquema del contrato: si la API cambia de forma, falla aquí
+// con un error claro en vez de romper un componente más adelante.
+
+import {
+  AppointmentResponse,
+  CatalogResponse,
+  SessionResponse,
+  SlotsResponse,
+  type SessionBookingBody,
+} from "@contract";
+import type { z } from "zod";
+
+export const API_BASE = "/api";
+
+/** Error de la API con su código (CONFLICT, SESSION_EXPIRED...) para que la UI decida qué mostrar. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function request<S extends z.ZodType>(schema: S, path: string, init?: RequestInit): Promise<z.infer<S>> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (body ?? {}) as { error?: string; message?: string };
+    throw new ApiError(res.status, err.error ?? "UNKNOWN", err.message ?? `Error ${res.status}`);
+  }
+  return schema.parse(body);
+}
+
+export const api = {
+  catalog: () => request(CatalogResponse, "/catalog"),
+
+  session: (token: string) => request(SessionResponse, `/sessions/${encodeURIComponent(token)}`),
+
+  slots: (q: { barberId: string; serviceId: string; date: string }) =>
+    request(SlotsResponse, `/slots?${new URLSearchParams(q)}`),
+
+  bookWithSession: (token: string, body: SessionBookingBody) =>
+    request(AppointmentResponse, `/sessions/${encodeURIComponent(token)}/appointments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+};

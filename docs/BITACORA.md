@@ -11,8 +11,9 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | Fase 0: contrato | ✅ mergeable | `feat/whatsapp-contract` |
 | A1: sesiones con token | ✅ commit `3be530b` | `feat/booking-sessions` |
 | A2–A8: WhatsApp | ⏳ | — |
-| B1: diseño y temas | ✅ escrito | `feat/booking-sessions` (sin commit) |
-| B2–B8: web | ⏳ | — |
+| B1: diseño y temas | ✅ commit `72d4854` | `feat/booking-sessions` |
+| B2: proyecto web (Vite + Tailwind + Query + MSW) | 🟡 escrito, falta `npm install` y verificar | `feat/booking-sessions` |
+| B3–B8: wizard | ⏳ | — |
 
 ---
 
@@ -119,6 +120,37 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 - "¡LISTO, ANDRÉS!" en dos líneas se montaba por las tildes con interlineado 0.95; se subió a 1.05.
 
 **Cómo verificar:** doble clic en `web/theme-preview.html` (o `?theme=oro`).
+
+## 2026-12-13 — B2: proyecto de la web
+
+**Qué se hizo:** `web/` pasa a ser un proyecto propio (Vite + React + TypeScript) con Tailwind conectado a los temas, TanStack Query para las llamadas, MSW para simular la API y el contrato compartido. `App.tsx` es una pantalla de comprobación; el wizard real llega en B3–B6.
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/package.json`, `vite.config.ts`, `tsconfig.json`, `index.html` | Proyecto Vite; alias `@contract`; proxy `/api` → `localhost:3001` |
+| `web/src/index.css` | Tailwind + `themes.css` + `@theme inline` (crea `bg-accent`, `text-muted`, `font-heading`…) |
+| `web/src/api/client.ts` | `fetch` a `/api`, valida cada respuesta con el contrato, `ApiError` con el código |
+| `web/src/api/hooks.ts` | `useCatalog`, `useSession`, `useSlots`, `useBookWithSession` |
+| `web/src/mocks/*` | Datos simulados validados con el contrato; tokens `demo` / `vencido` / `usado`; 409 a las 11:00 |
+| `web/src/dev/ThemeSwitcher.tsx` | Selector de tema flotante, solo en desarrollo |
+| `web/README.md`, `web/.env.example` | Cómo arrancar |
+
+**Decisiones**
+
+- **Proxy de Vite (`/api` → API):** en desarrollo la web y la API parecen el mismo origen, así no hace falta configurar CORS todavía (eso va en I1).
+- **Cada respuesta se valida con el contrato** en el cliente: si la API cambia de forma, el error aparece en un solo lugar y con un mensaje claro.
+- **No reintentar errores 4xx:** un 410 (enlace vencido) no se arregla reintentando; un error de red o 5xx sí se reintenta una vez.
+- **Tras un 409 se invalidan los horarios en caché:** si la hora se ocupó, la lista que tenía la web ya no es cierta.
+- **`zod` no se instala en `web/`:** se usa el de la raíz (el contrato lo importa desde allí). Dos copias de Zod dan errores de tipos raros. Consecuencia para el deploy (I4): hay que instalar también la raíz.
+- **Los tamaños `--text-*` de `themes.css` reemplazan la escala de Tailwind**, así `text-lg` = 20 px de DESIGN.md. Solo se usan los tamaños del diseño.
+- **Las dependencias se instalan por nombre, sin versión fija** (no había red desde el entorno de Claude para consultar versiones): npm toma la última estable y la anota en `package.json`.
+
+**Qué falló / se aprendió**
+
+- `npm install` sin versión trajo **mayores nuevas**: Vite 8, TypeScript 7 (compilador nativo), MSW 3, Tailwind 4.3, TanStack Query 5.108. Dos errores de `typecheck`:
+  - MSW 3 renombró `onUnhandledRequest` → `onUnhandledFrame` en `worker.start()`.
+  - `retry: (failures, error: unknown)` hacía que TanStack Query **dedujera** `error: unknown` para toda la query; `catalog.error.message` no compilaba. Se tipó `error: Error`. Lección: en librerías genéricas, la firma de un callback puede cambiar el tipo del resultado.
+- Ivan corrió `npm install` en la raíz antes de que `web/` tuviera `package.json`: no pasó nada malo (solo saltos de línea en `package-lock.json`), pero el install de la web va **dentro de `web/`**.
 
 ---
 

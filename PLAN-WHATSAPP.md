@@ -110,7 +110,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 | # | Tarea | Listo cuando |
 | --- | --- | --- |
 | B1 ✅ | Dirección de diseño (5 temas configurables, default "mafia"; vista previa en `web/theme-preview.html`): paleta (oscuro + naranja), tipografía condensada, componentes; escribir `web/DESIGN.md` | Una pantalla estática aprobada por ti |
-| B2 | `web/` con Vite + React + TS + Tailwind; MSW con las respuestas del contrato | `npm run dev` muestra datos simulados |
+| B2 🟡 | `web/` con Vite + React + TS + Tailwind; MSW con las respuestas del contrato | `npm run dev` muestra datos simulados |
 | B3 | Splash con logo + Paso 1 "Elige tu barbero" (foto grande, nombre vertical, selector 1–N) | Se puede cambiar de barbero |
 | B4 | Paso 2 "Elige tu servicio" (lista, precio, duración, expandir con foto, botón "Continuar · $precio") | |
 | B5 | Paso 3 "¿Cuándo vienes?" (tira de días, horas mañana/tarde, ocupadas tachadas) | Usa `/slots` |

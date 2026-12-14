@@ -27,8 +27,11 @@ Lo que se hizo en cada paso está en [`BITACORA.md`](./BITACORA.md).
 | 10 | Git: saltos de línea y ramas apiladas | Fase 0 | Básico | ☐ |
 | 11 | Temas con variables CSS (design tokens) | B1 | Intermedio | ☐ |
 | 12 | Contraste de color y accesibilidad (WCAG) | B1 | Básico, **muy útil** | ☐ |
+| 13 | Vite: alias, proxy y variables de entorno | B2 | Básico | ☐ |
+| 14 | TanStack Query: datos del servidor en React | B2 | Intermedio, **muy pedido** | ☐ |
+| 15 | MSW: simular la API | B2 | Intermedio | ☐ |
 
-Próximos temas (llegan con las siguientes tareas): Vite, Tailwind, TanStack Query, MSW, Motion, Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
+Próximos temas (llegan con las siguientes tareas): componentes del wizard y estado entre pasos, Motion, Vitest/Playwright, webhooks y firma HMAC, WhatsApp Cloud API.
 
 ---
 
@@ -384,3 +387,70 @@ Además del contraste:
 **Pregunta de entrevista.** *"¿Qué haces para que un frontend sea accesible?"* → Contraste AA verificado, HTML semántico (botones que son `<button>`), foco visible y navegación con teclado, textos alternativos, no depender solo del color, respetar `prefers-reduced-motion`, y probar con un lector de pantalla o con Lighthouse/axe.
 
 **Para leer más:** [WebAIM: Contrast Checker](https://webaim.org/resources/contrastchecker/) · [W3C: Understanding Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html).
+
+---
+
+## 13. Vite: alias, proxy y variables de entorno
+
+**Qué es.** Vite es el servidor de desarrollo y empaquetador de la web: arranca en milisegundos, recarga al guardar y en `npm run build` genera archivos estáticos listos para Vercel.
+
+**En tu código:** `web/vite.config.ts`.
+
+- **Alias** `@contract` → `../src/api/contract.ts`: la web importa los tipos de la API sin copiarlos. El mismo alias va en `tsconfig.json` (`paths`) para que TypeScript también lo entienda; Vite y TS se configuran por separado.
+- **Proxy:** la web llama a `/api/catalog`; en desarrollo Vite la reenvía a `http://localhost:3001/catalog`. Para el navegador todo viene del mismo origen, así que no hay error de **CORS**.
+- **Variables de entorno:** solo las que empiezan por `VITE_` llegan al navegador (`import.meta.env.VITE_THEME`). Lo demás (`API_PROXY_TARGET`) solo lo ve la configuración. **Nunca** pongas secretos en una variable `VITE_`: cualquiera los ve en el código descargado.
+
+**Ejercicio.** Cambia `VITE_THEME=oro` en `web/.env`, reinicia `npm run dev` y abre la web sin `?theme=`. Luego borra el localStorage (DevTools → Application) si el selector ya había guardado otro.
+
+**Pregunta de entrevista.** *"¿Qué es CORS y cómo lo resolviste?"* → El navegador bloquea respuestas de otro origen salvo que el servidor lo permita con cabeceras `Access-Control-Allow-*`. En desarrollo, un proxy del servidor de desarrollo; en producción, configurar CORS en la API solo para el dominio de la web.
+
+**Para leer más:** [Vite: server.proxy](https://vite.dev/config/server-options#server-proxy) · [Vite: Env Variables and Modes](https://vite.dev/guide/env-and-mode) · [MDN: CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS).
+
+---
+
+## 14. TanStack Query: datos del servidor en React
+
+**Qué es.** Una librería para pedir, guardar en caché y actualizar datos que vienen de una API. Reemplaza el patrón `useEffect + useState(loading) + useState(error)` escrito a mano en cada componente.
+
+**En tu código:** `web/src/api/hooks.ts`.
+
+```tsx
+const catalog = useCatalog();          // { data, isLoading, error, refetch, ... }
+if (catalog.isLoading) return <Spinner />;
+catalog.data?.barbers.map(...)
+```
+
+Ideas clave:
+
+- **`queryKey`** identifica el dato en la caché: `["slots", barberId, serviceId, date]`. Si cambia la fecha, es otra entrada y se pide sola.
+- **`enabled`**: no pide horarios hasta tener barbero, servicio y fecha.
+- **`staleTime`**: cuánto tiempo un dato se considera fresco. Catálogo 5 min (casi no cambia); horarios 15 s (otro cliente puede reservar).
+- **`retry`**: los 4xx no se reintentan; la red sí, una vez.
+- **`useMutation`** para escribir (reservar). En `onError`, si es 409 se **invalida** la caché de horarios para que se vuelvan a pedir.
+
+**Error común.** Copiar los datos del servidor a un `useState` "para editarlos". Ahora hay dos fuentes de verdad que se desincronizan. El estado del servidor vive en Query; el estado de la interfaz (qué paso del wizard, qué eligió el usuario) en `useState`.
+
+**Pregunta de entrevista.** *"¿Diferencia entre estado del servidor y estado del cliente?"* → El del servidor es una copia en caché de algo que vive en otro lado y puede quedar viejo (necesita caché, revalidación, reintentos); el del cliente es propio de la interfaz. Mezclarlos es la fuente de muchos bugs.
+
+**Para leer más:** [TanStack Query: Overview](https://tanstack.com/query/latest/docs/framework/react/overview) · [Query Keys](https://tanstack.com/query/latest/docs/framework/react/guides/query-keys) · [Mutations](https://tanstack.com/query/latest/docs/framework/react/guides/mutations).
+
+---
+
+## 15. MSW: simular la API
+
+**Qué es.** Mock Service Worker intercepta las peticiones `fetch` **en el navegador** (con un Service Worker) y responde con datos simulados. La app no sabe que es falso: llama a `/api/catalog` igual que en producción.
+
+**Por qué aquí.** Para construir la web (carril B) sin esperar al backend (carril A), y para probar estados difíciles de provocar con la API real: enlace vencido, hora ocupada justo al confirmar, red lenta.
+
+**En tu código:** `web/src/mocks/`.
+
+- `fixtures.ts`: los datos pasan por `CatalogResponse.parse(...)`. Si el contrato cambia y los datos simulados no, la web falla al arrancar: el simulador nunca miente sobre la forma.
+- `handlers.ts`: `?t=vencido` → 410; reservar a las 11:00 → 409; `delay()` para ver los estados de carga.
+- `main.tsx`: MSW solo arranca en desarrollo y con `VITE_USE_MOCKS=true`. En producción ni se descarga.
+- `public/mockServiceWorker.js` lo genera `npx msw init public --save`; se sube a Git.
+
+**Ejercicio.** Con la web en marcha, abre DevTools → Network y mira la petición a `/api/catalog`: aparece como servida por el Service Worker. Cambia `VITE_USE_MOCKS=false` (con la API en Docker) y compara.
+
+**Pregunta de entrevista.** *"¿Cómo desarrollas el frontend si el backend no está listo?"* → Acordar un contrato (esquemas/tipos compartidos u OpenAPI), simular la API con MSW validando los datos contra ese contrato, y conectar a la API real al final; los mismos handlers sirven luego para tests.
+
+**Para leer más:** [MSW: Getting started](https://mswjs.io/docs/getting-started) · [MSW: Browser integration](https://mswjs.io/docs/integrations/browser).
