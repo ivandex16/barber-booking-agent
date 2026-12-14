@@ -15,8 +15,10 @@ Lo que hay que estudiar de cada entrada está en [`ESTUDIO.md`](./ESTUDIO.md).
 | B2: proyecto web (Vite + Tailwind + Query + MSW) | ✅ commit `e4eddf7`, typecheck y `npm run dev` OK | `feat/booking-sessions` |
 | B3: bienvenida + paso 1 (barbero) | ✅ commit `bd9e1c2` | `feat/booking-sessions` |
 | B4: paso 2 (servicio) | ✅ | `feat/booking-sessions` |
-| B5: paso 3 (día y hora) | ✅ escrito, probado con la API real | `feat/booking-sessions` |
-| B6–B8: wizard | ⏳ | — |
+| B5: paso 3 (día y hora) | ✅ | `feat/booking-sessions` |
+| B6: paso 4 (revisar y reservar) + "¡Listo!" | ✅ probado de punta a punta con la API real | `feat/booking-sessions` |
+| Imágenes con IA (barberos y servicios) | ✅ en la web, revisadas en temas mafia y clásico | sin commit |
+| B7–B8: estados y pulido | ⏳ | — |
 
 ---
 
@@ -239,6 +241,58 @@ npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Andrés"
 **Qué falló / se aprendió**
 
 - El cuadrito de la tarjeta mostraba "3" (primera letra de "30 MIN"): la tarjeta adivinaba la inicial del título. Ahora recibe `initial`.
+
+## 2026-12-13 — B6: revisa tu cita, reservar y "¡Listo!"
+
+**Qué se hizo**
+
+| Archivo | Para qué |
+| --- | --- |
+| `web/src/wizard/steps/ReviewStep.tsx` | Tarjeta grande: degradado con el barbero, hora en grande, día, servicio, precio, "a nombre de"; botón "¡Confirmar cita!" con estado "Reservando…" |
+| `web/src/wizard/steps/DoneStep.tsx` | Check animado, "¡Listo, {nombre}!", tarjeta-ticket y código de la cita |
+| `web/src/wizard/Wizard.tsx` | `confirm()`: valida el cuerpo con el contrato, llama `POST /sessions/:token/appointments` y decide según la respuesta |
+| `web/src/wizard/state.ts` | Campo `notice` y acción `slotTaken` |
+| `web/src/wizard/steps/TimeStep.tsx` | Muestra el aviso (`notice`) arriba |
+| `web/src/index.css` | Animación del check con rebote |
+
+**Qué pasa con cada respuesta al confirmar**
+
+| Respuesta | Qué ve el cliente |
+| --- | --- |
+| 201 | "¡Listo, Andrés!" con la cita |
+| 409 `CONFLICT` | Vuelve al paso 3, sin hora, con "Esa hora se acaba de ocupar"; los horarios se recargan solos (`hooks.ts` invalida la caché) y la sesión **no** se gasta (A1) |
+| 404 / 410 | Pantalla de enlace no válido / vencido / usado |
+| 422, 5xx, red | Mensaje en el mismo paso para reintentar |
+
+**Decisiones**
+
+- **El cuerpo se valida con `SessionBookingBody` antes de enviarlo.** El catálogo trae los ids como texto libre y el contrato solo acepta los conocidos (`z.enum`); TypeScript lo detectó. Validar es mejor que forzar el tipo con `as`.
+- **Se muestra solo el primer nombre** en "¡Listo, Andrés!" (el perfil de WhatsApp puede traer nombre completo).
+- **El código de la cita (A007) se muestra** para que el cliente pueda citarlo por WhatsApp.
+
+**Probado** en el navegador de la app con las respuestas simuladas desde la consola: "Reservando…" con indicador → 409 vuelve al paso 3 con aviso → elegir otra hora → 201 "¡Listo, Andrés!" → y en otro intento 410 "Tu enlace venció". **Prueba de punta a punta (13 dic, 9:14 p. m.):** con `VITE_USE_MOCKS=false` y un token real de `scripts/new-session.ts`, Ivan reservó Corte + barba con Andrés el martes 15 a las 2:00 p. m. La API guardó la cita **A001** (2:00–2:50, teléfono y nombre tomados de la sesión) y `/slots` dejó de ofrecer 1:40–2:40. Primer flujo completo web → API → Postgres.
+
+**Tropiezos de la prueba:** (1) `web/.env` seguía con `VITE_USE_MOCKS=true` y la primera "reserva" la respondió el simulador (que siempre dice A001): la base estaba vacía. Lección: verificar en la base, no en la pantalla. (2) Se abrió la web sin `?t=<token>` y salió "Enlace no válido"; el enlace hay que copiarlo completo.
+
+**Qué falló / se aprendió**
+
+- TypeScript rechazó enviar `barber.id` (string) donde el contrato espera `"carlos" | "andres" | "luis"`. Es la deuda de los `z.enum` fijos en `schemas.ts` apareciendo en el frontend.
+- Claude dejó por error preparada en Git (`git rm --cached`) la eliminación de `ComingSoonStep.tsx`; se deshizo con `git reset HEAD -- <archivo>`. El archivo ya no se usa: Ivan lo borra con `git rm web/src/wizard/steps/ComingSoonStep.tsx`.
+
+## 2026-12-13 — Imágenes de barberos y servicios (IA)
+
+**Qué se hizo**
+
+- Ivan generó 6 imágenes con ChatGPT usando prompts preparados por Claude (guardados en `web/design-assets/PROMPTS.md`): Carlos (fade platinado), Andrés (barba poblada), Luis (clásico con canas) y los servicios corte, barba y corte + barba. Personas ficticias.
+- Claude las revisó (manos, ojos, ropa sin logos), las recortó (barberos 4:5 desde arriba; servicios 2:1 con la franja ajustada a cada foto) y las convirtió a WebP calidad 82: 54–83 KB cada una (límite: 200 KB).
+- Quedaron en `web/public/img/barbers/` y `web/public/img/services/`. La web las muestra sin cambiar código (ya buscaba esas rutas y mostraba la silueta mientras no existían).
+
+**Decisiones**
+
+- **Originales fuera de `public/`:** los PNG (≈13 MB) se movieron a `web/design-assets/originales/` y se excluyeron en `.gitignore`. Todo lo de `public/` se publica con la web; los originales no deben viajar al celular del cliente.
+- **Nombre vertical en `--on-hero` con sombra:** en el tema claro el nombre era oscuro sobre la foto oscura y no se leía. La especialidad va en una pastilla semitransparente.
+
+**Probado** en el navegador de la app (375×812): los 3 barberos en el paso 1, miniatura en "Tu barbero", foto del corte al expandir el servicio, temas mafia y clásico. Para simular la sesión con la API real se cargó la app en un `iframe` y se reemplazó `fetch` antes de que arrancara.
 
 ---
 
