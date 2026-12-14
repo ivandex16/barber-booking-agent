@@ -3,17 +3,23 @@
 
 import { createApp } from "./app";
 import { closeDb } from "./db";
+import { crearSesion } from "./sessions.service";
+import { barbershopFromEnv, createBot } from "../whatsapp/bot";
+import { createWhatsAppClient, loadWhatsAppConfig } from "../whatsapp/client";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "../whatsapp/webhook";
 
-// Webhook de WhatsApp: solo si están WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET.
-// Por ahora solo registra lo que llega; el bot (A4) se conecta aquí.
+// WhatsApp: el webhook necesita WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET; el bot, además,
+// WHATSAPP_TOKEN y WHATSAPP_PHONE_NUMBER_ID para responder. Sin eso, la API arranca sin WhatsApp.
 const webhookConfig = webhookConfigFromEnv();
 const whatsappWebhook = webhookConfig
   ? createWhatsAppWebhook({
       ...webhookConfig,
-      onMessage: async (msg) => {
-        console.info(`[whatsapp] mensaje recibido (${msg.kind}); el bot llega en A4`);
-      },
+      onMessage: createBot({
+        wa: createWhatsAppClient(loadWhatsAppConfig()),
+        createSession: crearSesion,
+        webUrl: process.env.PUBLIC_WEB_URL ?? "http://localhost:5173",
+        shop: barbershopFromEnv(),
+      }),
     })
   : undefined;
 
