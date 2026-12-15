@@ -200,6 +200,20 @@ Todas suman al perfil que buscas (Full Stack, y el rol de Forward Deployed AI En
 
 ## 9. Configuración en Meta (una vez, antes de A4)
 
+### Dónde está cada cosa en Meta (para no perderse)
+
+| Sitio | Para qué |
+|---|---|
+| **developers.facebook.com** → *Mis apps* → **Filo barber** → *Casos de uso* → "Conectar en WhatsApp" → *Personalizar* → **Paso 1. Pruébalo** | Número de prueba, **Generar nuevo token** (dura 24 h), destinatarios de prueba, y más adelante el **webhook** |
+| **business.facebook.com** → ⚙️ *Configuración* → *Cuentas* | **Cuentas de WhatsApp** (el número) y **Cuentas de mensajes** (plantillas y pago): aquí se asignan **personas** y permisos |
+
+Atajo a "Pruébalo": https://developers.facebook.com/apps/1925734408591484/use_cases/customize/api-testing-v2/?business_id=615051029395110&use_case_enum=WHATSAPP_BUSINESS_MESSAGING
+
+IDs (no son secretos): app `1925734408591484` · negocio `615051029395110` · número de prueba `1632058353314048` (+1 555-650-3353) · cuenta de WhatsApp `1318967543726334` · cuenta de mensajes `2034775957204042`.
+
+Error visto: **(#10) Viewer cannot access the provided Paid Message Account** → al usuario le falta acceso a la cuenta de mensajes. Arreglo: *Cuentas de mensajes* → vincular el número (pestaña *WhatsApp accounts*) y *Asignar personas* → tu usuario → control total; luego generar token nuevo.
+
+
 1. developers.facebook.com → crear app tipo **Business** → producto **WhatsApp**.
 2. Usar el **número de prueba** de Meta (gratis; envía a hasta 5 números verificados, por ejemplo el tuyo).
 3. Copiar `PHONE_NUMBER_ID` y el token temporal (24 h); luego crear un **System User token** permanente.

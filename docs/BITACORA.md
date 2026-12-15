@@ -629,6 +629,20 @@ Decisión clave: **la oferta automática la hace el código, no el modelo.** Si 
 
 ---
 
+## Meta: primer mensaje real (15 dic 2026)
+
+Tras los límites del 14 de diciembre, el número de prueba **+1 555-650-3353** ya aparecía en "Pruébalo". Pasos hasta el primer mensaje:
+
+1. Token vencido (`190/463`, "session was invalidated"): el token temporal dura 24 h → generar uno nuevo.
+2. Con el token nuevo, `whatsapp-check` dio ✅ (token, permisos `whatsapp_business_messaging` y `whatsapp_business_management`, y ve el número).
+3. Pero todo envío (plantilla y texto) fallaba con **(#10) Viewer cannot access the provided Paid Message Account 1318967543726334**. Causa: Meta separó la **cuenta de WhatsApp** (el número) de la nueva **cuenta de mensajes** (plantillas y pago). Cada mensaje pasa por una cuenta de mensajes, aunque cueste $0, y el usuario no tenía acceso.
+4. Arreglo en business.facebook.com → Configuración → Cuentas: la *Test Messaging Account* (`2034775957204042`) vinculada al número (pestaña *WhatsApp accounts*), **Asignar personas → Ivan → control total** en la cuenta de mensajes y en la de WhatsApp, y token nuevo.
+5. `scripts/whatsapp-send.ts 3218816736 texto` → **llegó al celular** ✅ (antes, Ivan le escribió "hola" al número de prueba para abrir la ventana de 24 h).
+
+Lección: un error de "permisos" puede no estar en el token sino en una cuenta que ni sabías que existía. El diagnóstico por partes (`whatsapp-check`: token → permisos → número → cuenta) ayudó a ver que el token estaba bien y el problema era de la cuenta.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
