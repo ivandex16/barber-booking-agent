@@ -643,6 +643,29 @@ Lección: un error de "permisos" puede no estar en el token sino en una cuenta q
 
 ---
 
+## Despliegue (rama `feat/deploy`)
+
+Guía paso a paso en [`DESPLIEGUE.md`](./DESPLIEGUE.md). Neon (Postgres) + Render (API con Docker) + Vercel (web).
+
+**Qué se preparó en el código**
+
+- `scripts/db-migrate.ts` (`npm run db:migrate`): aplica los `db/*.sql` que falten y lleva la cuenta en `schema_migrations`. Cada archivo en una transacción. Si la base ya tiene tablas sin registro (la de Docker), se niega; `--baseline` las marca sin ejecutarlas. Probado con un Postgres temporal: base vacía → 3 ✅; segunda vez → nada pendiente; base "tipo Docker" → se niega / `--baseline` marca.
+- `render.yaml` (Blueprint): servicio web Docker, plan Free, región Ohio, `healthCheckPath: /health`; los secretos con `sync: false` (se piden en el panel, no quedan en el repo).
+- `Dockerfile`: el HEALTHCHECK usaba el puerto 3000 fijo; Render asigna otro en `PORT`.
+- `web/vercel.json`: `/api/*` → Render (así no hace falta CORS), `/(.*)` → `index.html` (la ruta `/reservar` es de la app), caché de rewrites apagada, e `installCommand` que también instala las dependencias de producción de la raíz.
+
+**Decisiones**
+
+- **Rewrite en vez de CORS:** la web llama a `/api` en su mismo dominio y Vercel reenvía a Render. El navegador nunca habla con otro origen.
+- **Caché apagada a propósito:** desde abril de 2026 Vercel guarda en caché las respuestas de rewrites externos si el origen manda encabezados de caché. Nuestra API no los manda, pero horarios y sesiones no deben cachearse nunca: `x-vercel-enable-rewrite-caching: 0` lo deja explícito.
+- **La web necesita `zod` de la raíz:** usa el contrato `../src/api/contract.ts`. Vercel solo instala `web/`, así que `installCommand` instala también la raíz (`--omit=dev --ignore-scripts`).
+- **Misma región para API y base** (Ohio / AWS us-east-2): cada consulta cruza menos distancia.
+- **El simulador no existe en producción** (`NODE_ENV=production`).
+
+**Límite conocido:** en el plan Free, Render duerme la API tras 15 min sin tráfico; la primera visita o el primer WhatsApp tarda ~1 min.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

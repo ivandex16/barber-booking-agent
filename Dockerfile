@@ -32,10 +32,11 @@ COPY assets ./assets
 # No correr como root dentro del contenedor (la imagen de node ya trae el usuario "node").
 USER node
 
+# 3000 en local; Render asigna su propio puerto en PORT (server.ts lo lee).
 EXPOSE 3000
 
 # Docker marca el contenedor "healthy" solo si /health responde (o sea, si Postgres contesta).
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD node -e "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://localhost:' + (process.env.PORT || 3000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "dist/server.js"]

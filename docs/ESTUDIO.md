@@ -817,3 +817,23 @@ A esto se le llama **guardrails** o *defense in depth* contra **prompt injection
 **Pregunta de entrevista.** *"¿Cómo evitas que un agente con herramientas haga algo que el usuario no puede hacer?"* → Identidad del usuario desde el canal autenticado (no del modelo), autorización en cada herramienta (en código), confirmación humana para acciones que cambian datos, validación de argumentos, límites de pasos y costo, y logs de cada llamada.
 
 **Para leer más:** [OWASP Top 10 para aplicaciones LLM](https://owasp.org/www-project-top-10-for-large-language-model-applications/) · [Google: function calling con Gemini](https://ai.google.dev/gemini-api/docs/function-calling).
+
+---
+
+## 28. Desplegar: configuración por entorno, migraciones y proxy
+
+**1. Mismo código, distinta configuración.** La API no sabe si corre en tu PC o en Render: todo lo que cambia (base de datos, claves, URL pública) llega por **variables de entorno** (es uno de los principios de "The Twelve-Factor App"). Los secretos nunca van al repositorio: en local en `.env` (ignorado por Git), en producción en el panel del proveedor.
+
+**2. Migraciones.** En local, Docker corre `db/*.sql` al crear el volumen. En producción no hay "primera vez" automática: hay que aplicar los cambios de esquema **en orden y una sola vez**. Por eso `db-migrate.ts` guarda qué archivos ya aplicó (`schema_migrations`) y corre cada uno en una transacción (todo o nada). Herramientas como Prisma Migrate, Knex o Flyway hacen lo mismo con más funciones.
+
+**3. Proxy inverso en vez de CORS.** Si la web (Vercel) llamara directo a la API (Render), serían dos orígenes y el navegador exigiría CORS. Con un *rewrite*, la web llama a `/api/...` en su propio dominio y Vercel reenvía la petición: para el navegador es un solo origen. Ojo con la **caché** del proxy: lo que cambia por usuario o por minuto (horarios, sesiones) no debe guardarse.
+
+**4. Cold starts.** Los planes gratis "duermen" el servidor cuando no hay tráfico. La primera petición lo despierta y tarda. Para una demo está bien; en producción se paga un plan sin sueño o se mantiene despierto.
+
+**5. Health checks.** `/health` responde 200 solo si Postgres contesta. Render lo usa para saber si un despliegue nuevo está sano antes de mandarle tráfico: si la `DATABASE_URL` está mal, el despliegue falla en vez de dejar una API rota.
+
+**Ejercicio.** Crea `db/04-ejemplo.sql` con `ALTER TABLE barbers ADD COLUMN instagram TEXT;`, córrelo con `npm run db:migrate` contra una base de prueba, corre el script otra vez y explica por qué no falla la segunda vez. Borra el archivo.
+
+**Pregunta de entrevista.** *"¿Cómo despliegas un cambio de base de datos sin romper la app?"* → Migraciones versionadas y en orden, en transacción, aplicadas antes del código que las usa; cambios compatibles hacia atrás (agregar antes de quitar); probarlas en una copia; y un health check que impida mandar tráfico a una versión rota.
+
+**Para leer más:** [The Twelve-Factor App](https://12factor.net/es/) · [Vercel: rewrites a orígenes externos](https://vercel.com/docs/routing/rewrites).
