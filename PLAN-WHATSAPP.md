@@ -103,7 +103,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 | Sim ✅ | Simulador de WhatsApp en `/dev/whatsapp` (mientras Meta se destraba) | Flujo completo sin Meta |
 | A5 ✅ | Al reservar desde la web: mensaje de confirmación en texto | Llega "Listo Andrés, tu reserva…" |
 | A6 ✅ | Tarjeta de imagen (`satori` + `@resvg/resvg-js`) y envío como imagen | Llega la tarjeta "CITA AGENDADA" |
-| A7 | Texto libre → agente Gemini; confirmar con botones Sí/No en vez de escribir "sí" | "con Carlos mañana a las 4" reserva desde WhatsApp |
+| A7 ✅ | Texto libre → agente Gemini; confirmar con botones Sí/No en vez de escribir "sí" | "con Carlos mañana a las 4" reserva desde WhatsApp |
 | A8 ✅ | `whatsapp/phone.ts`: `573001234567` ⇄ `3001234567` | Test de tabla con casos válidos e inválidos |
 
 ## 5. Carril B — Web visual
@@ -199,6 +199,20 @@ Todas suman al perfil que buscas (Full Stack, y el rol de Forward Deployed AI En
 **Lo que falta:** no hay una skill de WhatsApp Cloud API. Si te sirve, cuando el carril A esté funcionando podemos guardar el procedimiento (configurar Meta, túnel, webhook, firma, tipos de mensajes) como una skill propia para reutilizarla con otros negocios.
 
 ## 9. Configuración en Meta (una vez, antes de A4)
+
+### Dónde está cada cosa en Meta (para no perderse)
+
+| Sitio | Para qué |
+|---|---|
+| **developers.facebook.com** → *Mis apps* → **Filo barber** → *Casos de uso* → "Conectar en WhatsApp" → *Personalizar* → **Paso 1. Pruébalo** | Número de prueba, **Generar nuevo token** (dura 24 h), destinatarios de prueba, y más adelante el **webhook** |
+| **business.facebook.com** → ⚙️ *Configuración* → *Cuentas* | **Cuentas de WhatsApp** (el número) y **Cuentas de mensajes** (plantillas y pago): aquí se asignan **personas** y permisos |
+
+Atajo a "Pruébalo": https://developers.facebook.com/apps/1925734408591484/use_cases/customize/api-testing-v2/?business_id=615051029395110&use_case_enum=WHATSAPP_BUSINESS_MESSAGING
+
+IDs (no son secretos): app `1925734408591484` · negocio `615051029395110` · número de prueba `1632058353314048` (+1 555-650-3353) · cuenta de WhatsApp `1318967543726334` · cuenta de mensajes `2034775957204042`.
+
+Error visto: **(#10) Viewer cannot access the provided Paid Message Account** → al usuario le falta acceso a la cuenta de mensajes. Arreglo: *Cuentas de mensajes* → vincular el número (pestaña *WhatsApp accounts*) y *Asignar personas* → tu usuario → control total; luego generar token nuevo.
+
 
 1. developers.facebook.com → crear app tipo **Business** → producto **WhatsApp**.
 2. Usar el **número de prueba** de Meta (gratis; envía a hasta 5 números verificados, por ejemplo el tuyo).

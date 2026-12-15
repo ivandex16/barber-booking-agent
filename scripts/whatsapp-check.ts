@@ -17,7 +17,14 @@ if (!token || !phoneNumberId) {
 }
 
 async function get(label: string, path: string) {
-  const res = await fetch(graph(path), { headers: { Authorization: `Bearer ${token}` } });
+  let res: Response;
+  try {
+    // 15 s máximo: si la red o Meta no responden, se dice en vez de quedarse esperando.
+    res = await fetch(graph(path), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+  } catch (err) {
+    console.log(`❌ ${label}: sin respuesta de Meta (${(err as Error).name === "TimeoutError" ? "pasaron 15 s" : (err as Error).message})`);
+    return false;
+  }
   const body = (await res.json().catch(() => ({}))) as Record<string, any>;
   if (res.ok) {
     console.log(`✅ ${label}:`, JSON.stringify(body));

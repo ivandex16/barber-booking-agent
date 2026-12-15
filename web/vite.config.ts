@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
+      // Túneles para probar con WhatsApp real desde el celular (cloudflared tunnel --url http://localhost:5173).
+      // Vite rechaza por seguridad los dominios que no conoce; estos son las direcciones temporales de Cloudflare.
+      allowedHosts: [".trycloudflare.com"],
       // Permite leer archivos fuera de web/ (el contrato está en ../src/api).
       fs: { allow: [".."] },
       // /api/catalog -> http://localhost:3001/catalog. Así no hace falta CORS en desarrollo.

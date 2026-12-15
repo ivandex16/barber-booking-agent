@@ -25,6 +25,9 @@ const server = createApp({
   if (whatsapp.mode === "simulator") console.log(`WhatsApp: SIMULADOR en http://localhost:${port}/dev/whatsapp`);
   else if (whatsapp.mode === "meta") console.log("WhatsApp: webhook de Meta en POST /webhook/whatsapp");
   else console.log("WhatsApp: desactivado (ver .env.example)");
+  if (whatsapp.mode !== "off") {
+    console.log(whatsapp.agent ? "WhatsApp: texto libre → agente de Gemini" : "WhatsApp: sin GEMINI_API_KEY, el texto libre recibe el menú");
+  }
 });
 
 // Ctrl+C (o Docker al detener el contenedor): deja de aceptar peticiones y cierra Postgres.
