@@ -3,7 +3,7 @@
 // Así probamos lo que hace NUESTRO código con cada respuesta, siempre igual.
 
 import { ApiError, type GoogleGenAI } from '@google/genai';
-import { BookingAgent, MAX_STEPS } from '../src/agent/agent';
+import { BookingAgent, MAX_STEPS, type AgentOptions } from '../src/agent/agent';
 import { countAppointments, findAppointment, resetDb } from '../src/api/db';
 
 const NOW = new Date('2026-11-30T12:00:00-05:00'); // lunes, mediodía en Bogotá
@@ -38,7 +38,10 @@ function responde(text: string) {
  * Crea un agente cuyo Gemini devuelve, en orden, las respuestas de la lista.
  * Un elemento que sea Error se lanza en vez de devolverse (como un 503 real).
  */
-function crearAgente(respuestas: unknown[], opciones: { confirma?: boolean; respaldo?: string } = {}) {
+function crearAgente(
+  respuestas: unknown[],
+  opciones: { confirma?: boolean; respaldo?: string; agentOptions?: AgentOptions } = {},
+) {
   const generateContent = jest.fn();
   for (const r of respuestas) {
     if (r instanceof Error) generateContent.mockRejectedValueOnce(r);
@@ -46,7 +49,7 @@ function crearAgente(respuestas: unknown[], opciones: { confirma?: boolean; resp
   }
   const ai = { models: { generateContent } } as unknown as GoogleGenAI;
   const confirm = jest.fn().mockResolvedValue(opciones.confirma ?? false);
-  const agent = new BookingAgent(ai, 'modelo-principal', confirm, () => {}, opciones.respaldo);
+  const agent = new BookingAgent(ai, 'modelo-principal', confirm, () => {}, opciones.respaldo, opciones.agentOptions);
   return { agent, generateContent, confirm };
 }
 
@@ -153,5 +156,54 @@ describe('modelo de respaldo', () => {
 
     expect(generateContent).toHaveBeenCalledTimes(1);
     expect(texto).toContain('tuve un problema');
+  });
+});
+
+describe('opciones del canal (A7: WhatsApp)', () => {
+  test('extraInstructions se agrega al final del system prompt', async () => {
+    const { agent, generateContent } = crearAgente([responde('hola')], {
+      agentOptions: { extraInstructions: 'Canal: WhatsApp. Celular 3001234567.' },
+    });
+    await agent.send('hola');
+    const { systemInstruction } = generateContent.mock.calls[0][0].config;
+    expect(systemInstruction).toContain('Eres el asistente de reservas');
+    expect(systemInstruction.trimEnd().endsWith('Canal: WhatsApp. Celular 3001234567.')).toBe(true);
+  });
+
+  test('guardArgs puede bloquear: no pide confirmación, no reserva y el modelo recibe el error', async () => {
+    const guardArgs = jest.fn(async () => ({ ok: false as const, output: { error: 'NOT_FOUND', message: 'No es tuya' } }));
+    const { agent, generateContent, confirm } = crearAgente(
+      [pideHerramienta('reservarCita', RESERVA_OK), responde('No pude.')],
+      { confirma: true, agentOptions: { guardArgs } },
+    );
+    await agent.send('reserva');
+    expect(guardArgs).toHaveBeenCalledWith('reservarCita', RESERVA_OK);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await countAppointments()).toBe(0);
+    expect(resultadoEnviado(generateContent)).toEqual({ error: 'NOT_FOUND', message: 'No es tuya' });
+  });
+
+  test('guardArgs puede cambiar los argumentos: el resumen y la reserva usan los nuevos', async () => {
+    const guardArgs = async (_n: string, args: Record<string, unknown>) => ({ ok: true as const, args: { ...args, clientPhone: '3119998877' } });
+    const { agent, confirm } = crearAgente(
+      [pideHerramienta('reservarCita', RESERVA_OK), responde('Listo.')],
+      { confirma: true, agentOptions: { guardArgs } },
+    );
+    await agent.send('reserva');
+    expect(confirm.mock.calls[0][0]).toContain('3119998877');
+    expect((await findAppointment('A001'))?.clientPhone).toBe('3119998877');
+  });
+
+  test('onToolResult recibe el resultado; si falla, el agente sigue', async () => {
+    const onToolResult = jest.fn(async () => {
+      throw new Error('WhatsApp caído');
+    });
+    const { agent } = crearAgente([pideHerramienta('reservarCita', RESERVA_OK), responde('Listo.')], {
+      confirma: true,
+      agentOptions: { onToolResult },
+    });
+    expect(await agent.send('reserva')).toBe('Listo.');
+    expect(onToolResult).toHaveBeenCalledWith('reservarCita', RESERVA_OK, expect.objectContaining({ ok: true }));
+    expect(await countAppointments()).toBe(1);
   });
 });

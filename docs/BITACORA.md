@@ -575,6 +575,58 @@ Código de tu cita: A001
 
 ---
 
+## A7 · Texto libre por WhatsApp → agente de Gemini (rama `feat/whatsapp-agent`)
+
+**Qué hace:** el cliente puede escribir "corte con Carlos el martes a las 10" y el agente (el mismo del CLI) consulta horarios y propone la cita. Para reservar o cancelar, WhatsApp muestra el resumen con botones **✅ Sí, confirmar / ❌ No**; solo con ✅ se ejecuta. Al reservar llega la tarjeta de A6.
+
+**Qué va a dónde**
+
+| Mensaje | Qué pasa |
+|---|---|
+| "hola", "buenas", "menú"… | Menú con botones (no gasta Gemini). Ahora sugiere "también puedes escribirme…" |
+| Cualquier otro texto | Agente de Gemini (si hay `GEMINI_API_KEY`; si no, el menú como antes) |
+| "hola" en medio de una conversación | Sigue con el agente |
+| ✅ / ❌ (o escribir "sí" / "no") | Destraba la confirmación pendiente |
+| Otro texto mientras espera ✅/❌ | Cuenta como "no" y se atiende lo nuevo |
+
+**Archivos**
+
+- `src/agent/agent.ts`: `BookingAgent` acepta `AgentOptions` (opcional, el CLI no cambia): `extraInstructions`, `guardArgs` (revisar/ajustar argumentos antes de confirmar y ejecutar) y `onToolResult`.
+- `src/whatsapp/assistant.ts` (nuevo): una conversación por celular, en memoria, que vence tras 30 min. Botones Sí/No, cola por cliente, límites, reglas del celular.
+- `src/whatsapp/bot.ts`: decide entre menú y agente.
+- `src/whatsapp/setup.ts`: crea el asistente si hay `GEMINI_API_KEY` y `WHATSAPP_AGENT` no es `off`.
+
+**Decisiones**
+
+- **La confirmación "espera" un mensaje futuro.** En el CLI, `confirm()` espera lo que escribas. En WhatsApp, `confirm()` manda los botones y devuelve una promesa que se cumple cuando llega el ✅/❌ **en otro webhook** (o a los 10 min como "no"). El agente no cambió: sigue llamando `await confirm(...)`.
+- **El webhook no se bloquea:** el bot deja el turno en la cola del cliente y vuelve. Si esperara, el mensaje del botón (que llega después) quedaría detrás del turno que lo está esperando: un bloqueo.
+- **Reglas en código, no en el prompt.** El prompt dice "usa el celular 300…", pero un prompt se puede saltar ("reserva a nombre del 311…" o un texto malicioso). `guardArgs` impone el celular de quien escribe en `reservarCita` y `misCitas`, y en `cancelarCita` solo deja cancelar citas propias. Si la cita es de otro, responde "no la encontré", sin revelar que existe.
+- **Costos:** "hola" no llama a Gemini; mensajes de más de 500 caracteres no llegan al agente; máximo 30 mensajes por conversación.
+- **Formato:** Gemini escribe `**negrita**` (Markdown) y WhatsApp usa `*negrita*`: `toWhatsAppText` convierte.
+- **Límite conocido:** las conversaciones viven en memoria. Si la API se reinicia, se olvidan, y con varias instancias cada una tendría las suyas. Para producción con varias instancias: Redis o Postgres.
+
+**¿Y la página? (análisis con Ivan).** Con A7, en cuanto el cliente escribía algo más que un saludo, entraba al agente y **nunca se enteraba de que existe la página**. Peor: el botón "Escribir por WhatsApp" de la página vencida manda *"Hola, necesito un enlace nuevo para reservar"*, que iba al agente, y el agente no podía mandar enlaces. Conclusión: un cliente que no sabe que la página existe nunca la va a pedir; hay que **ofrecerla**. Cambios:
+
+| Situación | Antes | Ahora |
+|---|---|---|
+| Primera respuesta del agente en una conversación | Solo texto | Texto **+ botón "Reservar cita"** ("¿Prefieres ver barberos, precios y horarios en pantalla?"). Una vez por conversación, y no si en ese turno se está confirmando o ya se reservó |
+| Cliente duda, pregunta horarios en general o pide el enlace | El agente decía "escribe menú" | El agente usa la herramienta `enviarEnlaceReserva` y el sistema manda el botón **después** de su texto |
+| Mensaje con "enlace", "link" o "liga" | Iba al agente | Enlace nuevo directo, **sin Gemini** (salvo que haya un ✅/❌ pendiente) |
+| "hola" a mitad de una conversación | Seguía con el agente | Menú con botones (salvo ✅/❌ pendiente) |
+| Límite de mensajes alcanzado | "Escribe menú…" | Manda el enlace |
+
+Decisión clave: **la oferta automática la hace el código, no el modelo.** Si dependiera de que Gemini "se acuerde", a veces no pasaría. La herramienta queda para los casos en que hace falta criterio (el cliente duda). El agente ganó `extraTools` (herramientas propias de un canal, sin confirmación ni `guardArgs` porque no cambian reservas); el envío del enlace se sacó del bot a `createBookingLinkSender` para que lo usen el menú, los pedidos de enlace y el asistente.
+
+**Primera prueba con Gemini real:** "¿qué horarios tiene Carlos el sábado para corte?" respondió bien… pero a los **1 min 42 s**, y mientras tanto el chat no mostraba nada (parecía que no respondía). Además, el "hola" que el cliente escribió mientras esperaba quedó en la cola detrás. Arreglo: si el agente tarda más de 4 s, el bot manda *"⏳ Un momento, lo estoy revisando…"* (no se manda si el agente está esperando ✅/❌). Cada respuesta registra su duración en el log (`[asistente] respuesta … en N ms`) para encontrar la causa de la demora (reintentos de Gemini o modelo de respaldo).
+
+**Diagnóstico de la demora (log real):** cada llamada a `gemini-3.8-flash` tardó **33 s, 41 s y 28 s** con respuestas de 13–72 tokens; las herramientas (Postgres) tardaron **78 ms y 139 ms**. La demora es del modelo (lento o saturado), no del código. Medidas:
+- **Catálogo en el prompt:** el primer paso solo servía para pedir `listarBarberosYServicios`. Ahora el asistente le pasa barberos y servicios (con ids, días, duración y precio) en las instrucciones del canal → **una llamada menos a Gemini** por conversación. Si cargar el catálogo falla, el agente sigue y usa la herramienta.
+- `scripts/gemini-latency.ts`: mide cada modelo del `.env` **sin reintentos**, para ver si hay errores 429/503 escondidos por los reintentos del SDK y comparar el modelo principal con el de respaldo.
+
+**Pruebas:** `tests/whatsapp.assistant.test.ts` (29, sin red ni base), `tests/whatsapp.bot.test.ts` (menú vs. agente), `tests/agent.test.ts` (opciones del agente), `tests/whatsapp.agent-e2e.test.ts` (simulador + Gemini falso + Postgres: ✅ reserva con el celular correcto aunque el modelo pida otro; ❌ no reserva; "hola" no llama a Gemini).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

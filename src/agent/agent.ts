@@ -19,6 +19,38 @@ export type ConfirmFn = (summary: string) => Promise<boolean>;
 /** Recibe una línea de log (herramientas, validación, tiempos, tokens). */
 export type LogFn = (line: string) => void;
 
+/** Resultado de guardArgs: los argumentos (quizá ajustados) o un error que recibe el modelo. */
+export type GuardResult =
+  | { ok: true; args: Record<string, unknown> }
+  | { ok: false; output: { error: string; message: string } };
+
+/**
+ * Herramienta propia de un canal (ej. WhatsApp: mandar el enlace de la web). No cambia datos de
+ * reservas, así que no pide confirmación ni pasa por guardArgs. Sin argumentos.
+ */
+export interface ExtraTool {
+  name: string;
+  description: string;
+  run: () => Promise<unknown>;
+}
+
+/**
+ * Extensiones opcionales del agente. El CLI no usa ninguna; WhatsApp (A7) las usa todas.
+ */
+export interface AgentOptions {
+  /** Herramientas que solo existen en este canal. */
+  extraTools?: ExtraTool[];
+  /** Texto que se agrega al final del system prompt (ej. "el cliente escribe desde el celular 300…"). */
+  extraInstructions?: string;
+  /**
+   * Revisa los argumentos YA validados por Zod antes de pedir confirmación y ejecutar.
+   * Sirve para imponer reglas que el modelo no debe poder saltarse (ej. solo citas de este celular).
+   */
+  guardArgs?: (name: ToolName, args: Record<string, unknown>) => Promise<GuardResult>;
+  /** Se llama después de ejecutar una herramienta (ej. reservarCita OK → mandar la tarjeta). Sus errores solo van al log. */
+  onToolResult?: (name: ToolName, args: Record<string, unknown>, output: unknown) => void | Promise<void>;
+}
+
 // ---------------------------------------------------------------------------
 // System prompt: fecha y hora de HOY calculadas en Bogotá (no con toISOString, que da UTC).
 // ---------------------------------------------------------------------------
@@ -109,6 +141,7 @@ export class BookingAgent {
     private readonly confirm: ConfirmFn,
     private readonly log: LogFn = () => {},
     private readonly fallbackModel?: string,
+    private readonly options: AgentOptions = {},
   ) {
     this.activeModel = model;
   }
@@ -184,8 +217,21 @@ export class BookingAgent {
       model,
       contents: this.history,
       config: {
-        systemInstruction: buildSystemPrompt(),
-        tools: [{ functionDeclarations }],
+        systemInstruction: this.options.extraInstructions
+          ? `${buildSystemPrompt()}\n${this.options.extraInstructions}`
+          : buildSystemPrompt(),
+        tools: [
+          {
+            functionDeclarations: [
+              ...functionDeclarations,
+              ...(this.options.extraTools ?? []).map((t) => ({
+                name: t.name,
+                description: t.description,
+                parametersJsonSchema: { type: 'object', properties: {} },
+              })),
+            ],
+          },
+        ],
       },
     });
     const u = res.usageMetadata;
@@ -212,14 +258,32 @@ export class BookingAgent {
   /** Valida, pide confirmación si hace falta y ejecuta una llamada a herramienta. */
   private async handleCall(call: FunctionCall): Promise<unknown> {
     const name = call.name ?? '';
+    const extra = this.options.extraTools?.find((t) => t.name === name);
+    if (extra) {
+      const output = await extra.run();
+      this.log(`${name}() -> ${JSON.stringify(output).slice(0, 200)}`);
+      return output;
+    }
     const v = validateArgs(name, call.args);
     if (!v.ok) {
       this.log(`${name}(${JSON.stringify(call.args)}) -> validación FALLÓ: ${JSON.stringify(v.output.details)}`);
       return v.output; // el modelo recibe el error y puede corregirse; no se ejecuta nada
     }
 
+    // Reglas del canal (ej. WhatsApp: solo citas del celular que escribe). Van antes de confirmar,
+    // así el resumen que ve el cliente ya muestra los datos que de verdad se van a usar.
+    let args = v.args;
+    if (this.options.guardArgs) {
+      const g = await this.options.guardArgs(v.name, args);
+      if (!g.ok) {
+        this.log(`${v.name}(${JSON.stringify(args)}) -> bloqueada: ${g.output.error}`);
+        return g.output;
+      }
+      args = g.args;
+    }
+
     if (REQUIRES_CONFIRMATION.has(v.name)) {
-      const ok = await this.confirm(await buildConfirmationSummary(v.name, v.args));
+      const ok = await this.confirm(await buildConfirmationSummary(v.name, args));
       if (!ok) {
         this.log(`${v.name} -> cancelada por el usuario`);
         return { cancelled_by_user: true };
@@ -227,8 +291,15 @@ export class BookingAgent {
     }
 
     const t0 = Date.now();
-    const output = await runTool(v.name, v.args);
-    this.log(`${v.name}(${JSON.stringify(v.args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
+    const output = await runTool(v.name, args);
+    this.log(`${v.name}(${JSON.stringify(args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
+    if (this.options.onToolResult) {
+      try {
+        await this.options.onToolResult(v.name, args, output);
+      } catch (err) {
+        this.log(`onToolResult(${v.name}) falló: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     return output;
   }
 }

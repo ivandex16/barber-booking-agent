@@ -1,6 +1,11 @@
 // El bot de WhatsApp (tarea A4): qué responder a cada mensaje.
 //
-//   cualquier texto          → saludo con 3 botones: Agendar cita · Ver ubicación · Necesito ayuda
+//   "hola", "menú"...        → saludo con 3 botones: Agendar cita · Ver ubicación · Necesito ayuda
+//                              ("hola" también a mitad de una conversación, salvo que haya un ✅/❌ pendiente)
+//   "mándame el enlace"...   → enlace nuevo directo, sin pasar por Gemini (ej. el de la página vencida)
+//   otro texto (A7)          → asistente con el agente de Gemini ("con Carlos mañana a las 4"),
+//                              si está configurado; si no, el saludo
+//   botones ✅ Sí / ❌ No     → confirmación que el asistente está esperando
 //   botón "Agendar cita"     → crea una sesión (A1) y manda el enlace a la web de reservas
 //   botón "Ver ubicación"    → dirección y horario
 //   botón "Necesito ayuda"   → cómo hablar con una persona
@@ -8,8 +13,8 @@
 //
 // No sabe nada de HTTP ni de Meta: recibe el mensaje ya interpretado (webhook, A3) y usa el cliente (A2).
 // Todo lo que necesita se le pasa al crearlo, así las pruebas usan versiones falsas y no tocan la red.
-// Más adelante (A7) el texto libre ("con Carlos mañana a las 4") irá al agente de Gemini.
 
+import type { WhatsAppAssistant } from "./assistant";
 import type { WhatsAppClient } from "./client";
 import type { InboundMessage } from "./inbound";
 import { fromWhatsAppId, maskPhone } from "./phone";
@@ -44,7 +49,47 @@ export interface BotDeps {
   /** Dirección pública de la web de reservas (PUBLIC_WEB_URL). */
   webUrl: string;
   shop: BarbershopInfo;
+  /** A7: el asistente con Gemini para el texto libre. Sin esto, todo texto recibe el saludo. */
+  assistant?: Pick<WhatsAppAssistant, "hasPending" | "handleButton" | "handleText">;
   log?: (line: string) => void;
+}
+
+/** Saludos y pedidos de menú: muestran los botones en vez de ir al agente. */
+const GREETING = /^(hola+|holi|buenas|buen d[ií]a|buenos d[ií]as|buenas tardes|buenas noches|hey|hi|hello|ey)[\s!.¡,]*$/i;
+const MENU = /^(men[uú]|inicio|opciones|empezar)[\s!.]*$/i;
+/** Pide un enlace ("mándame el link", "necesito un enlace nuevo para reservar"): se manda sin IA. */
+const LINK_REQUEST = /\b(enlace|link|liga)\b/i;
+
+const DEFAULT_LINK_BODY = "Elige tu barbero, servicio y hora en el enlace 👇\n\nEl enlace es solo para ti y vence en 30 minutos.";
+
+export type BookingLinkSender = (to: string, profileName: string | null, body?: string) => Promise<void>;
+
+/**
+ * Crea una sesión (A1) y manda el botón "Reservar cita" con el enlace a la web.
+ * La usan el menú ("Agendar cita"), los pedidos de enlace y el asistente (A7).
+ */
+export function createBookingLinkSender(
+  deps: Pick<BotDeps, "createSession" | "webUrl" | "shop" | "log"> & { wa: Pick<WhatsAppClient, "sendText" | "sendCtaUrl"> },
+): BookingLinkSender {
+  const log = deps.log ?? ((line: string) => console.info(line));
+  return async (to, profileName, body = DEFAULT_LINK_BODY) => {
+    // Las sesiones guardan el celular colombiano (3xxxxxxxxx). Otros países, por ahora no.
+    const phone = fromWhatsAppId(to);
+    if (!phone) {
+      log(`[bot] ${maskPhone(to)} no es un celular colombiano: no se crea sesión`);
+      await deps.wa.sendText({ to, body: "Por ahora solo podemos agendar desde números de Colombia 🇨🇴. Escríbenos aquí y te ayudamos." });
+      return;
+    }
+    const { token } = await deps.createSession({ clientPhone: phone, clientName: profileName });
+    log(`[bot] enlace de reserva para ${maskPhone(to)}`);
+    await deps.wa.sendCtaUrl({
+      to,
+      body,
+      buttonText: "Reservar cita",
+      url: `${deps.webUrl.replace(/\/$/, "")}/reservar?t=${token}`,
+      footer: deps.shop.name,
+    });
+  };
 }
 
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
@@ -57,34 +102,19 @@ export function createBot(deps: BotDeps) {
     const hi = firstName(msg.profileName);
     return wa.sendButtons({
       to: msg.from,
-      body: `${intro ? `${intro}\n\n` : ""}¡Hola${hi ? `, ${hi}` : ""}! 👋 Bienvenido a *${shop.name}*.\n\n¿En qué te podemos ayudar?`,
+      body:
+        `${intro ? `${intro}\n\n` : ""}¡Hola${hi ? `, ${hi}` : ""}! 👋 Bienvenido a *${shop.name}*.\n\n¿En qué te podemos ayudar?` +
+        (deps.assistant ? "\n\nTambién puedes escribirme, por ejemplo: _corte con Carlos el viernes a las 4_." : ""),
       buttons: [BUTTONS.book, BUTTONS.location, BUTTONS.help],
     });
   };
 
-  const sendBookingLink = async (msg: InboundMessage) => {
-    // Las sesiones guardan el celular colombiano (3xxxxxxxxx). Otros países, por ahora no.
-    const phone = fromWhatsAppId(msg.from);
-    if (!phone) {
-      log(`[bot] ${maskPhone(msg.from)} no es un celular colombiano: no se crea sesión`);
-      return wa.sendText({
-        to: msg.from,
-        body: "Por ahora solo podemos agendar desde números de Colombia 🇨🇴. Escríbenos aquí y te ayudamos.",
-      });
-    }
-    const { token } = await deps.createSession({ clientPhone: phone, clientName: msg.profileName });
-    log(`[bot] enlace de reserva para ${maskPhone(msg.from)}`);
-    return wa.sendCtaUrl({
-      to: msg.from,
-      body: "Elige tu barbero, servicio y hora en el enlace 👇\n\nEl enlace es solo para ti y vence en 30 minutos.",
-      buttonText: "Reservar cita",
-      url: `${deps.webUrl.replace(/\/$/, "")}/reservar?t=${token}`,
-      footer: shop.name,
-    });
-  };
+  const sendLink = createBookingLinkSender({ ...deps, log });
+  const sendBookingLink = (msg: InboundMessage) => sendLink(msg.from, msg.profileName);
 
   return async function onMessage(msg: InboundMessage): Promise<void> {
     if (msg.kind === "button") {
+      if (deps.assistant && (await deps.assistant.handleButton(msg))) return; // ✅ / ❌ de una confirmación
       switch (msg.buttonId) {
         case BUTTONS.book.id:
           await sendBookingLink(msg);
@@ -111,6 +141,18 @@ export function createBot(deps: BotDeps) {
       await greet(msg, "Por ahora solo entiendo mensajes de texto y los botones 🙂");
       return;
     }
-    await greet(msg); // texto: por ahora siempre el saludo (A7: agente de Gemini para texto libre)
+    const text = (msg.text ?? "").trim();
+    // Con un ✅/❌ pendiente, el texto es para el asistente (puede ser "sí", "no" o un cambio de idea).
+    const pending = deps.assistant?.hasPending(msg.from) ?? false;
+    if (!pending && LINK_REQUEST.test(text)) {
+      await sendBookingLink(msg);
+      return;
+    }
+    const wantsMenu = MENU.test(text) || (GREETING.test(text) && !pending);
+    if (!deps.assistant || wantsMenu) {
+      await greet(msg);
+      return;
+    }
+    await deps.assistant.handleText(msg); // texto libre → agente de Gemini (A7)
   };
 }
