@@ -6,13 +6,24 @@
 //   conversación en vez de llamar a Meta → el chat lo muestra.
 //
 // Así se prueba todo el flujo sin cuenta de Meta, sin token y sin gastar mensajes.
-// Solo se activa con WHATSAPP_SIMULATOR=true y nunca con NODE_ENV=production (ver setup.ts).
+// Desarrollo: WHATSAPP_SIMULATOR=true (nunca con NODE_ENV=production). Demo pública en internet:
+// WHATSAPP_SIMULATOR=demo, con un visitante por cookie firmada y límites (ver demo.ts y setup.ts).
 
-import express, { Router } from "express";
+import { randomBytes } from "node:crypto";
+import express, { Router, type Request, type Response } from "express";
 import { z } from "zod";
+import {
+  createRateLimiter,
+  createVisitorCookies,
+  createVisitorRegistry,
+  DEMO_COOKIE,
+  randomDemoPhone,
+  readCookie,
+  type VisitorCookies,
+} from "./demo";
 import { toWhatsAppId } from "./phone";
 import { signPayload, SIGNATURE_HEADER } from "./signature";
-import { SIMULATOR_PAGE } from "./simulator-page";
+import { simulatorPage } from "./simulator-page";
 
 export interface SimEntry {
   id: number;
@@ -32,6 +43,26 @@ export interface SimulatorOptions {
   businessNumber?: string;
   /** Se llama al pulsar "Limpiar" (ej. para que el asistente olvide las conversaciones). */
   onReset?: () => void;
+  /** Demo: se olvidó UN visitante ("Limpiar" o inactividad). Recibe su wa_id (57399…). */
+  onForget?: (waId: string) => void;
+  /** Activa la demo pública. Sin esto, el simulador es el de desarrollo de siempre. */
+  demo?: DemoOptions;
+}
+
+export interface DemoOptions {
+  /** Firma de las cookies. Por defecto un secreto nuevo en cada arranque. */
+  cookies?: VisitorCookies;
+  /** Mensajes por visitante en cada ventana (por defecto 20 cada 10 min). */
+  messagesPerWindow?: number;
+  windowMs?: number;
+  /** Visitantes a la vez (por defecto 200) y minutos sin actividad para olvidarlos (por defecto 30). */
+  maxVisitors?: number;
+  idleMs?: number;
+  /** Imágenes guardadas (tarjetas). Al pasar el tope se borran las más viejas. Por defecto 50. */
+  maxMedia?: number;
+  /** Largo máximo de un mensaje (por defecto 500, igual que el asistente). */
+  maxTextLength?: number;
+  now?: () => number;
 }
 
 const SendBody = z
@@ -45,18 +76,51 @@ const SendBody = z
   })
   .refine((b) => [b.text, b.button, b.other].filter(Boolean).length === 1, "Manda text, button u other (solo uno)");
 
+/** Máximo de mensajes guardados en la demo (entre todos los visitantes). */
+const DEMO_MAX_ENTRIES = 5000;
+
 export function createWhatsAppSimulator(options: SimulatorOptions) {
-  const log: SimEntry[] = [];
+  const demo = options.demo;
+  let log: SimEntry[] = [];
   let seq = 0;
   const push = (direction: SimEntry["direction"], message: Record<string, unknown>) => {
     const entry = { id: ++seq, at: new Date().toISOString(), direction, message };
     log.push(entry);
+    if (demo && log.length > DEMO_MAX_ENTRIES) log.splice(0, log.length - DEMO_MAX_ENTRIES);
     return entry;
   };
+  /** ¿El mensaje es de la conversación con este wa_id? (lo que escribió o lo que le respondieron) */
+  const belongsTo = (e: SimEntry, wa: string) => (e.direction === "out" ? e.message.to === wa : e.message.from === wa);
 
   /** Archivos "subidos a Meta" (A6: la tarjeta PNG). Se sirven en GET /media/:id para el chat. */
   const media = new Map<string, { type: string; data: Buffer }>();
   let mediaSeq = 0;
+  const maxMedia = demo ? (demo.maxMedia ?? 50) : Infinity;
+
+  // --- Demo pública: visitantes, límites y olvido -------------------------------------------
+  const cookies = demo ? (demo.cookies ?? createVisitorCookies()) : undefined;
+  const limiter = createRateLimiter({ limit: demo?.messagesPerWindow ?? 20, windowMs: demo?.windowMs ?? 10 * 60_000, now: demo?.now });
+  const forgetVisitor = (phone: string) => {
+    const wa = toWhatsAppId(phone);
+    log = log.filter((e) => !belongsTo(e, wa));
+    limiter.forget(phone);
+    options.onForget?.(wa);
+  };
+  const visitors = createVisitorRegistry({
+    maxVisitors: demo?.maxVisitors ?? 200,
+    idleMs: demo?.idleMs ?? 30 * 60_000,
+    onEvict: forgetVisitor,
+    now: demo?.now,
+  });
+  /** El celular del visitante según su cookie firmada (null si no tiene una válida). */
+  const visitorOf = (req: Request) => cookies?.decode(readCookie(req.headers.cookie, DEMO_COOKIE)) ?? null;
+  /** Demo: responde 401 si no hay cookie válida (la página se recarga y recibe una nueva). */
+  const requireVisitor = (req: Request, res: Response): string | null => {
+    visitors.sweep();
+    const phone = visitorOf(req);
+    if (!phone) res.status(401).json({ error: "NO_VISITOR", message: "Recarga la página para empezar una conversación nueva." });
+    return phone;
+  };
 
   /** fetch que reemplaza a la Graph API: guarda lo que el bot "envía" y responde como Meta. */
   const fetchImpl: typeof fetch = async (url, init) => {
@@ -65,8 +129,10 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     // POST /{phone-number-id}/media (multipart): se guarda el archivo y se devuelve un id, como Meta.
     if (String(url).endsWith("/media")) {
       const file = (init?.body as FormData).get("file") as Blob;
-      const id = `sim-media-${++mediaSeq}`;
+      // En la demo el id no se puede adivinar: la tarjeta lleva el nombre y la cita de otro visitante.
+      const id = demo ? `sim-media-${randomBytes(12).toString("hex")}` : `sim-media-${++mediaSeq}`;
       media.set(id, { type: file.type || "application/octet-stream", data: Buffer.from(await file.arrayBuffer()) });
+      while (media.size > maxMedia) media.delete(media.keys().next().value!);
       return json({ id });
     }
 
@@ -93,23 +159,59 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
   const router = Router();
   router.use(express.json());
 
-  router.get("/", (_req, res) => {
-    res.type("html").send(SIMULATOR_PAGE);
+  router.get("/", (req, res) => {
+    if (!demo || !cookies) {
+      res.type("html").send(simulatorPage(null));
+      return;
+    }
+    // Demo: si no trae una cookie válida, se le da un celular nuevo. Dura un día en su navegador.
+    visitors.sweep();
+    const phone = visitorOf(req) ?? randomDemoPhone();
+    visitors.touch(phone);
+    const https = req.secure || req.headers["x-forwarded-proto"] === "https";
+    res.setHeader(
+      "Set-Cookie",
+      `${DEMO_COOKIE}=${encodeURIComponent(cookies.encode(phone))}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(simulatorPage({ phone, messagesPerWindow: demo.messagesPerWindow ?? 20 }));
   });
 
-  /** Conversación con un número (o todas), desde el id `after` en adelante. */
+  /** Conversación con un número (o todas), desde el id `after` en adelante. En la demo, solo la propia. */
   router.get("/messages", (req, res) => {
     const after = Number(req.query.after ?? 0);
-    const wa = typeof req.query.phone === "string" && /^3\d{9}$/.test(req.query.phone) ? toWhatsAppId(req.query.phone) : null;
-    res.json(
-      log.filter(
-        (e) => e.id > after && (!wa || (e.direction === "out" ? e.message.to === wa : e.message.from === wa)),
-      ),
-    );
+    let wa: string | null;
+    if (demo) {
+      const phone = requireVisitor(req, res);
+      if (!phone) return;
+      wa = toWhatsAppId(phone);
+    } else {
+      wa = typeof req.query.phone === "string" && /^3\d{9}$/.test(req.query.phone) ? toWhatsAppId(req.query.phone) : null;
+    }
+    res.json(log.filter((e) => e.id > after && (!wa || belongsTo(e, wa))));
   });
 
   /** El "cliente" escribe o toca un botón: se arma el webhook de Meta, se firma y se entrega. */
   router.post("/send", async (req, res) => {
+    if (demo) {
+      // El celular sale de la cookie, no del body: así nadie escribe "como" otro visitante.
+      const phone = requireVisitor(req, res);
+      if (!phone) return;
+      const text = (req.body as { text?: unknown } | undefined)?.text;
+      if (typeof text === "string" && text.trim().length > (demo.maxTextLength ?? 500)) {
+        res.status(400).json({ error: "TEXT_TOO_LONG", message: `Máximo ${demo.maxTextLength ?? 500} caracteres.` });
+        return;
+      }
+      const allowed = limiter.take(phone);
+      if (!allowed.ok) {
+        const retryAfterSec = Math.ceil(allowed.retryAfterMs / 1000);
+        res.setHeader("Retry-After", String(retryAfterSec));
+        res.status(429).json({ error: "RATE_LIMITED", retryAfterSec, message: `Vas muy rápido: espera ${retryAfterSec} s.` });
+        return;
+      }
+      visitors.touch(phone);
+      req.body = { ...(req.body as object), phone };
+    }
     const parsed = SendBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "invalid_arguments", details: z.flattenError(parsed.error) });
@@ -162,12 +264,22 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     res.type(file.type).send(file.data);
   });
 
-  router.post("/reset", (_req, res) => {
+  router.post("/reset", (req, res) => {
+    if (demo) {
+      // Demo: "Limpiar" borra solo tu conversación (y lo que el agente recordaba de ti).
+      const phone = requireVisitor(req, res);
+      if (!phone) return;
+      const wa = toWhatsAppId(phone);
+      log = log.filter((e) => !belongsTo(e, wa));
+      options.onForget?.(wa);
+      res.json({ ok: true });
+      return;
+    }
     log.length = 0;
     media.clear();
     options.onReset?.();
     res.json({ ok: true });
   });
 
-  return { router, fetch: fetchImpl, messages: () => [...log] };
+  return { router, fetch: fetchImpl, messages: () => [...log], visitors: () => visitors.size() };
 }

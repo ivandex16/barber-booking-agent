@@ -7,7 +7,7 @@ import { setupWhatsApp } from "../whatsapp/setup";
 
 const port = Number(process.env.PORT ?? 3000);
 
-// WhatsApp: simulador (WHATSAPP_SIMULATOR=true), Meta real (variables WHATSAPP_*) o nada. Ver setup.ts.
+// WhatsApp: simulador (WHATSAPP_SIMULATOR=true), demo pública (=demo), Meta real (variables WHATSAPP_*) o nada. Ver setup.ts.
 const whatsapp = setupWhatsApp(port);
 
 const server = createApp({
@@ -23,6 +23,7 @@ const server = createApp({
   }
   console.log(`API de la barbería en http://localhost:${port}`);
   if (whatsapp.mode === "simulator") console.log(`WhatsApp: SIMULADOR en http://localhost:${port}/dev/whatsapp`);
+  else if (whatsapp.mode === "demo") console.log(`WhatsApp: DEMO PÚBLICA del simulador en /dev/whatsapp (un visitante por cookie, con límites)`);
   else if (whatsapp.mode === "meta") console.log("WhatsApp: webhook de Meta en POST /webhook/whatsapp");
   else console.log("WhatsApp: desactivado (ver .env.example)");
   if (whatsapp.mode !== "off") {

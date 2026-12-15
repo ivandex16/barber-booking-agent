@@ -203,6 +203,29 @@ describe("conversación", () => {
   });
 });
 
+describe("demo pública", () => {
+  test("con el tope diario agotado no se llama al agente y se ofrece el menú", async () => {
+    const script = jest.fn(async () => "hola");
+    const { assistant, sent, createAgent } = setup(script, { allowTurn: () => false });
+    await assistant.handleText(text("hola"));
+    await assistant.whenIdle(FROM);
+    expect(script).not.toHaveBeenCalled();
+    expect(sent.at(-1)?.body).toContain("ya atendió muchas conversaciones hoy");
+    expect(createAgent).toHaveBeenCalledTimes(1); // la conversación existe, pero Gemini no trabajó
+  });
+
+  test("forget olvida solo a ese número", async () => {
+    const { assistant } = setup(async () => "ok");
+    await assistant.handleText(text("hola", FROM));
+    await assistant.handleText(text("hola", "573119998877"));
+    await assistant.whenIdle(FROM);
+    await assistant.whenIdle("573119998877");
+    assistant.forget(FROM);
+    expect(assistant.isActive(FROM)).toBe(false);
+    expect(assistant.isActive("573119998877")).toBe(true);
+  });
+});
+
 describe("reiniciar la conversación", () => {
   test("si cambia el nombre del perfil, conversación nueva con el nombre nuevo", async () => {
     const { assistant, createAgent, contexts } = setup(async () => "ok");

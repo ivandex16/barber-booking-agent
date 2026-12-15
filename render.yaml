@@ -23,6 +23,12 @@ services:
         value: gemini-3.5-flash-lite
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.8-flash
+      # Demo pública del chat en /dev/whatsapp (simulador con un visitante por cookie y límites).
+      # Se apaga sola si se configura el WhatsApp real de abajo. Ver src/whatsapp/demo.ts.
+      - key: WHATSAPP_SIMULATOR
+        value: demo
+      - key: DEMO_AGENT_DAILY_TURNS # tope diario de turnos de Gemini para toda la demo
+        value: "300"
       # WhatsApp (Meta). Sin estas, la API funciona igual pero sin WhatsApp.
       - key: WHATSAPP_TOKEN
         sync: false

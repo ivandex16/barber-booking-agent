@@ -82,9 +82,19 @@ Orden: **Neon → Render → Vercel → conectar Render y Vercel → (después) 
 > El token de prueba de Meta dura 24 h. Para algo estable, un token permanente con un *usuario del sistema* (ver `PLAN-WHATSAPP.md`).
 > Con el plan Free de Render, si nadie escribió en 15 min, el primer mensaje tarda ~1 min en responderse (Meta reintenta si hace falta).
 
+## 6. Demo pública del chat
+
+Para que cualquiera pruebe el bot sin WhatsApp real (portafolio):
+
+1. En **Render**, `WHATSAPP_SIMULATOR=demo` (ya viene en `render.yaml`). Opcional: `DEMO_AGENT_DAILY_TURNS` (por defecto 300).
+2. En **Vercel**, `VITE_DEMO_CHAT_URL=/api/dev/whatsapp` y volver a desplegar: aparece el botón *Probar el chat de WhatsApp (demo)* cuando alguien entra sin enlace.
+3. Prueba: abre `https://<tu-web>.vercel.app/api/dev/whatsapp` y escribe "hola".
+
+Cada visitante recibe un celular inventado (`399…`) y solo ve su conversación. Hay límites de mensajes y un tope diario de Gemini; las citas de prueba se borran solas en un día. Si configuras el WhatsApp real (paso 5), la demo se apaga sola. Detalles en `BITACORA.md` → "Demo pública del chat".
+
 ## Qué NO se despliega
 
-- El **simulador** (`/dev/whatsapp`): con `NODE_ENV=production` nunca se activa, aunque `WHATSAPP_SIMULATOR` sea `true`.
+- El **simulador de desarrollo** (`WHATSAPP_SIMULATOR=true`): con `NODE_ENV=production` nunca se activa. La demo pública (`=demo`) es otro modo, con identidad por cookie y límites.
 - `.env` y los secretos: viven solo en los paneles de Render y Vercel.
 
 ## Si algo falla

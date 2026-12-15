@@ -8,6 +8,9 @@ export const BRAND = {
   whatsappNumber: import.meta.env.VITE_WHATSAPP_NUMBER ?? "",
 } as const;
 
+/** Demo pública del chat (simulador de WhatsApp en la API). Vacío = no se muestra el botón. */
+export const DEMO_CHAT_URL = import.meta.env.VITE_DEMO_CHAT_URL ?? "";
+
 /** Enlace para volver al chat de WhatsApp. Vacío si no hay número configurado. */
 export function whatsappLink(text?: string): string {
   if (!BRAND.whatsappNumber) return "";

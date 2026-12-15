@@ -2,7 +2,7 @@
 
 import { ApiError } from "../api/client";
 import { TopBar } from "../components/TopBar";
-import { whatsappLink } from "../config";
+import { DEMO_CHAT_URL, whatsappLink } from "../config";
 
 const MESSAGES: Record<string, { title: string; body: string }> = {
   NO_TOKEN: { title: "Abre tu enlace", body: "Para reservar, abre el enlace que te enviamos por WhatsApp." },
@@ -28,6 +28,15 @@ export function SessionProblem({ error, onRetry }: { error: unknown | "NO_TOKEN"
         )}
       </main>
       <div className="flex flex-col gap-3 px-5 pb-6">
+        {DEMO_CHAT_URL && code !== "NETWORK" && (
+          // Demo del portafolio: quien llega sin enlace puede probar el chat que lo genera.
+          <a
+            href={DEMO_CHAT_URL}
+            className="rounded-[var(--radius-md)] bg-accent px-5 py-4 text-center font-bold text-on-accent hover:bg-accent-strong"
+          >
+            Probar el chat de WhatsApp (demo)
+          </a>
+        )}
         {code === "NETWORK" && onRetry && (
           <button type="button" onClick={onRetry} className="rounded-[var(--radius-md)] border border-border bg-surface px-5 py-4 font-bold">
             Reintentar

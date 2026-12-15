@@ -1,7 +1,19 @@
 // Página del simulador de WhatsApp (/dev/whatsapp). HTML + CSS + JS en un solo texto, sin dependencias.
-// Solo para desarrollo: muestra la conversación y deja escribir, tocar botones y abrir el enlace.
+// Muestra la conversación y deja escribir, tocar botones y abrir el enlace. En la demo pública
+// (simulatorPage({ phone, ... })) el celular es fijo: lo asignó el servidor (ver demo.ts).
 
-export const SIMULATOR_PAGE = /* html */ `<!doctype html>
+export interface DemoPageInfo {
+  phone: string;
+  messagesPerWindow: number;
+}
+
+/** La página; con `demo` se muestra el aviso de la demo y el celular asignado. */
+export function simulatorPage(demo: DemoPageInfo | null): string {
+  // JSON.stringify de datos del servidor (dígitos y un número): no hay texto del visitante aquí.
+  return PAGE.replace("__SIM_DEMO__", JSON.stringify(demo));
+}
+
+const PAGE = /* html */ `<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8" />
@@ -54,14 +66,14 @@ export const SIMULATOR_PAGE = /* html */ `<!doctype html>
 <div class="app">
   <header>
     <div class="avatar">FB</div>
-    <div class="who"><b>Barbería (bot)</b><small>Simulador de WhatsApp · desarrollo</small></div>
+    <div class="who"><b>Barbería (bot)</b><small id="subtitle">Simulador de WhatsApp · desarrollo</small></div>
     <button id="reset" type="button" title="Borra la conversación del simulador">Limpiar</button>
   </header>
   <div class="config">
     <label>Tu celular (cliente)<input id="phone" value="3001234567" inputmode="numeric" maxlength="10" /></label>
     <label>Tu nombre en WhatsApp<input id="name" value="Mateo" maxlength="60" /></label>
   </div>
-  <div class="banner">Esto no usa Meta: los mensajes entran firmados por el webhook real y el bot responde aquí.</div>
+  <div class="banner" id="banner">Esto no usa Meta: los mensajes entran firmados por el webhook real y el bot responde aquí.</div>
   <div id="chat"></div>
   <div id="error"></div>
   <div class="extra">
@@ -98,6 +110,27 @@ export const SIMULATOR_PAGE = /* html */ `<!doctype html>
     .replace(/(^|\\s)_([^_\\n]+)_/g, "$1<i>$2</i>")
     .replace(/(https?:\\/\\/[^\\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const time = (iso) => new Date(iso).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" });
+
+  // Demo pública: el celular lo asignó el servidor (cookie firmada) y no se puede cambiar.
+  const DEMO = __SIM_DEMO__;
+  if (DEMO) {
+    document.title = "Demo · chat de WhatsApp de Filo Barber Club";
+    $("phone").value = DEMO.phone;
+    $("phone").readOnly = true;
+    $("name").value = "Invitado";
+    $("subtitle").textContent = "Demo pública · simulador de WhatsApp";
+    $("banner").innerHTML = "Demo pública: tu número <b>" + esc(DEMO.phone) + "</b> es inventado y las citas son de prueba (se borran en un día). Máximo " + Number(DEMO.messagesPerWindow) + " mensajes cada 10 minutos.";
+    $("reset").title = "Borra tu conversación";
+  }
+  // Si la cookie venció (o el servidor se reinició), se recarga una vez para recibir una nueva.
+  function reloadOnce() {
+    if (sessionStorage.getItem("sim-reloaded")) {
+      $("error").textContent = "Tu conversación venció: recarga la página.";
+      return;
+    }
+    sessionStorage.setItem("sim-reloaded", "1");
+    location.reload();
+  }
 
   function bubble(cls, html, at) {
     const div = document.createElement("div");
@@ -141,6 +174,8 @@ export const SIMULATOR_PAGE = /* html */ `<!doctype html>
     loading = true;
     try {
       const res = await fetch(base + "messages?after=" + lastId + "&phone=" + encodeURIComponent($("phone").value));
+      if (res.status === 401) return reloadOnce();
+      sessionStorage.removeItem("sim-reloaded");
       const items = await res.json();
       const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
       for (const e of items) {
@@ -159,7 +194,9 @@ export const SIMULATOR_PAGE = /* html */ `<!doctype html>
     $("error").textContent = "";
     const res = await fetch(base + "send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: $("phone").value, name: $("name").value, ...body }) });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) $("error").textContent = "Error: " + JSON.stringify(json.details ?? json);
+    if (res.status === 401) return reloadOnce();
+    if (res.status === 429 || json.error === "TEXT_TOO_LONG") $("error").textContent = json.message;
+    else if (!res.ok) $("error").textContent = "Error: " + JSON.stringify(json.details ?? json);
     else if (!json.ok) $("error").textContent = "El webhook respondió " + json.webhookStatus + " (¿firma o configuración?)";
     setTimeout(poll, 150);
   }

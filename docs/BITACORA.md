@@ -660,9 +660,44 @@ Guía paso a paso en [`DESPLIEGUE.md`](./DESPLIEGUE.md). Neon (Postgres) + Rende
 - **Caché apagada a propósito:** desde abril de 2026 Vercel guarda en caché las respuestas de rewrites externos si el origen manda encabezados de caché. Nuestra API no los manda, pero horarios y sesiones no deben cachearse nunca: `x-vercel-enable-rewrite-caching: 0` lo deja explícito.
 - **La web necesita `zod` de la raíz:** usa el contrato `../src/api/contract.ts`. Vercel solo instala `web/`, así que `installCommand` instala también la raíz (`--omit=dev --ignore-scripts`).
 - **Misma región para API y base** (Ohio / AWS us-east-2): cada consulta cruza menos distancia.
-- **El simulador no existe en producción** (`NODE_ENV=production`).
+- **El simulador de desarrollo no existe en producción** (`NODE_ENV=production`). Después se agregó la demo pública, que es otro modo (ver abajo).
 
 **Límite conocido:** en el plan Free, Render duerme la API tras 15 min sin tráfico; la primera visita o el primer WhatsApp tarda ~1 min.
+
+**Desplegado el 15 dic 2026** (con los conectores de Neon, Render y Vercel):
+
+- **Neon:** proyecto `filo-barber`, Postgres 18, AWS us-east-2. Migraciones 01–03 aplicadas en una transacción y registradas en `schema_migrations` (así `npm run db:migrate` responde "nada pendiente").
+- **Render:** Blueprint desde `render.yaml` → servicio `filo-barber-api-f5ml` (https://filo-barber-api-f5ml.onrender.com). Render le agregó el sufijo `-f5ml` al nombre, así que la URL no era la que suponía `web/vercel.json` → PR #28.
+- **Vercel:** proyecto `filo-barber`, Root Directory `web`, `VITE_USE_MOCKS=false` → https://filo-barber-psi.vercel.app. Probado: `/api/catalog` a través de Vercel devuelve el catálogo desde Neon.
+- WhatsApp real sigue apagado (sin App Secret: falta recuperar la contraseña de Facebook).
+
+---
+
+## Demo pública del chat (rama `feat/public-demo`)
+
+**Problema.** Quien ve el portafolio no puede escribirle al WhatsApp real (número de prueba de Meta, solo destinatarios registrados). El simulador mostraba todo el flujo, pero estaba apagado en producción porque no era seguro abrirlo así:
+
+| Riesgo del simulador de desarrollo | Arreglo en la demo |
+|---|---|
+| Los chats se guardan por celular: cualquiera ve el tuyo si escribe tu número | El servidor asigna un celular inventado (`399…`) en una **cookie firmada (HMAC)**; el número de la URL o del body se ignora |
+| "Limpiar" borra las conversaciones de todos | Borra solo la tuya y la memoria del agente para tu número (`assistant.forget`) |
+| Sin límites: se puede gastar la cuota de Gemini o llenar la agenda | 20 mensajes cada 10 min por visitante (429 + `Retry-After`), 500 caracteres por mensaje y **tope diario de 300 turnos** del agente; al agotarse, el bot ofrece la página (no gasta IA) |
+| Memoria sin tope (512 MB en Render Free) | Máximo 200 visitantes; se olvida a los inactivos (30 min) y al más viejo si hay demasiados; 5000 mensajes y 50 imágenes como máximo |
+| Las tarjetas se servían en `/media/sim-media-1, 2, 3…` (se pueden adivinar) | En la demo el id es aleatorio (24 hex) |
+| Las citas de prueba se acumulan | Cada hora se borran las de celulares `399…` con más de un día (y sus sesiones y mensajes recibidos) |
+
+**Cómo se activa:** `WHATSAPP_SIMULATOR=demo` (ya está en `render.yaml`). Si algún día se configura el WhatsApp real, la demo se apaga sola: nunca conviven. En local, `true` sigue siendo el simulador de desarrollo de siempre.
+
+**En la web:** si alguien entra sin enlace (o con uno vencido), aparece el botón *Probar el chat de WhatsApp (demo)* (`VITE_DEMO_CHAT_URL=/api/dev/whatsapp` en Vercel). Como pasa por el rewrite de Vercel, el chat y la web quedan en el mismo dominio.
+
+**Decisiones**
+
+- **Prefijo 399:** no existe en Colombia, así que una cita de la demo nunca queda a nombre de una persona real, y la limpieza sabe exactamente qué borrar.
+- **Cookie httpOnly + SameSite=Lax + Secure** (detrás de HTTPS se detecta con `X-Forwarded-Proto`): el JavaScript de la página no puede leerla ni otro sitio usarla. El secreto se genera en cada arranque: si Render reinicia, las cookies viejas dejan de valer y la página pide una nueva (se recarga una vez al recibir 401).
+- **Sin dependencias nuevas:** la cookie se lee a mano (`readCookie`) en vez de instalar `cookie-parser` para una sola cookie.
+- **El límite va antes del bot:** el mensaje que pasa el límite ni siquiera llega al webhook.
+
+**Pruebas:** `tests/whatsapp.demo.test.ts` (cookie firmada, límites, tope diario, registro de visitantes, limpieza, y el simulador con dos visitantes: aislamiento, suplantación por body, 401, 429, Limpiar, desalojo, ids de imágenes) y dos casos nuevos en `tests/whatsapp.assistant.test.ts` (tope agotado y `forget`).
 
 ---
 

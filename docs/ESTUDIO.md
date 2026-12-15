@@ -837,3 +837,21 @@ A esto se le llama **guardrails** o *defense in depth* contra **prompt injection
 **Pregunta de entrevista.** *"¿Cómo despliegas un cambio de base de datos sin romper la app?"* → Migraciones versionadas y en orden, en transacción, aplicadas antes del código que las usa; cambios compatibles hacia atrás (agregar antes de quitar); probarlas en una copia; y un health check que impida mandar tráfico a una versión rota.
 
 **Para leer más:** [The Twelve-Factor App](https://12factor.net/es/) · [Vercel: rewrites a orígenes externos](https://vercel.com/docs/routing/rewrites).
+
+## 29. Abrir una herramienta interna al público: identidad, límites y memoria acotada ⭐
+
+**El caso.** El simulador de WhatsApp era una herramienta de desarrollo: confiaba en lo que mandaba la página (el celular) y no tenía límites. Abrirlo en internet sin cambios es el error clásico de "funciona en mi PC": cualquiera podía leer chats ajenos, borrar los de todos o gastar la cuota de Gemini.
+
+**1. La identidad la decide el servidor.** Nunca confíes en un dato que el cliente puede cambiar (un celular en el body o en la URL). El servidor asigna la identidad y la guarda en una **cookie firmada**: `valor.firma`, donde la firma es `HMAC(secreto, valor)`. Sin el secreto nadie puede fabricar una cookie válida para otro valor. Es la misma idea que la firma del webhook de Meta (tema 23) y que un JWT. Atributos: `HttpOnly` (el JavaScript no la lee), `SameSite=Lax` (otro sitio no la usa), `Secure` (solo por HTTPS).
+
+**2. Límites de uso (rate limiting).** Una *ventana deslizante* guarda los instantes de las últimas acciones de cada visitante; si en la ventana ya hay `N`, se responde **429 Too Many Requests** con `Retry-After`. Además, un **presupuesto global** (turnos de Gemini por día) protege el costo aunque lleguen muchos visitantes distintos. Al agotarse, se **degrada con gracia**: el bot ofrece la página en vez de fallar.
+
+**3. Memoria acotada.** Todo lo que crece con el tráfico (conversaciones, imágenes, contadores) necesita un tope y una regla para olvidar: por inactividad (TTL) y por cantidad (desalojar al más viejo, como una caché LRU). Un `Map` de JavaScript recuerda el orden de inserción: si se reinserta al usarlo, el primero siempre es el más viejo.
+
+**4. Datos de prueba que se limpian solos.** Marca los datos de la demo (celulares `399…`) para poder borrarlos con seguridad y sin tocar los reales.
+
+**Ejercicio.** En `tests/whatsapp.demo.test.ts`, agrega un caso: un visitante con una cookie válida de un número que ya fue desalojado vuelve a escribir. ¿Qué pasa con su historial? ¿Y con su límite de mensajes? Explica por qué está bien.
+
+**Pregunta de entrevista.** *"¿Cómo expones una demo con IA en internet sin que te cueste una fortuna?"* → Identidad del lado del servidor (cookie firmada o sesión), límite por usuario (429), presupuesto global con degradación (sin IA cuando se acaba), entradas cortas, memoria acotada y datos de prueba que se limpian solos.
+
+**Para leer más:** [MDN: Set-Cookie](https://developer.mozilla.org/es/docs/Web/HTTP/Headers/Set-Cookie) · [MDN: 429 Too Many Requests](https://developer.mozilla.org/es/docs/Web/HTTP/Status/429).
