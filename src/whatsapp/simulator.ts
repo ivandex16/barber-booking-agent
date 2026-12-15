@@ -30,6 +30,8 @@ export interface SimulatorOptions {
   webhookUrl?: string;
   /** Teléfono que "recibe" (el número de la barbería), solo para mostrarlo. */
   businessNumber?: string;
+  /** Se llama al pulsar "Limpiar" (ej. para que el asistente olvide las conversaciones). */
+  onReset?: () => void;
 }
 
 const SendBody = z
@@ -163,6 +165,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
   router.post("/reset", (_req, res) => {
     log.length = 0;
     media.clear();
+    options.onReset?.();
     res.json({ ok: true });
   });
 

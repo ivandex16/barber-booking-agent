@@ -68,13 +68,19 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
   if (simulatorOn) {
     // Sin App Secret configurado, se inventa uno por arranque: solo lo conocen el simulador y el webhook.
     const config = webhookConfigFromEnv(env) ?? { verifyToken: "simulator", appSecret: randomBytes(32).toString("hex") };
-    const sim = createWhatsAppSimulator({ appSecret: config.appSecret, webhookUrl: `http://127.0.0.1:${port}/webhook/whatsapp` });
+    // "Limpiar" en el simulador también borra la memoria del agente, para que cada prueba empiece de cero.
+    let assistant: WhatsAppAssistant | undefined;
+    const sim = createWhatsAppSimulator({
+      appSecret: config.appSecret,
+      webhookUrl: `http://127.0.0.1:${port}/webhook/whatsapp`,
+      onReset: () => assistant?.reset(),
+    });
     const wa = createWhatsAppClient(
       { token: "simulator", phoneNumberId: "SIMULATOR", apiVersion: env.WHATSAPP_API_VERSION || DEFAULT_API_VERSION },
       { fetch: sim.fetch, retries: 0 },
     );
     const notify = createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard });
-    const assistant = assistantFromEnv(env, wa, notify, createBookingLinkSender({ wa, ...botDeps }));
+    assistant = assistantFromEnv(env, wa, notify, createBookingLinkSender({ wa, ...botDeps }));
     return {
       mode: "simulator",
       agent: !!assistant,

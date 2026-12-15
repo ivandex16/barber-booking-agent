@@ -90,6 +90,10 @@ interface Conversation {
   turns: number;
   queue: Promise<void>;
   pending?: Pending;
+  /** Nombre del perfil con el que empezó: si cambia, la conversación se reinicia (ver getConversation). */
+  profileName: string | null;
+  /** Se olvidó (reset): lo que el agente todavía esté haciendo ya no se manda al chat. */
+  discarded: boolean;
   /** Ya se le ofreció la página en esta conversación (la oferta automática va una sola vez). */
   linkOffered: boolean;
   /** Lo que pasó en el turno en curso: decide si se agrega el botón de la página al final. */
@@ -186,7 +190,14 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
       if (now() - c.lastActive > ttl && !c.pending) conversations.delete(id);
     }
     const existing = conversations.get(msg.from);
-    if (existing) return existing;
+    // Si el nombre del perfil cambió, las instrucciones del agente (y el nombre de las reservas)
+    // quedarían con el viejo: se empieza de nuevo, salvo que haya un ✅/❌ esperando.
+    if (existing && existing.profileName !== msg.profileName && !existing.pending) {
+      log(`[asistente] ${maskPhone(msg.from)} cambió su nombre de perfil: conversación nueva`);
+      forget(msg.from);
+    } else if (existing) {
+      return existing;
+    }
     let catalog: string | undefined;
     try {
       catalog = await deps.catalog?.();
@@ -203,6 +214,8 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
       lastActive: now(),
       turns: 0,
       queue: Promise.resolve(),
+      profileName: msg.profileName,
+      discarded: false,
       linkOffered: false,
       turn: { askedConfirm: false, booked: false, linkRequested: false },
     };
@@ -244,6 +257,15 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
     conversations.set(msg.from, conv);
     log(`[asistente] nueva conversación con ${maskPhone(msg.from)}`);
     return conv;
+  }
+
+  /** Olvida la conversación de un número. Si el agente estaba esperando ✅/❌, cuenta como "no" en silencio. */
+  function forget(from: string) {
+    const conv = conversations.get(from);
+    if (!conv) return;
+    conv.discarded = true;
+    conversations.delete(from);
+    settle(conv, false, "conversación reiniciada");
   }
 
   function settle(conv: Conversation, ok: boolean, why: string) {
@@ -298,6 +320,7 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
         }
         log(`[asistente] respuesta a ${maskPhone(msg.from)} en ${now() - started} ms${noticed ? " (con aviso de espera)" : ""}`);
         conv.lastActive = now();
+        if (conv.discarded) return; // se reinició mientras el agente pensaba: no mezclar con la nueva
         const body = toWhatsAppText(reply);
         if (body) await send(msg.from, body);
         await offerLink(conv, msg);
@@ -307,6 +330,12 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
   }
 
   return {
+    /** Olvida todas las conversaciones (el botón "Limpiar" del simulador). */
+    reset(): void {
+      for (const from of [...conversations.keys()]) forget(from);
+      log("[asistente] conversaciones reiniciadas");
+    },
+
     /** ¿Hay un ✅/❌ esperando respuesta de este número? (entonces el texto es para el asistente). */
     hasPending(from: string): boolean {
       return !!conversations.get(from)?.pending;

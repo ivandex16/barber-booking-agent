@@ -203,6 +203,44 @@ describe("conversación", () => {
   });
 });
 
+describe("reiniciar la conversación", () => {
+  test("si cambia el nombre del perfil, conversación nueva con el nombre nuevo", async () => {
+    const { assistant, createAgent, contexts } = setup(async () => "ok");
+    await assistant.handleText(text("hola", FROM, "Mateo"));
+    await assistant.whenIdle(FROM);
+    await assistant.handleText(text("hola", FROM, "Ivan"));
+    await assistant.whenIdle(FROM);
+    expect(createAgent).toHaveBeenCalledTimes(2);
+    expect(contexts[1]!.extraInstructions).toContain("se llama Ivan");
+  });
+
+  test("con ✅/❌ pendiente, cambiar el nombre no reinicia (no se pierde la confirmación)", async () => {
+    const { assistant, sent, createAgent } = setup(async (_t, ctx) => ((await ctx.confirm(RESUMEN)) ? "Reservado ✅" : "No"));
+    await assistant.handleText(text("corte", FROM, "Mateo"));
+    await until(() => sent.length === 1);
+    await assistant.handleText(text("sí", FROM, "Ivan"));
+    await assistant.whenIdle(FROM);
+    expect(createAgent).toHaveBeenCalledTimes(1);
+    expect(sent.at(-1)!.body).toBe("Reservado ✅");
+  });
+
+  test("reset() (botón Limpiar): olvida todo; lo que el agente esperaba cuenta como no y NO se manda al chat", async () => {
+    const { assistant, sent, createAgent } = setup(async (t, ctx) =>
+      t === "corte" ? ((await ctx.confirm(RESUMEN)) ? "Reservado" : "No reservé") : "hola",
+    );
+    await assistant.handleText(text("corte"));
+    await until(() => sent.length === 1);
+    assistant.reset();
+    await assistant.whenIdle(FROM);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toHaveLength(1); // solo los botones de antes: nada de "No reservé"
+    expect(assistant.hasPending(FROM)).toBe(false);
+    await assistant.handleText(text("hola de nuevo"));
+    await assistant.whenIdle(FROM);
+    expect(createAgent).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("confirmación con botones", () => {
   /** El agente quiere reservar: pide confirmación y responde según el resultado. */
   const reserva = async (_t: string, ctx: AgentContext) => ((await ctx.confirm(RESUMEN)) ? "Reservado ✅" : "No reservé nada");

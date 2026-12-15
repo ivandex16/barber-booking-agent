@@ -145,6 +145,14 @@ test("foto → el bot avisa que solo entiende texto", async () => {
   expect(JSON.stringify(reply.message)).toContain("solo entiendo mensajes de texto");
 });
 
+test("Limpiar llama onReset (para que el asistente olvide las conversaciones)", async () => {
+  const onReset = jest.fn();
+  const sim = createWhatsAppSimulator({ appSecret: SECRET, deliver: async () => 200, onReset });
+  const app = createApp({ whatsappSimulator: sim.router });
+  await request(app).post("/dev/whatsapp/reset").expect(200);
+  expect(onReset).toHaveBeenCalledTimes(1);
+});
+
 test("valida lo que se escribe: celular inválido o sin mensaje → 400", async () => {
   const { app } = setup();
   expect((await request(app).post("/dev/whatsapp/send").send({ phone: "123", text: "hola" })).status).toBe(400);
