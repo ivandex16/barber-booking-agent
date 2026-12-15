@@ -1,9 +1,11 @@
-// Arma la parte de WhatsApp de la API según el entorno. Tres modos:
+// Arma la parte de WhatsApp de la API según el entorno. Cuatro modos:
 //
 //   1. Simulador (WHATSAPP_SIMULATOR=true, nunca en producción): webhook + bot + chat en /dev/whatsapp.
 //      No necesita cuenta de Meta: el bot "envía" al simulador y el simulador firma lo que escribes.
-//   2. Meta real (WHATSAPP_VERIFY_TOKEN + WHATSAPP_APP_SECRET + WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID).
-//   3. Nada configurado: la API arranca sin WhatsApp.
+//   2. Demo pública (WHATSAPP_SIMULATOR=demo): el mismo simulador abierto en internet, con un visitante
+//      por cookie firmada, límites y tope diario de Gemini (demo.ts). Solo si NO hay Meta real configurado.
+//   3. Meta real (WHATSAPP_VERIFY_TOKEN + WHATSAPP_APP_SECRET + WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID).
+//   4. Nada configurado: la API arranca sin WhatsApp.
 //
 // En los modos 1 y 2, si hay GEMINI_API_KEY (y WHATSAPP_AGENT no es "off"), el texto libre va al
 // agente de Gemini (A7). Sin clave, el bot responde con el menú de botones como antes.
@@ -13,13 +15,14 @@ import { GoogleGenAI } from "@google/genai";
 import type { Router } from "express";
 import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
-import { findAppointment } from "../api/db";
+import { findAppointment, pool } from "../api/db";
 import { crearSesion } from "../api/sessions.service";
 import { catalogForPrompt, createWhatsAppAssistant, type WhatsAppAssistant } from "./assistant";
 import { barbershopFromEnv, createBookingLinkSender, createBot, type BookingLinkSender } from "./bot";
 import { createWhatsAppClient, DEFAULT_API_VERSION, loadWhatsAppConfig } from "./client";
 import { renderBookingCard } from "./card";
 import { createBookingNotifier } from "./confirmation";
+import { createDailyBudget, scheduleDemoCleanup } from "./demo";
 import { createWhatsAppSimulator } from "./simulator";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "./webhook";
 
@@ -28,7 +31,7 @@ export interface WhatsAppSetup {
   simulator?: Router;
   /** Confirmación por WhatsApp al reservar desde la web (A5). */
   onSessionBooked?: (appointment: AppointmentView) => Promise<void>;
-  mode: "simulator" | "meta" | "off";
+  mode: "simulator" | "demo" | "meta" | "off";
   /** Si el texto libre va al agente de Gemini (A7). */
   agent: boolean;
 }
@@ -39,6 +42,7 @@ function assistantFromEnv(
   wa: Parameters<typeof createWhatsAppAssistant>[0]["wa"],
   onBooked: (appointment: AppointmentView) => Promise<void>,
   sendBookingLink: BookingLinkSender,
+  extra: { allowTurn?: () => boolean } = {},
 ): WhatsAppAssistant | undefined {
   if (!env.GEMINI_API_KEY || env.WHATSAPP_AGENT === "off") return undefined;
   // Mismos reintentos que el CLI: hasta 4 intentos ante 408, 429 y 5xx.
@@ -54,11 +58,14 @@ function assistantFromEnv(
     catalog: async () => catalogForPrompt((await listarBarberosYServicios()).data),
     createAgent: ({ confirm, ...options }) =>
       new BookingAgent(ai, model, confirm, (line) => logs && console.info(`[agente] ${line}`), fallback, options),
+    ...extra,
   });
 }
 
 export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env): WhatsAppSetup {
-  const simulatorOn = env.WHATSAPP_SIMULATOR === "true" && env.NODE_ENV !== "production";
+  // La demo nunca convive con el WhatsApp real: si hay Meta configurado, gana Meta.
+  const demo = env.WHATSAPP_SIMULATOR === "demo" && !webhookConfigFromEnv(env);
+  const simulatorOn = demo || (env.WHATSAPP_SIMULATOR === "true" && env.NODE_ENV !== "production");
   const botDeps = {
     createSession: crearSesion,
     webUrl: env.PUBLIC_WEB_URL ?? "http://localhost:5173",
@@ -69,20 +76,26 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
     // Sin App Secret configurado, se inventa uno por arranque: solo lo conocen el simulador y el webhook.
     const config = webhookConfigFromEnv(env) ?? { verifyToken: "simulator", appSecret: randomBytes(32).toString("hex") };
     // "Limpiar" en el simulador también borra la memoria del agente, para que cada prueba empiece de cero.
+    // En la demo solo se olvida al visitante que lo tocó (o al que se fue).
     let assistant: WhatsAppAssistant | undefined;
     const sim = createWhatsAppSimulator({
       appSecret: config.appSecret,
       webhookUrl: `http://127.0.0.1:${port}/webhook/whatsapp`,
       onReset: () => assistant?.reset(),
+      onForget: (waId) => assistant?.forget(waId),
+      demo: demo ? {} : undefined,
     });
     const wa = createWhatsAppClient(
       { token: "simulator", phoneNumberId: "SIMULATOR", apiVersion: env.WHATSAPP_API_VERSION || DEFAULT_API_VERSION },
       { fetch: sim.fetch, retries: 0 },
     );
     const notify = createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard });
-    assistant = assistantFromEnv(env, wa, notify, createBookingLinkSender({ wa, ...botDeps }));
+    // Demo: tope diario de turnos de Gemini para toda la demo (DEMO_AGENT_DAILY_TURNS, por defecto 300).
+    const budget = demo ? createDailyBudget(Number(env.DEMO_AGENT_DAILY_TURNS) || 300) : undefined;
+    assistant = assistantFromEnv(env, wa, notify, createBookingLinkSender({ wa, ...botDeps }), budget ? { allowTurn: budget.take } : {});
+    if (demo) scheduleDemoCleanup((sql, params) => pool.query(sql, params));
     return {
-      mode: "simulator",
+      mode: demo ? "demo" : "simulator",
       agent: !!assistant,
       simulator: sim.router,
       webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa, assistant, ...botDeps }) }),

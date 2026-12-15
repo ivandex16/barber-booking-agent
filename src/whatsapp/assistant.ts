@@ -72,6 +72,11 @@ export interface AssistantDeps {
   maxTurns?: number;
   /** Si el agente tarda más que esto, se avisa "⏳ Un momento…" (por defecto 4 s). */
   slowNoticeMs?: number;
+  /**
+   * Demo pública: se pregunta antes de cada turno del agente (tope diario de Gemini). Si responde
+   * false, no se llama a Gemini y se ofrece la página o el menú, que no gastan IA.
+   */
+  allowTurn?: () => boolean;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -300,6 +305,13 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
           else await send(msg.from, "Ya hablamos bastante por hoy 😅 Para agendar escribe *menú* y toca *Agendar cita*.");
           return;
         }
+        if (deps.allowTurn && !deps.allowTurn()) {
+          log(`[asistente] tope diario de la demo: ${maskPhone(msg.from)} no pasa al agente`);
+          const tired = "El asistente de esta demo ya atendió muchas conversaciones hoy 😅";
+          if (deps.sendBookingLink) await deps.sendBookingLink(msg.from, msg.profileName, `${tired}\n\n${LINK_ASKED}`);
+          else await send(msg.from, `${tired} Para agendar escribe *menú* y toca *Agendar cita*.`);
+          return;
+        }
         conv.turns++;
         conv.turn = { askedConfirm: false, booked: false, linkRequested: false };
         // Gemini puede tardar (varios pasos, reintentos si está saturado). Si pasa de unos segundos,
@@ -334,6 +346,11 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
     reset(): void {
       for (const from of [...conversations.keys()]) forget(from);
       log("[asistente] conversaciones reiniciadas");
+    },
+
+    /** Olvida solo la conversación de un número (demo pública: "Limpiar" de un visitante). */
+    forget(from: string): void {
+      forget(from);
     },
 
     /** ¿Hay un ✅/❌ esperando respuesta de este número? (entonces el texto es para el asistente). */
