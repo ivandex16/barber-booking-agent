@@ -101,6 +101,35 @@ test("flujo completo: hola → botones → Agendar cita → enlace → reservar 
   expect(JSON.stringify(confirmation.message)).toContain(cita.body.id);
 });
 
+test("A6: con tarjeta, la confirmación llega como imagen y el chat puede mostrarla", async () => {
+  let app!: Express;
+  const sim = createWhatsAppSimulator({
+    appSecret: SECRET,
+    deliver: async (raw, signature) =>
+      (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
+  });
+  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  app = createApp({
+    whatsappSimulator: sim.router,
+    onSessionBooked: createBookingNotifier({ wa, shop, renderCard: async () => fakePng, log: () => {} }),
+  });
+
+  const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+  await request(app)
+    .post(`/sessions/${token}/appointments`)
+    .send({ barberId: "carlos", serviceId: "corte", start: `${proximoMartes()}T10:00:00-05:00` })
+    .expect(201);
+
+  const image = await waitForOut(sim, (e) => e.message.type === "image");
+  const { id, caption } = image.message.image as { id: string; caption: string };
+  expect(caption).toContain("Tu cita quedó agendada");
+  const res = await request(app).get(`/dev/whatsapp/media/${id}`).buffer(true);
+  expect(res.status).toBe(200);
+  expect(res.headers["content-type"]).toBe("image/png");
+  expect(new Uint8Array(res.body)).toEqual(fakePng);
+});
+
 test("con un secreto distinto, el webhook rechaza la firma (401) y el bot no responde", async () => {
   const { app, sim } = setup("otro-secreto");
   const res = await request(app).post("/dev/whatsapp/send").send({ phone: "3001234567", text: "hola" });

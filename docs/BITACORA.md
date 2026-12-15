@@ -545,6 +545,36 @@ Código de tu cita: A001
 
 ---
 
+## A6 · Tarjeta "CITA AGENDADA" en imagen (rama `feat/whatsapp-booking-card`)
+
+**Qué hace:** la confirmación de A5 ahora llega como una **imagen** (como en el video) con el resumen de texto como pie de foto. Muestra: barbería, "CITA AGENDADA", nombre, hora grande, día, hasta qué hora, foto del barbero, servicio, barbero, duración, precio, dirección y código. Muestra en `docs/media/tarjeta-cita-agendada.png`.
+
+**Cómo se genera (sin navegador)**
+
+1. `src/whatsapp/card.ts` arma un árbol `{ type, props }` (lo mismo que produce JSX) con flexbox y los colores del tema "mafia".
+2. **satori** lo convierte en SVG usando las fuentes de la web (Anton e Inter, en `assets/card/fonts/`, licencia OFL).
+3. **@resvg/resvg-js** convierte el SVG en PNG de 1080×1350 (~190 KB, ~0,3 s; la primera vez ~2 s porque carga fuentes y el motor de layout).
+4. El cliente de WhatsApp lo **sube a Meta** (`uploadMedia` → `POST /{phone-number-id}/media`, multipart) y lo manda con `sendImage({ mediaId, caption })`.
+
+**Decisiones**
+
+- **Subir el archivo en vez de mandar una URL:** con `link` Meta tendría que descargar la imagen desde una URL pública; `localhost` no sirve y obligaría a guardar y publicar imágenes. Subirla da un `mediaId` y listo.
+- **Si la tarjeta falla (render, subida o envío), se manda el texto de A5.** La imagen es un extra; la confirmación nunca se pierde por ella.
+- **Fotos en JPG en `assets/card/barbers/`:** satori/resvg no leen WebP de forma fiable. Se convirtieron desde `web/public/img/barbers/` a 540 px. Si un barbero no tiene foto, se muestra su inicial.
+- **Fuentes `.woff` (no `.woff2`):** satori no lee WOFF2.
+- **Interop ESM/CommonJS de satori:** según quién lo cargue (Node ESM, esbuild, Jest), el import por defecto llega como función o como `{ default }`. `card.ts` cubre los dos casos; sin eso, Jest fallaba con "satori is not a function".
+- **Docker:** la imagen ahora copia `assets/` (`COPY assets ./assets`).
+- **Simulador:** recibe la subida en `/media`, guarda el PNG en memoria y lo sirve en `/dev/whatsapp/media/:id`; el chat lo muestra como imagen.
+
+**Fallos en el camino**
+
+- Primera versión de la tarjeta: el contenido se salía por la derecha y por abajo. En satori el `padding` del contenedor raíz se suma al ancho; se resolvió con un contenedor interior de tamaño fijo.
+- `ZodError` en Zod 4 no se comporta como un `Error` normal en `rejects.toThrow`; la validación de tamaño de la subida usa `RangeError`.
+
+**Pruebas:** `tests/whatsapp.card.test.ts` (contenido de la tarjeta, foto con tilde, barbero sin foto, PNG real 1080×1350 < 1 MB), `tests/whatsapp.client.test.ts` (subida multipart, reintento, límites de tamaño), `tests/whatsapp.confirmation.test.ts` (imagen con pie de foto; si falla render, subida o envío → texto), `tests/whatsapp.simulator.test.ts` (la imagen llega al chat y se puede descargar).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

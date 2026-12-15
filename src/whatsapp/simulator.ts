@@ -52,8 +52,22 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     return entry;
   };
 
+  /** Archivos "subidos a Meta" (A6: la tarjeta PNG). Se sirven en GET /media/:id para el chat. */
+  const media = new Map<string, { type: string; data: Buffer }>();
+  let mediaSeq = 0;
+
   /** fetch que reemplaza a la Graph API: guarda lo que el bot "envía" y responde como Meta. */
-  const fetchImpl: typeof fetch = async (_url, init) => {
+  const fetchImpl: typeof fetch = async (url, init) => {
+    const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+
+    // POST /{phone-number-id}/media (multipart): se guarda el archivo y se devuelve un id, como Meta.
+    if (String(url).endsWith("/media")) {
+      const file = (init?.body as FormData).get("file") as Blob;
+      const id = `sim-media-${++mediaSeq}`;
+      media.set(id, { type: file.type || "application/octet-stream", data: Buffer.from(await file.arrayBuffer()) });
+      return json({ id });
+    }
+
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     const entry = push("out", body);
     return new Response(
@@ -136,8 +150,19 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     res.json({ ok: status === 200, webhookStatus: status });
   });
 
+  /** La imagen subida, para que el chat la muestre (<img src="media/sim-media-1">). */
+  router.get("/media/:id", (req, res) => {
+    const file = media.get(req.params.id);
+    if (!file) {
+      res.status(404).json({ error: "NOT_FOUND" });
+      return;
+    }
+    res.type(file.type).send(file.data);
+  });
+
   router.post("/reset", (_req, res) => {
     log.length = 0;
+    media.clear();
     res.json({ ok: true });
   });
 

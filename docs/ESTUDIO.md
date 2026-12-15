@@ -762,3 +762,32 @@ Así o se guardan las dos cosas o ninguna, y ningún aviso se pierde. Kafka, SQS
 **Pregunta de entrevista.** *"Después de crear un pedido hay que mandar un correo. ¿Dónde lo haces?"* → Fuera de la transacción y sin bloquear la respuesta; para no perder correos, outbox en la misma transacción + worker con reintentos e idempotencia.
 
 **Para leer más:** [microservices.io: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html).
+
+---
+
+## 26. Generar imágenes en el servidor y mandarlas por una API
+
+**El problema.** Quieres una imagen distinta para cada cita (hora, barbero, código). No puedes diseñarla a mano y no quieres un navegador en el servidor (Puppeteer pesa cientos de MB).
+
+**satori + resvg.** satori (de Vercel, lo que usan las imágenes de vista previa de muchos sitios) toma un árbol tipo HTML con CSS **flexbox** y produce **SVG**. resvg (Rust) dibuja ese SVG en **PNG**. Todo en memoria y rápido.
+
+Lo que hay que saber:
+- Solo **flexbox**: cada `div` con más de un hijo necesita `display: "flex"` (por eso el helper `div()` lo pone siempre).
+- Las **fuentes van como archivos** (TTF/OTF/WOFF; WOFF2 no). Sin fuente, no hay texto.
+- Imágenes como **data URI** (`data:image/jpeg;base64,...`), en PNG o JPEG.
+- No hay emojis por defecto: el check se dibuja con un `<svg>`.
+
+**JSX sin React.** `<div style={...}>hola</div>` se compila a `{ type: "div", props: { style, children: "hola" } }`. satori solo necesita esos objetos, así que se pueden escribir a mano con una función `h(type, props, ...children)`. Así funciona JSX por dentro.
+
+**Mandar una imagen por una API: URL o subida.**
+- *Por URL* (`link`): el servicio descarga la imagen desde una URL **pública**. Simple, pero necesitas alojar el archivo.
+- *Por subida* (`multipart/form-data`): mandas los bytes y te devuelven un `id`. No necesitas URL pública.
+En `multipart` **no** pongas tú el `Content-Type`: lo pone `fetch` con el *boundary* (el separador entre partes). Si lo fijas a mano, el servidor no puede leer el archivo.
+
+**Degradar con elegancia.** La tarjeta es un "extra". Si falla, se cae al texto de A5. Es el mismo principio del tema 25: lo secundario nunca tumba lo principal.
+
+**Ejercicio.** En `card.ts` cambia los colores de `C` por los del tema "oro" (`web/src/theme/themes.css`) y genera una tarjeta corriendo `npx jest tests/whatsapp.card.test.ts` con una línea extra que guarde el PNG (`writeFileSync("prueba.png", png)`). Ábrela. Deshaz el cambio.
+
+**Pregunta de entrevista.** *"Tu API necesita generar un PDF/imagen por pedido. ¿Cómo lo harías?"* → Plantilla declarativa (satori, o HTML + Chromium headless si se necesita CSS completo), render en un worker o en cola si es pesado, cachear por contenido, y entregar por URL firmada (S3) o subida directa según el destino; con fallback si falla.
+
+**Para leer más:** [satori en GitHub](https://github.com/vercel/satori) · [Meta: subir medios](https://developers.facebook.com/docs/whatsapp/cloud-api/reference/media).
