@@ -126,7 +126,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 | I1 | Quitar MSW en `production`, `VITE_API_URL`, CORS en Express solo para el dominio de la web |
 | I2 | Prueba de punta a punta real: WhatsApp → web → confirmación en el chat |
 | I3 | Playwright: un test E2E del wizard contra la API en Docker |
-| I4 | Deploy: API + webhook en Render (Docker), web en Vercel, Postgres en Neon |
+| I4 🔧 | Deploy (preparado: `docs/DESPLIEGUE.md`, `render.yaml`, `web/vercel.json`, `npm run db:migrate`): API + webhook en Render (Docker), web en Vercel, Postgres en Neon |
 | I5 | GitHub Actions: typecheck + tests en cada PR |
 | I6 | README: GIF del flujo y sección "What broke first" con lo nuevo |
 

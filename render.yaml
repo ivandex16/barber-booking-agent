@@ -1,0 +1,34 @@
+# Blueprint de Render: la API (y el webhook de WhatsApp) como servicio web con Docker.
+# Render > New > Blueprint > este repositorio. Los valores con "sync: false" se piden al crearlo
+# (son secretos o dependen de otros servicios) y no quedan en el repositorio.
+services:
+  - type: web
+    name: filo-barber-api
+    runtime: docker
+    plan: free
+    region: ohio # misma zona que la base en Neon (AWS us-east-2), para que las consultas tarden menos
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL # cadena de conexión de Neon (con ?sslmode=require)
+        sync: false
+      - key: PUBLIC_WEB_URL # dirección de la web en Vercel, ej. https://filo-barber.vercel.app
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.8-flash
+      # WhatsApp (Meta). Sin estas, la API funciona igual pero sin WhatsApp.
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
