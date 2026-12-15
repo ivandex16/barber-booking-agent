@@ -2,9 +2,9 @@
 // Así las pruebas (supertest) usan la misma app sin abrir un puerto.
 
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
-import { router } from "./routes";
+import { createRouter, type RouterOptions } from "./routes";
 
-export interface AppOptions {
+export interface AppOptions extends RouterOptions {
   /** Webhook de WhatsApp (src/whatsapp/webhook.ts). Si no se pasa, la ruta no existe. */
   whatsappWebhook?: Router;
   /** Simulador de WhatsApp (solo desarrollo, src/whatsapp/simulator.ts) en /dev/whatsapp. */
@@ -18,7 +18,7 @@ export function createApp(options: AppOptions = {}) {
   if (options.whatsappSimulator) app.use("/dev/whatsapp", options.whatsappSimulator);
   app.use(express.json()); // lee el body JSON de POST
 
-  app.use(router);
+  app.use(createRouter({ onSessionBooked: options.onSessionBooked }));
 
   // Ruta que no existe.
   app.use((_req: Request, res: Response) => {

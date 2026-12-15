@@ -1,0 +1,80 @@
+// Confirmación por WhatsApp cuando el cliente reserva desde la web (tarea A5 de PLAN-WHATSAPP.md).
+//
+// Flujo: la web hace POST /sessions/:token/appointments → la API guarda la cita y responde 201 →
+// DESPUÉS, sin hacer esperar a la web, se manda este mensaje al celular de la sesión.
+//
+// Reglas:
+//   - si el envío falla, la cita NO se cae: ya está guardada; solo se registra el error;
+//   - es un mensaje de texto libre (no plantilla) porque el cliente nos escribió hace menos de 30 min
+//     (lo que dura la sesión): estamos dentro de la ventana de 24 h de WhatsApp.
+
+import type { AppointmentView } from "../api/booking.service";
+import { FALLBACK_CLIENT_NAME } from "../api/sessions.service";
+import { weekdayOf } from "../api/time";
+import type { BarbershopInfo } from "./bot";
+import type { WhatsAppClient } from "./client";
+import { maskPhone, toWhatsAppId } from "./phone";
+
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** "2026-12-15T10:00:00-05:00" → "Martes 15 de diciembre". La fecha ya viene en hora de Bogotá. */
+export function formatDay(bogotaDateTime: string): string {
+  const date = bogotaDateTime.slice(0, 10);
+  const [, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAYS[weekdayOf(date)]!;
+  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} de ${MONTHS[month! - 1]}`;
+}
+
+/** "2026-12-15T14:30:00-05:00" → "2:30 p. m." (formato colombiano). */
+export function formatTime(bogotaDateTime: string): string {
+  const [h, m] = bogotaDateTime.slice(11, 16).split(":").map(Number);
+  const suffix = h! < 12 ? "a. m." : "p. m.";
+  const h12 = h! % 12 === 0 ? 12 : h! % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
+/** 25000 → "$25.000" (igual que la web). Sin Intl para no depender de los datos de idioma de Node. */
+export function formatCop(value: number): string {
+  return "$" + String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** El texto que recibe el cliente. Usa *negrita* de WhatsApp. */
+export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): string {
+  const name = appt.clientName === FALLBACK_CLIENT_NAME ? null : appt.clientName.trim().split(/\s+/)[0];
+  return [
+    `✅ *¡Listo${name ? `, ${name}` : ""}!* Tu cita quedó agendada.`,
+    "",
+    `✂️ *${appt.service}* con ${appt.barber}`,
+    `📅 ${formatDay(appt.start)}`,
+    `🕐 ${formatTime(appt.start)} – ${formatTime(appt.end)}`,
+    `💵 ${formatCop(appt.priceCOP)}`,
+    `📍 ${shop.name} · ${shop.address}`,
+    "",
+    `Código de tu cita: *${appt.id}*`,
+    "Si necesitas cambiarla o cancelarla, escríbenos por aquí.",
+  ].join("\n");
+}
+
+export interface BookingNotifierDeps {
+  wa: Pick<WhatsAppClient, "sendText">;
+  shop: BarbershopInfo;
+  log?: (line: string) => void;
+}
+
+/**
+ * Devuelve la función que la API llama después de cada reserva hecha con un enlace de WhatsApp.
+ * Nunca lanza: un fallo de WhatsApp no debe parecer un fallo de la reserva.
+ */
+export function createBookingNotifier(deps: BookingNotifierDeps) {
+  const log = deps.log ?? ((line: string) => console.log(line));
+  return async function onSessionBooked(appt: AppointmentView): Promise<void> {
+    const to = toWhatsAppId(appt.clientPhone);
+    try {
+      await deps.wa.sendText({ to, body: confirmationText(appt, deps.shop) });
+      log(`[whatsapp] confirmación de ${appt.id} enviada a ${maskPhone(to)}`);
+    } catch (err) {
+      log(`[whatsapp] no se pudo enviar la confirmación de ${appt.id} a ${maskPhone(to)}: ${(err as Error).message}`);
+    }
+  };
+}

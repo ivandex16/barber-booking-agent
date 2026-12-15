@@ -7,15 +7,19 @@
 
 import { randomBytes } from "node:crypto";
 import type { Router } from "express";
+import type { AppointmentView } from "../api/booking.service";
 import { crearSesion } from "../api/sessions.service";
 import { barbershopFromEnv, createBot } from "./bot";
 import { createWhatsAppClient, DEFAULT_API_VERSION, loadWhatsAppConfig } from "./client";
+import { createBookingNotifier } from "./confirmation";
 import { createWhatsAppSimulator } from "./simulator";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "./webhook";
 
 export interface WhatsAppSetup {
   webhook?: Router;
   simulator?: Router;
+  /** Confirmación por WhatsApp al reservar desde la web (A5). */
+  onSessionBooked?: (appointment: AppointmentView) => Promise<void>;
   mode: "simulator" | "meta" | "off";
 }
 
@@ -39,13 +43,16 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
       mode: "simulator",
       simulator: sim.router,
       webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa, ...botDeps }) }),
+      onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop }),
     };
   }
 
   const config = webhookConfigFromEnv(env);
   if (!config) return { mode: "off" };
+  const wa = createWhatsAppClient(loadWhatsAppConfig(env));
   return {
     mode: "meta",
-    webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa: createWhatsAppClient(loadWhatsAppConfig(env)), ...botDeps }) }),
+    webhook: createWhatsAppWebhook({ ...config, onMessage: createBot({ wa, ...botDeps }) }),
+    onSessionBooked: createBookingNotifier({ wa, shop: botDeps.shop }),
   };
 }

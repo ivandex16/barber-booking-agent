@@ -9,6 +9,7 @@ import { crearSesion } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 import { createBot } from "../src/whatsapp/bot";
 import { createWhatsAppClient } from "../src/whatsapp/client";
+import { createBookingNotifier } from "../src/whatsapp/confirmation";
 import { createWhatsAppSimulator, type SimEntry } from "../src/whatsapp/simulator";
 import { createWhatsAppWebhook } from "../src/whatsapp/webhook";
 
@@ -34,7 +35,11 @@ function setup(webhookSecret = SECRET) {
   const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
   const bot = createBot({ wa, createSession: crearSesion, webUrl: "http://web.test", shop, log: () => {} });
   const webhook = createWhatsAppWebhook({ verifyToken: "v", appSecret: webhookSecret, onMessage: bot, log: () => {} });
-  app = createApp({ whatsappWebhook: webhook, whatsappSimulator: sim.router });
+  app = createApp({
+    whatsappWebhook: webhook,
+    whatsappSimulator: sim.router,
+    onSessionBooked: createBookingNotifier({ wa, shop, log: () => {} }),
+  });
   return { app, sim };
 }
 
@@ -63,7 +68,7 @@ test("la página del simulador se sirve en /dev/whatsapp", async () => {
   expect(() => new Function(script)).not.toThrow();
 });
 
-test("flujo completo: hola → botones → Agendar cita → enlace → reservar con ese token", async () => {
+test("flujo completo: hola → botones → Agendar cita → enlace → reservar → confirmación en el chat", async () => {
   const { app, sim } = setup();
 
   // 1) El cliente escribe "hola"
@@ -89,6 +94,11 @@ test("flujo completo: hola → botones → Agendar cita → enlace → reservar 
     .send({ barberId: "carlos", serviceId: "corte", start: `${proximoMartes()}T10:00:00-05:00` });
   expect(cita.status).toBe(201);
   expect(cita.body).toMatchObject({ clientPhone: "3001234567", clientName: "Mateo Pérez", barber: "Carlos" });
+
+  // 5) A5: llega la confirmación al chat del simulador
+  const confirmation = await waitForOut(sim, (e) => e.message.type === "text" && JSON.stringify(e.message).includes("Tu cita quedó agendada"));
+  expect(confirmation.message.to).toBe("573001234567");
+  expect(JSON.stringify(confirmation.message)).toContain(cita.body.id);
 });
 
 test("con un secreto distinto, el webhook rechaza la firma (401) y el bot no responde", async () => {

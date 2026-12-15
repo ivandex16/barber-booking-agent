@@ -101,7 +101,7 @@ Los esquemas Zod de estos endpoints van en `src/api/schemas.ts`; la web importa 
 | A3 ✅ | `src/whatsapp/webhook.ts`: verificación GET, firma `X-Hub-Signature-256`, responder 200 rápido, idempotencia por `wamid` | Test: firma inválida → 401, mismo `wamid` dos veces → se procesa una |
 | A4 ✅ | Flujo: saludo → botones (Agendar / Ubicación / Ayuda) → `cta_url` con enlace + token | Desde tu WhatsApp llega el enlace |
 | Sim ✅ | Simulador de WhatsApp en `/dev/whatsapp` (mientras Meta se destraba) | Flujo completo sin Meta |
-| A5 | Al reservar desde la web: mensaje de confirmación en texto | Llega "Listo Andrés, tu reserva…" |
+| A5 ✅ | Al reservar desde la web: mensaje de confirmación en texto | Llega "Listo Andrés, tu reserva…" |
 | A6 | Tarjeta de imagen (`satori` + `@resvg/resvg-js`) y envío como imagen | Llega la tarjeta "CITA AGENDADA" |
 | A7 | Texto libre → agente Gemini; confirmar con botones Sí/No en vez de escribir "sí" | "con Carlos mañana a las 4" reserva desde WhatsApp |
 | A8 ✅ | `whatsapp/phone.ts`: `573001234567` ⇄ `3001234567` | Test de tabla con casos válidos e inválidos |
