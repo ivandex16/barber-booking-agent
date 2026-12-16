@@ -911,3 +911,23 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"Usas RLS en Postgres y aun así un usuario vio datos de otro cliente. ¿Qué revisarías?"* → Que la API no se conecte con el dueño de las tablas o con un rol con `BYPASSRLS`; que la variable de la empresa sea local a la transacción (pooler); que la política tenga `WITH CHECK` además de `USING`; que no haya funciones `SECURITY DEFINER` que lean sin filtro; y que las tablas nuevas también tengan RLS.
 
 **Para leer más:** [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) · [Neon: Row-Level Security](https://neon.com/docs/guides/row-level-security).
+
+## 32. Login seguro: contraseñas, sesiones y "olvidé mi contraseña" ⭐
+
+**1. Contraseñas: nunca cifradas, siempre "hasheadas" con un algoritmo lento.** Un hash rápido (SHA-256) se prueba a miles de millones por segundo con una GPU. scrypt, bcrypt o Argon2 son lentos y gastan memoria a propósito. Cada contraseña lleva su **sal** (bytes al azar), así dos personas con la misma contraseña tienen hashes distintos y no sirven tablas precalculadas. Guardar los parámetros dentro del hash (`scrypt$N$r$p$sal$hash`) permite subirlos con el tiempo.
+
+**2. Sesiones con cookie, no tokens en localStorage.** La cookie `HttpOnly` no la puede leer el JavaScript (si hay un XSS, no se roba la sesión); `Secure` solo viaja por HTTPS; `SameSite=Lax` no se manda en un POST desde otro sitio (protege de CSRF). En la base se guarda el **hash** del token: si alguien copia la base, no puede entrar. Y cerrar sesión **borra** la sesión del servidor (con un JWT sin estado eso no se puede sin una lista negra).
+
+**3. No regalar información:**
+- Login: el mismo mensaje y **el mismo tiempo** si el correo no existe o la contraseña está mal (se calcula un scrypt contra un hash falso).
+- "Olvidé mi contraseña": la misma respuesta exista o no la cuenta.
+
+**4. Frenar a quien adivina:** límite de intentos por cuenta (429 + `Retry-After`). Pasado el límite, ni la contraseña correcta entra: si entrara, el atacante sabría que acertó.
+
+**5. "Olvidé mi contraseña" bien hecho:** token al azar de un solo uso, que vence pronto (1 h), guardado como hash; al usarlo se cierran **todas** las sesiones (si alguien te robó una, la pierde).
+
+**Ejercicio.** Agrega a `tests/auth.test.ts` una prueba: un dueño con dos sesiones abiertas (dos `request.agent`) cierra sesión en una. ¿La otra sigue activa? ¿Debería?
+
+**Pregunta de entrevista.** *"¿Cookies o JWT en localStorage para la sesión de una app web?"* → Cookie `HttpOnly` + `Secure` + `SameSite` con sesión en el servidor: el JavaScript no puede robarla, se puede revocar al instante (logout, cambio de contraseña) y el servidor guarda solo su hash. El JWT en localStorage queda expuesto a XSS y no se puede revocar sin estado extra. JWT tiene sentido entre servicios o en APIs para terceros.
+
+**Para leer más:** [OWASP: Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) · [OWASP: Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).

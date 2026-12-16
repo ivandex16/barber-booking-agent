@@ -121,3 +121,52 @@ export const AppointmentResponse = z.object({
   status: z.enum(["booked", "cancelled"]),
 });
 export type AppointmentResponse = z.infer<typeof AppointmentResponse>;
+
+// ---------------------------------------------------------------------------
+// Panel del dueño (fase 2 de PLAN-SAAS.md): cuentas y sesión.
+// La sesión va en una cookie httpOnly: la web nunca ve ni guarda el token.
+// ---------------------------------------------------------------------------
+
+const Password = z.string().min(10, "La contraseña debe tener al menos 10 caracteres.").max(200);
+
+/** POST /auth/register → 201 OwnerResponse (y la cookie de sesión) · 400 · 409 EMAIL_TAKEN */
+export const RegisterBody = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: z.email().max(254),
+  password: Password,
+  shopName: z.string().trim().min(2).max(80),
+});
+export type RegisterBody = z.infer<typeof RegisterBody>;
+
+/** POST /auth/login → 200 OwnerResponse · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After) */
+export const LoginBody = z.object({
+  email: z.string().trim().min(3).max(254),
+  password: z.string().min(1).max(200),
+});
+export type LoginBody = z.infer<typeof LoginBody>;
+
+/** POST /auth/password/forgot → 200 siempre (no revela si el correo tiene cuenta) */
+export const ForgotPasswordBody = z.object({ email: z.string().trim().min(3).max(254) });
+
+/** POST /auth/password/reset → 200 · 400 INVALID_RESET_TOKEN */
+export const ResetPasswordBody = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  password: Password,
+});
+export type ResetPasswordBody = z.infer<typeof ResetPasswordBody>;
+
+export const OwnerShopResponse = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  name: z.string(),
+  role: z.enum(["owner", "staff"]),
+});
+
+/** GET /auth/me → 200 · 401 UNAUTHENTICATED */
+export const OwnerResponse = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  email: z.string(),
+  shops: z.array(OwnerShopResponse),
+});
+export type OwnerResponse = z.infer<typeof OwnerResponse>;
