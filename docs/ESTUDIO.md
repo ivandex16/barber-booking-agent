@@ -884,3 +884,30 @@ Elegimos el tercero y lo blindamos en capas:
 **Pregunta de entrevista.** *"¿Cómo diseñarías una base de datos para un SaaS con muchos clientes?"* → Comparar los tres modelos, elegir tablas compartidas por costo y operación, y explicar las capas de protección: `tenant_id` en toda consulta, llaves compuestas, RLS en la base, y pruebas con dos clientes en cada funcionalidad.
 
 **Para leer más:** [AWS: Multi-tenant SaaS partitioning models for PostgreSQL](https://docs.aws.amazon.com/prescriptive-guidance/latest/saas-multitenant-managed-postgresql/partitioning-models.html) · [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).
+
+## 31. Row Level Security: que la base de datos también proteja ⭐
+
+**La idea.** Con muchas empresas en las mismas tablas (tema 30), el peligro es un `WHERE shop_id = …` olvidado. Row Level Security (RLS) hace que **Postgres mismo** filtre las filas según una política, aunque la consulta no lo pida.
+
+```sql
+ALTER TABLE barbers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY shop_isolation ON barbers
+  USING (shop_id = current_shop_id())       -- qué filas se ven / se pueden cambiar o borrar
+  WITH CHECK (shop_id = current_shop_id()); -- qué filas se pueden escribir
+```
+
+**Las trampas (las que preguntan en entrevistas)**
+
+1. **El dueño de la tabla y los roles con `BYPASSRLS` se saltan las políticas.** En Neon, el usuario que te dan tiene `BYPASSRLS`. Por eso la API cambia a un rol sin privilegios (`app_user`) en cada transacción.
+2. **¿Cómo sabe Postgres la empresa en curso?** Con una variable de la transacción: `set_config('app.shop_id', '…', true)`. El `true` la hace local a la transacción.
+3. **Poolers (PgBouncer):** en modo transacción, cada transacción puede ir a otra conexión. Por eso rol y variable van con `LOCAL`: nacen y mueren con la transacción. Con `SET` de sesión, la barbería de una petición podría "pegarse" a la de otra.
+4. **Fallar cerrado:** si la variable no está, la política compara con NULL y no devuelve nada. Mejor una lista vacía que los datos de todos.
+5. **No es la única barrera:** el código sigue filtrando por `shop_id` y las llaves compuestas impiden mezclar datos. RLS es la red de seguridad, no el diseño principal.
+
+**Probarlo bien:** escribe a propósito consultas *sin* el `WHERE` y comprueba que solo ven su empresa (`tests/rls.test.ts`). Y agrega una prueba de arquitectura que falle si alguien usa el Pool directo donde no debe.
+
+**Ejercicio.** En `tests/rls.test.ts`, agrega una prueba: dentro de `withShop(NORTE)`, `SELECT` de una cita de Filo **por su id** (`WHERE id = 'A001'`). ¿Qué devuelve y por qué no da error?
+
+**Pregunta de entrevista.** *"Usas RLS en Postgres y aun así un usuario vio datos de otro cliente. ¿Qué revisarías?"* → Que la API no se conecte con el dueño de las tablas o con un rol con `BYPASSRLS`; que la variable de la empresa sea local a la transacción (pooler); que la política tenga `WITH CHECK` además de `USING`; que no haya funciones `SECURITY DEFINER` que lean sin filtro; y que las tablas nuevas también tengan RLS.
+
+**Para leer más:** [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) · [Neon: Row-Level Security](https://neon.com/docs/guides/row-level-security).

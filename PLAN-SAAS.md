@@ -44,7 +44,7 @@ Objetivo: convertir la demo de una barbería (Filo Barber Club) en un producto p
 Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` en verde.
 
 ### Fase 1 — Barberías (tenants) y RLS
-> Primera parte hecha en `feat/saas-shops` (ver BITACORA). Falta: RLS (`feat/saas-rls`).
+> ✅ Hecha: `feat/saas-shops` (barberías y `shop_id`) y `feat/saas-rls` (Row Level Security). Ver BITACORA.
 
 - Tabla `shops` (`id`, `slug` único, `name`, `timezone`, `created_at`).
 - `shop_id` en `barbers`, `services`, `appointments`, `booking_sessions`; índices y llaves foráneas que incluyen `shop_id`; el `EXCLUDE` anti-cruce también por barbería. (`whatsapp_inbound` lo recibe en la fase 6, cuando cada barbería tenga su número.)
@@ -70,12 +70,14 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - CRUD de barberos (nombre, especialidad, activo/inactivo).
 - Horario por barbero y por día (`barber_hours`: día, desde, hasta; varios tramos), y ausencias (`barber_time_off`: vacaciones, cita médica).
 - **Reescribir la disponibilidad**: hoy usa un horario fijo; pasa a calcularse con horario del barbero − ausencias − citas.
+- **Dos barberos con el mismo nombre** (ej. dos "Carlos"): el dueño nunca escribe el id; se genera del nombre (`carlos`, y si ya existe `carlos-2`). El panel avisa (sin bloquear) que agregue apellido o apodo. El agente de WhatsApp, si el cliente dice "con Carlos" y hay dos, pregunta cuál en vez de adivinar (instrucción + prueba).
 - El agente y el MCP usan la misma disponibilidad (sin cambios en sus herramientas).
 
 ### Fase 5 — Servicios, datos del negocio y marca
 - CRUD de servicios (duración, precio, descripción, qué barberos lo hacen).
 - Datos de la barbería: dirección, mapa, teléfono, horario en texto, redes.
 - Marca: logo, colores (los temas actuales como punto de partida), fotos de barberos y servicios → almacenamiento de objetos.
+- La tarjeta de WhatsApp (`card.ts`) hoy busca la foto **por el nombre** del barbero (`carlos.jpg`): pasa a usar el `photo_url` de cada barbero (si no, dos "Carlos" saldrían con la misma foto).
 - La web pública lee todo esto de la API según el slug (adiós `config.ts` fijo).
 
 ### Fase 6 — WhatsApp por barbería y login con código

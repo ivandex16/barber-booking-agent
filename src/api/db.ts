@@ -4,8 +4,9 @@
 // Un Pool guarda varias conexiones abiertas y las reutiliza: abrir una conexión por consulta es lento.
 // Todas las consultas usan parámetros ($1, $2...), nunca texto pegado: así no hay inyección SQL.
 //
-// Fase 1 del plan SaaS: cada función recibe shopId y TODAS las consultas filtran por shop_id.
-// Así una barbería nunca lee ni toca los datos de otra (ver shops.ts y db/04-shops.sql).
+// Fase 1 del plan SaaS: cada función recibe shopId, TODAS las consultas filtran por shop_id y corren dentro
+// de withShop (Row Level Security, db/05-rls.sql). Dos barreras: si una consulta olvida el WHERE,
+// Postgres igual solo devuelve las filas de esa barbería.
 
 import pg from 'pg';
 
@@ -56,6 +57,35 @@ export const DEFAULT_DATABASE_URL = 'postgres://barberia:barberia@localhost:5432
 
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL });
 
+/** Lo que necesitan las funciones de abajo: un Pool o un cliente dentro de una transacción. */
+export type Db = Pick<pg.PoolClient, 'query'>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Corre `fn` en una transacción "de una barbería" (Row Level Security, db/05-rls.sql):
+ *   - SET LOCAL ROLE app_user: un rol sin permiso para saltarse las políticas;
+ *   - app.shop_id = shopId: las políticas solo dejan ver y escribir filas de esa barbería.
+ * Todo es LOCAL a la transacción, así funciona con el pooler de Neon (PgBouncer en modo transacción),
+ * que reparte cada transacción en una conexión distinta. Al terminar, la conexión vuelve limpia al Pool.
+ */
+export async function withShop<T>(shopId: string, fn: (db: Db) => Promise<T>): Promise<T> {
+  // El uuid va dentro del texto (una sola ida a Postgres en vez de tres): por eso se valida antes.
+  if (!UUID.test(shopId)) throw new Error(`shopId inválido: '${shopId}'`);
+  const client = await pool.connect();
+  try {
+    await client.query(`BEGIN; SET LOCAL ROLE app_user; SELECT set_config('app.shop_id', '${shopId}', true)`);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 /** Cierra las conexiones. Sin esto, Node (o Jest) se queda esperando al terminar. */
 export function closeDb(): Promise<void> {
   return pool.end();
@@ -70,34 +100,42 @@ const BARBER_COLUMNS = `id, name, work_days AS "workDays"`;
 const SERVICE_COLUMNS = `id, name, duration_min AS "durationMin", price_cop AS "priceCOP"`;
 
 export async function listBarbers(shopId: string): Promise<Barber[]> {
-  const { rows } = await pool.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`, [
-    shopId,
-  ]);
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`, [
+      shopId,
+    ]);
+    return rows;
+  });
 }
 
 export async function listServices(shopId: string): Promise<Service[]> {
-  const { rows } = await pool.query<Service>(
-    `SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
-    [shopId],
-  );
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Service>(
+      `SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
+      [shopId],
+    );
+    return rows;
+  });
 }
 
 export async function findBarber(shopId: string, id: string): Promise<Barber | undefined> {
-  const { rows } = await pool.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 AND id = $2`, [
-    shopId,
-    id,
-  ]);
-  return rows[0];
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 AND id = $2`, [
+      shopId,
+      id,
+    ]);
+    return rows[0];
+  });
 }
 
 export async function findService(shopId: string, id: string): Promise<Service | undefined> {
-  const { rows } = await pool.query<Service>(`SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 AND id = $2`, [
-    shopId,
-    id,
-  ]);
-  return rows[0];
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Service>(`SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 AND id = $2`, [
+      shopId,
+      id,
+    ]);
+    return rows[0];
+  });
 }
 
 // Catálogo con datos visuales, solo para la web (GET /catalog). Ver src/api/contract.ts.
@@ -115,19 +153,23 @@ export interface CatalogServiceRow extends Service {
 }
 
 export async function listCatalogBarbers(shopId: string): Promise<CatalogBarberRow[]> {
-  const { rows } = await pool.query<CatalogBarberRow>(
-    `SELECT ${CATALOG_BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`,
-    [shopId],
-  );
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<CatalogBarberRow>(
+      `SELECT ${CATALOG_BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`,
+      [shopId],
+    );
+    return rows;
+  });
 }
 
 export async function listCatalogServices(shopId: string): Promise<CatalogServiceRow[]> {
-  const { rows } = await pool.query<CatalogServiceRow>(
-    `SELECT ${CATALOG_SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
-    [shopId],
-  );
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<CatalogServiceRow>(
+      `SELECT ${CATALOG_SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
+      [shopId],
+    );
+    return rows;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -154,27 +196,33 @@ const APPOINTMENT_SELECT = `
 const fromAppointments = APPOINTMENT_SELECT.replace('%SOURCE%', 'appointments');
 
 export async function findAppointment(shopId: string, id: string): Promise<Appointment | undefined> {
-  const { rows } = await pool.query<Appointment>(`${fromAppointments} WHERE a.shop_id = $1 AND a.id = $2`, [shopId, id]);
-  return rows[0];
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Appointment>(`${fromAppointments} WHERE a.shop_id = $1 AND a.id = $2`, [shopId, id]);
+    return rows[0];
+  });
 }
 
 export async function appointmentsByPhone(shopId: string, clientPhone: string): Promise<Appointment[]> {
-  const { rows } = await pool.query<Appointment>(
-    `${fromAppointments} WHERE a.shop_id = $1 AND a.client_phone = $2 ORDER BY a.start_at`,
-    [shopId, clientPhone],
-  );
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Appointment>(
+      `${fromAppointments} WHERE a.shop_id = $1 AND a.client_phone = $2 ORDER BY a.start_at`,
+      [shopId, clientPhone],
+    );
+    return rows;
+  });
 }
 
 /** Citas ACTIVAS de un barbero que tocan el intervalo [from, to). Sirve para armar los horarios de un día. */
 export async function bookedForBarber(shopId: string, barberId: string, from: Date, to: Date): Promise<Appointment[]> {
-  const { rows } = await pool.query<Appointment>(
-    `${fromAppointments}
-     WHERE a.shop_id = $1 AND a.barber_id = $2 AND a.status = 'booked' AND a.start_at < $4 AND a.end_at > $3
-     ORDER BY a.start_at`,
-    [shopId, barberId, from, to],
-  );
-  return rows;
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Appointment>(
+      `${fromAppointments}
+       WHERE a.shop_id = $1 AND a.barber_id = $2 AND a.status = 'booked' AND a.start_at < $4 AND a.end_at > $3
+       ORDER BY a.start_at`,
+      [shopId, barberId, from, to],
+    );
+    return rows;
+  });
 }
 
 /** Inserta una cita. El id (A001, A002... por barbería) lo pone el trigger de db/04-shops.sql. */
@@ -187,21 +235,25 @@ export async function insertAppointment(input: {
   start: Date;
   end: Date;
 }): Promise<Appointment> {
-  // WITH ... RETURNING: inserta y, en la misma consulta, devuelve la fila nueva con su JOIN.
-  const { rows } = await pool.query<Appointment>(
-    `WITH new_row AS (
-       INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *
-     )
-     ${APPOINTMENT_SELECT.replace('%SOURCE%', 'new_row')}`,
-    [input.shopId, input.barberId, input.serviceId, input.clientName, input.clientPhone, input.start, input.end],
-  );
-  return rows[0]!;
+  return withShop(input.shopId, async (db) => {
+    // WITH ... RETURNING: inserta y, en la misma consulta, devuelve la fila nueva con su JOIN.
+    const { rows } = await db.query<Appointment>(
+      `WITH new_row AS (
+         INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING *
+       )
+       ${APPOINTMENT_SELECT.replace('%SOURCE%', 'new_row')}`,
+      [input.shopId, input.barberId, input.serviceId, input.clientName, input.clientPhone, input.start, input.end],
+    );
+    return rows[0]!;
+  });
 }
 
 export async function setAppointmentStatus(shopId: string, id: string, status: AppointmentStatus): Promise<void> {
-  await pool.query(`UPDATE appointments SET status = $3 WHERE shop_id = $1 AND id = $2`, [shopId, id, status]);
+  return withShop(shopId, async (db) => {
+    await db.query(`UPDATE appointments SET status = $3 WHERE shop_id = $1 AND id = $2`, [shopId, id, status]);
+  });
 }
 
 // ---------------------------------------------------------------------------
