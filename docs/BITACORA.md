@@ -792,6 +792,38 @@ Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop
 
 ---
 
+## SaaS · Fase 3: panel con la agenda (rama `feat/saas-panel-agenda`)
+
+Primera parte del SaaS que se ve en el navegador.
+
+**API** (`src/api/panel.routes.ts`, todas con `requireOwner` + `requireShop` y RLS debajo)
+
+- `GET /panel/api/shops/:slug/agenda?from&to`: barberos, servicios, horario y citas (todas, de cualquier estado) del rango; máximo 31 días.
+- `GET …/slots`: horas libres para crear una cita.
+- `POST …/appointments`: cita creada por el dueño (cliente que llama o llega). Las **mismas** reglas que una reserva del cliente (horario, pasado, cruces).
+- `POST …/appointments/:id/cancel` y `…/no-show`.
+- `db/07-panel.sql`: estado `no_show` ("no vino") e índice `(shop_id, start_at)` para leer la agenda por rango.
+- "No vino" solo si la cita está activa y **ya empezó** (antes, el cliente todavía puede llegar → 422 `NOT_STARTED`). Una cita "no vino" ya no se cancela.
+
+**Web** (`web/src/panel/`, `web/src/router.tsx`)
+
+- **TanStack Router** (rutas en código, con tipos): `/` y `/reservar` siguen siendo la reserva del cliente; el panel vive en `/panel/…`:
+  - `/panel/entrar` (con `?next=` para volver), `/panel/registro`, `/panel/olvide`, `/panel/restablecer?t=…`.
+  - `/panel` lleva a la agenda de tu primera barbería; `/panel/:slug/agenda?dia=…&vista=semana` (el día y la vista van en la URL: atrás del navegador y enlaces funcionan).
+- **Agenda del día:** una columna por barbero con línea de tiempo (1 min = 1,4 px), citas en su hora y duración, colores por estado, "No trabaja" si el barbero no trabaja ese día, línea roja de la hora actual. En el celular las columnas se deslizan de lado y la hora queda fija.
+- **Semana:** un bloque por día con sus citas; tocar el día abre su vista.
+- **Detalle de la cita:** llamar, WhatsApp, "No vino", cancelar (con confirmación).
+- **Nueva cita:** barbero, servicio, día, horas libres reales (de la API) y datos del cliente.
+- Resumen arriba: citas activas y lo que se espera cobrar. La agenda se refresca sola cada minuto (llegan reservas de WhatsApp y de la web).
+- Al salir se limpia toda la caché del navegador: otro dueño en el mismo equipo no ve nada del anterior.
+- Validación con el **mismo** contrato de la API (`RegisterBody`, `PanelBookingBody`): los errores salen antes de ir al servidor.
+
+**Pruebas:** `tests/panel.test.ts` (7): sin sesión 401 y barbería ajena 404; la agenda trae solo el rango y solo mi barbería (y cumple el contrato); rango inválido 400; crear (ocupa la hora, cruce 409, pasado 422); cancelar (y otra vez 409); "no vino" antes de la hora 422 y después OK; el dueño de Norte no puede cancelar la A001 de Filo. La web pasa `tsc` y `vite build`.
+
+**Neon `develop`:** migración 07 aplicada.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

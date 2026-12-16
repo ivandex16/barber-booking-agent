@@ -25,12 +25,17 @@ export class ApiError extends Error {
   }
 }
 
-async function request<S extends z.ZodType>(schema: S, path: string, init?: RequestInit): Promise<z.infer<S>> {
+/**
+ * Llama a la API y valida la respuesta con el esquema del contrato. La cookie de sesión del panel
+ * viaja sola: la web y la API están en el mismo origen (/api), y fetch la manda por defecto.
+ * Un 204 (sin cuerpo) devuelve undefined: usar con z.undefined().
+ */
+export async function request<S extends z.ZodType>(schema: S, path: string, init?: RequestInit): Promise<z.infer<S>> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  const body: unknown = await res.json().catch(() => null);
+  const body: unknown = res.status === 204 ? undefined : await res.json().catch(() => null);
   if (!res.ok) {
     const err = (body ?? {}) as { error?: string; message?: string };
     throw new ApiError(res.status, err.error ?? "UNKNOWN", err.message ?? `Error ${res.status}`);

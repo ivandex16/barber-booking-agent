@@ -27,7 +27,8 @@ export interface Service {
   priceCOP: number;
 }
 
-export type AppointmentStatus = 'booked' | 'cancelled';
+/** booked = activa · cancelled = cancelada · no_show = pasó y el cliente no vino (db/07-panel.sql). */
+export type AppointmentStatus = 'booked' | 'cancelled' | 'no_show';
 
 /** Una cita con el nombre del barbero y los datos del servicio (viene de un JOIN). */
 export interface Appointment {
@@ -220,6 +221,17 @@ export async function bookedForBarber(shopId: string, barberId: string, from: Da
        WHERE a.shop_id = $1 AND a.barber_id = $2 AND a.status = 'booked' AND a.start_at < $4 AND a.end_at > $3
        ORDER BY a.start_at`,
       [shopId, barberId, from, to],
+    );
+    return rows;
+  });
+}
+
+/** Todas las citas (de cualquier estado) que empiezan en [from, to). La agenda del panel. */
+export async function appointmentsBetween(shopId: string, from: Date, to: Date): Promise<Appointment[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Appointment>(
+      `${fromAppointments} WHERE a.shop_id = $1 AND a.start_at >= $2 AND a.start_at < $3 ORDER BY a.start_at, b.name`,
+      [shopId, from, to],
     );
     return rows;
   });

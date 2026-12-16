@@ -3,7 +3,9 @@
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 // Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
+import type { AgendaResponse, PanelAppointment } from "./contract";
 import {
+  appointmentsBetween,
   appointmentsByPhone,
   bookedForBarber,
   BUSINESS_HOURS,
@@ -26,7 +28,8 @@ export type ErrorCode =
   | "OUTSIDE_HOURS"
   | "IN_PAST"
   | "CONFLICT"
-  | "ALREADY_CANCELLED";
+  | "ALREADY_CANCELLED"
+  | "NOT_STARTED";
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -284,9 +287,95 @@ export async function cancelarCita(
   if (!appointment)
     return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
   if (appointment.status !== "booked")
-    return fail("ALREADY_CANCELLED", "Esa cita ya estaba cancelada.");
+    return fail(
+      "ALREADY_CANCELLED",
+      appointment.status === "no_show" ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.",
+    );
   await setAppointmentStatus(shopId, appointment.id, "cancelled");
   return { ok: true, data: toView({ ...appointment, status: "cancelled" }) };
+}
+
+// ---------------------------------------------------------------------------
+// Panel del dueño (fase 3 de PLAN-SAAS.md)
+// ---------------------------------------------------------------------------
+
+/** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
+export function toPanel(a: Appointment): PanelAppointment {
+  return {
+    id: a.id,
+    barberId: a.barberId,
+    barberName: a.barberName,
+    serviceId: a.serviceId,
+    serviceName: a.serviceName,
+    priceCOP: a.priceCOP,
+    clientName: a.clientName,
+    clientPhone: a.clientPhone,
+    start: formatBogota(a.start),
+    end: formatBogota(a.end),
+    status: a.status,
+  };
+}
+
+/** Agenda de una barbería entre dos fechas (ambas incluidas): barberos, servicios, horario y citas. */
+export async function agenda(shopId: string, from: string, to: string): Promise<AgendaResponse> {
+  const [barbers, services, appointments] = await Promise.all([
+    listBarbers(shopId),
+    listServices(shopId),
+    appointmentsBetween(shopId, bogotaDateTime(from, 0), bogotaDateTime(addDays(to, 1), 0)),
+  ]);
+  return {
+    from,
+    to,
+    businessHours: {
+      days: [...BUSINESS_HOURS.days],
+      open: hhmm(BUSINESS_HOURS.openMin),
+      close: hhmm(BUSINESS_HOURS.closeMin),
+      slotStepMin: BUSINESS_HOURS.slotStepMin,
+    },
+    barbers: barbers.map((b) => ({ id: b.id, name: b.name, workDays: b.workDays })),
+    services: services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, priceCOP: s.priceCOP })),
+    appointments: appointments.map(toPanel),
+  };
+}
+
+/** Cita creada desde el panel (cliente que llama o llega): las MISMAS reglas que una reserva del cliente. */
+export async function reservarDesdePanel(
+  shopId: string,
+  input: Parameters<typeof reservarCita>[1],
+  now: Date = new Date(),
+): Promise<Result<PanelAppointment>> {
+  const result = await reservarCita(shopId, input, now);
+  if (!result.ok) return result;
+  return { ok: true, data: toPanel((await findAppointment(shopId, result.data.id))!) };
+}
+
+/** Cancelar desde el panel: igual que cancelarCita, pero devuelve la cita con ids. */
+export async function cancelarDesdePanel(shopId: string, appointmentId: string): Promise<Result<PanelAppointment>> {
+  const result = await cancelarCita(shopId, { appointmentId });
+  if (!result.ok) return result;
+  return { ok: true, data: toPanel((await findAppointment(shopId, appointmentId))!) };
+}
+
+/** "No vino": solo una cita activa que ya empezó (antes de la hora todavía puede llegar). */
+export async function marcarNoVino(shopId: string, appointmentId: string, now: Date = new Date()): Promise<Result<PanelAppointment>> {
+  const appointment = await findAppointment(shopId, appointmentId);
+  if (!appointment) return fail("NOT_FOUND", `No existe la cita '${appointmentId}'.`);
+  if (appointment.status !== "booked") return fail("ALREADY_CANCELLED", "Esa cita ya está cancelada o cerrada.");
+  if (appointment.start > now) return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
+  await setAppointmentStatus(shopId, appointmentId, "no_show");
+  return { ok: true, data: toPanel({ ...appointment, status: "no_show" }) };
+}
+
+/** 540 -> "09:00" */
+function hhmm(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** "2026-12-31" + 1 → "2027-01-01" (al mediodía UTC para no cruzar de día por la zona horaria). */
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export async function misCitas(

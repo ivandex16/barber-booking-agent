@@ -118,7 +118,7 @@ export const AppointmentResponse = z.object({
   clientPhone: z.string(),
   start: BogotaDateTime,
   end: BogotaDateTime,
-  status: z.enum(["booked", "cancelled"]),
+  status: z.enum(["booked", "cancelled", "no_show"]),
 });
 export type AppointmentResponse = z.infer<typeof AppointmentResponse>;
 
@@ -170,3 +170,47 @@ export const OwnerResponse = z.object({
   shops: z.array(OwnerShopResponse),
 });
 export type OwnerResponse = z.infer<typeof OwnerResponse>;
+
+// ---------------------------------------------------------------------------
+// Panel: agenda (fase 3 de PLAN-SAAS.md). Todas bajo /panel/api/shops/:slug (sesión de dueño).
+// ---------------------------------------------------------------------------
+
+export const AppointmentStatus = z.enum(["booked", "cancelled", "no_show"]);
+export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
+
+/** Una cita en la agenda: con ids (para las acciones) además de los nombres. */
+export const PanelAppointment = z.object({
+  id: z.string().regex(/^A\d+$/),
+  barberId: z.string(),
+  barberName: z.string(),
+  serviceId: z.string(),
+  serviceName: z.string(),
+  priceCOP: z.number().int(),
+  clientName: z.string(),
+  clientPhone: z.string(),
+  start: BogotaDateTime,
+  end: BogotaDateTime,
+  status: AppointmentStatus,
+});
+export type PanelAppointment = z.infer<typeof PanelAppointment>;
+
+/** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
+export const AgendaQuery = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((q) => q.to >= q.from, "to debe ser igual o posterior a from")
+  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= 31, "Máximo 31 días");
+export type AgendaQuery = z.infer<typeof AgendaQuery>;
+
+export const AgendaResponse = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  businessHours: CatalogResponse.shape.businessHours,
+  barbers: z.array(z.object({ id: z.string(), name: z.string(), workDays: z.array(z.number().int().min(0).max(6)) })),
+  services: z.array(z.object({ id: z.string(), name: z.string(), durationMin: z.number().int().positive(), priceCOP: z.number().int() })),
+  appointments: z.array(PanelAppointment),
+});
+export type AgendaResponse = z.infer<typeof AgendaResponse>;
+
+/** POST …/appointments → 201 PanelAppointment. Cita creada por el dueño (cliente que llama o llega). */
+export const PanelBookingBody = ReservarCitaArgs;
+export type PanelBookingBody = z.infer<typeof PanelBookingBody>;
