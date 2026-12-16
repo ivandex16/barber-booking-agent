@@ -727,6 +727,34 @@ Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop
 
 ---
 
+## SaaS · Fase 1b: Row Level Security (rama `feat/saas-rls`)
+
+**Por qué hacía falta un rol nuevo.** En Neon, el usuario de la base (`neondb_owner`) tiene `BYPASSRLS`, y además es el dueño de las tablas: las políticas no le aplican. Si la API siguiera consultando con él, RLS no protegería nada.
+
+**Qué se hizo**
+
+- `db/05-rls.sql`:
+  - Rol `app_user` (`NOLOGIN`, sin `BYPASSRLS`, no es dueño de nada) con permisos solo sobre las tablas de datos. El usuario de la API puede cambiar a ese rol (`GRANT app_user TO CURRENT_USER`).
+  - `current_shop_id()`: lee `app.shop_id` de la transacción (NULL si no está).
+  - RLS activado en `barbers`, `services`, `appointments` y `booking_sessions` con la política `shop_isolation`: `USING` (qué filas se ven) y `WITH CHECK` (qué filas se pueden escribir).
+- `withShop(shopId, fn)` en `db.ts`: abre una transacción, `SET LOCAL ROLE app_user` y `set_config('app.shop_id', shopId, true)`, corre `fn`, y COMMIT (o ROLLBACK si algo lanza un error). Todas las funciones de datos de una barbería pasan por aquí.
+- Sesiones: la única consulta fuera de RLS es "¿de qué barbería es este token?" (`sessionShop`); el resto de leer y usar el enlace corre dentro de `withShop` con la barbería del enlace.
+- Neon (rama `develop`): migración 05 aplicada y probada (con `app_user` y sin barbería se ven 0 barberos; con Filo, 3).
+
+**Decisiones**
+
+- **Todo `LOCAL` a la transacción:** el pooler de Neon (PgBouncer en modo transacción) reparte cada transacción en una conexión distinta. Un `SET ROLE` de sesión se perdería o, peor, se le quedaría a la petición de otra barbería.
+- **Falla cerrado:** sin `app.shop_id`, las políticas comparan con NULL y no devuelven nada.
+- **Una sola ida a Postgres** para abrir la transacción: `BEGIN; SET LOCAL ROLE …; SELECT set_config(…)` va en un texto. Por eso el `shopId` se valida como uuid antes de meterlo.
+- **Las migraciones, la limpieza de la demo y las pruebas** siguen como dueño de las tablas (sin RLS), igual que cualquier tarea de administración.
+- **Límite honesto:** RLS protege de olvidos en el código, no de alguien que ya puede ejecutar SQL arbitrario con el usuario dueño (podría hacer `RESET ROLE`). Contra eso están las consultas parametrizadas y no exponer ese usuario.
+
+**Pruebas:** `tests/rls.test.ts` escribe a propósito consultas **sin** `WHERE shop_id`: SELECT, UPDATE y DELETE solo tocan la barbería de la transacción; escribir o mover filas a otra barbería da 42501; ROLLBACK si algo falla; falla cerrado sin barbería; `shopId` que no es uuid se rechaza; la conexión vuelve limpia al Pool; el flujo con enlace y reservas simultáneas funciona. Más una **prueba de arquitectura**: si alguien agrega un `pool.query` fuera de las funciones permitidas, falla.
+
+**Para tu base local (Docker):** igual que con la 04, `docker compose down -v && docker compose up -d`.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

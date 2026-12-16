@@ -13,8 +13,8 @@ import {
   insertAppointment,
   listBarbers,
   listServices,
-  pool,
   setAppointmentStatus,
+  withShop,
   type Appointment,
   type Weekday,
 } from "./db";
@@ -95,12 +95,9 @@ export async function hayCruce(
   
   `;
 
-  const { rows } = await pool.query<{ cruce: boolean }>(sql, [
-    shopId,
-    barberId,
-    start,
-    end,
-  ]);
+  const { rows } = await withShop(shopId, (db) =>
+    db.query<{ cruce: boolean }>(sql, [shopId, barberId, start, end]),
+  );
   return rows[0]!.cruce;
 }
 
