@@ -105,8 +105,10 @@ describe("restricciones de las tablas nuevas (03-whatsapp.sql)", () => {
       used_at: null,
       ...overrides,
     };
+    // Desde db/04-shops.sql cada sesión es de una barbería: la de la demo ('filo').
     return pool.query(
-      `INSERT INTO booking_sessions (token, client_phone, expires_at, used_at) VALUES ($1, $2, $3, $4)`,
+      `INSERT INTO booking_sessions (token, shop_id, client_phone, expires_at, used_at)
+       VALUES ($1, (SELECT id FROM shops WHERE slug = 'filo'), $2, $3, $4)`,
       [s.token, s.client_phone, s.expires_at, s.used_at],
     );
   };

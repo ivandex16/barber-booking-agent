@@ -855,3 +855,32 @@ A esto se le llama **guardrails** o *defense in depth* contra **prompt injection
 **Pregunta de entrevista.** *"¿Cómo expones una demo con IA en internet sin que te cueste una fortuna?"* → Identidad del lado del servidor (cookie firmada o sesión), límite por usuario (429), presupuesto global con degradación (sin IA cuando se acaba), entradas cortas, memoria acotada y datos de prueba que se limpian solos.
 
 **Para leer más:** [MDN: Set-Cookie](https://developer.mozilla.org/es/docs/Web/HTTP/Headers/Set-Cookie) · [MDN: 429 Too Many Requests](https://developer.mozilla.org/es/docs/Web/HTTP/Status/429).
+
+## 30. Multi-tenant: varias empresas en una misma base ⭐
+
+**El problema.** Un SaaS atiende a muchos clientes (aquí, barberías) con el mismo código. Cada uno debe ver **solo lo suyo**. Hay tres formas clásicas:
+
+| Modelo | Cómo | A favor | En contra |
+|---|---|---|---|
+| Una base por cliente | `barberia_filo`, `barberia_norte`… | Aislamiento total | Caro, y cada migración se corre N veces |
+| Un esquema por cliente | `filo.barbers`, `norte.barbers` | Aislamiento bueno | Igual de difícil de migrar; Postgres sufre con miles de esquemas |
+| **Tablas compartidas con `shop_id`** | Una columna en cada tabla | Barato y una sola migración | Hay que filtrar SIEMPRE (si se olvida, se filtran datos) |
+
+Elegimos el tercero y lo blindamos en capas:
+
+1. **Código:** cada función recibe `shopId` y cada consulta lleva `WHERE shop_id = $1`.
+2. **Llaves compuestas** `(shop_id, id)`: la base impide que una cita apunte al barbero de otra barbería, aunque el código se equivoque.
+3. **Row Level Security** (siguiente rama): la base filtra sola según la barbería de la transacción.
+
+**Detalles que muestran experiencia**
+
+- **Ids legibles por cliente** (`A001` en cada barbería) con un contador por fila y un trigger, en vez de una secuencia global: el `UPDATE ... RETURNING` bloquea la fila de la barbería, así dos inserciones simultáneas no repiten número.
+- **Las restricciones también son por cliente:** el `EXCLUDE` anti-cruce incluye `shop_id`; sin eso, el `carlos` de una barbería bloquearía la agenda del `carlos` de otra.
+- **Migrar sin romper:** agregar la columna como opcional → llenarla → volverla `NOT NULL`. Así la migración funciona con datos que ya existen.
+- **Validación dinámica:** un `z.enum(['carlos', ...])` fijo no sirve cuando cada cliente tiene sus datos: Zod valida la forma y la base dice si existe.
+
+**Ejercicio.** En `tests/shops.test.ts`, agrega una prueba: un cliente de Norte con el mismo celular que uno de Filo pregunta "mis citas" por la API con `?shop=norte`. ¿Qué debe ver?
+
+**Pregunta de entrevista.** *"¿Cómo diseñarías una base de datos para un SaaS con muchos clientes?"* → Comparar los tres modelos, elegir tablas compartidas por costo y operación, y explicar las capas de protección: `tenant_id` en toda consulta, llaves compuestas, RLS en la base, y pruebas con dos clientes en cada funcionalidad.
+
+**Para leer más:** [AWS: Multi-tenant SaaS partitioning models for PostgreSQL](https://docs.aws.amazon.com/prescriptive-guidance/latest/saas-multitenant-managed-postgresql/partitioning-models.html) · [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).

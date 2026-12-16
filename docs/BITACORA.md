@@ -701,10 +701,37 @@ Guía paso a paso en [`DESPLIEGUE.md`](./DESPLIEGUE.md). Neon (Postgres) + Rende
 
 ---
 
+## SaaS · Fase 1a: barberías (rama `feat/saas-shops`)
+
+Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop`; `main` (la demo) no cambia.
+
+**Qué se hizo**
+
+- `db/04-shops.sql`: tabla `shops` (slug, nombre, zona horaria, contador de citas). Todo lo existente pasa a la barbería `filo`.
+  - `shop_id` obligatorio en `barbers`, `services`, `appointments` y `booking_sessions`.
+  - Llaves compuestas `(shop_id, id)`: cada barbería puede tener su `carlos` y su `A001`. Las llaves foráneas incluyen `shop_id`, así una cita **no puede** apuntar al barbero de otra barbería (lo impide Postgres, error 23503).
+  - Id de cita por barbería: un trigger toma el siguiente número de `shops.appointment_seq` (adiós a la secuencia global). El `UPDATE` bloquea la fila de la barbería un instante, así dos reservas simultáneas no repiten número.
+  - El `EXCLUDE` anti-cruce ahora es `(shop_id, barber_id, horario)`.
+- Código: todas las funciones de `db.ts`, `booking.service.ts`, `catalog.service.ts` y `sessions.service.ts` reciben `shopId` y todas las consultas filtran por `shop_id`. Herramientas del agente, MCP y scripts igual.
+- `src/api/shops.ts`: buscar barbería por slug y la barbería por defecto (`DEFAULT_SHOP_SLUG`, `filo`), guardada en memoria.
+- API: `?shop=<slug>` en las rutas públicas (404 `SHOP_NOT_FOUND` si no existe). Las sesiones no lo necesitan: el enlace guarda su barbería y solo reserva en ella.
+- `schemas.ts`: `BarberId`/`ServiceId` dejaron de ser `z.enum([...])` fijos (era deuda técnica): ahora Zod revisa la **forma** (slug) y si existe en esa barbería lo decide el servicio (`NOT_FOUND`).
+- WhatsApp, agente y MCP atienden la barbería por defecto hasta la fase 6.
+- Neon: rama `develop` (copia de producción) con la migración 04 aplicada. La demo de `main` sigue con su base intacta.
+
+**Pruebas:** `tests/shops.test.ts` crea una segunda barbería ("Norte") con su propio `carlos` y `corte`: catálogo separado, mismo barbero y hora en las dos sin cruce, numeración A001 en cada una (también con reservas simultáneas), un barbero de Filo no sirve en Norte, mis citas/cancelar no cruzan de barbería, la llave foránea lo impide en la base, un enlace de Norte reserva en Norte, y la API con `?shop=`. Las pruebas existentes se adaptaron (reciben la barbería `filo`).
+
+**Para tu base local (Docker):** la migración 04 no corre sola en un volumen que ya existe. Lo más simple: `docker compose down -v && docker compose up -d` (borra las citas de prueba locales y crea todo de nuevo con 01–04).
+
+**Siguiente:** `feat/saas-rls` — Row Level Security para que, aunque una consulta olvide el `WHERE shop_id`, la base no devuelva filas de otra barbería.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
-- `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
+- ~~`BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`~~ → resuelto en `feat/saas-shops` (slug por barbería).
+- `DATABASE_URL` de producción con `sslmode=require`: `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).

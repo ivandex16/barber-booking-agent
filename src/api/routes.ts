@@ -4,7 +4,7 @@
 // 3) traduce el resultado a HTTP (status + JSON).
 // Ninguna regla de negocio vive aquí.
 
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   type AppointmentView,
@@ -19,6 +19,7 @@ import { pool } from "./db";
 import { catalogo } from "./catalog.service";
 import { httpStatusFor } from "./http-errors";
 import { leerSesion, reservarConSesion, type SessionResult } from "./sessions.service";
+import { findShopBySlug, getDefaultShop } from "./shops";
 import {
   CancelarCitaArgs,
   ListarHorariosArgs,
@@ -47,6 +48,20 @@ function send<T>(res: Response, result: SessionResult<T>, okStatus = 200): void 
   }
 }
 
+/**
+ * La barbería de la petición: ?shop=<slug>, o la de por defecto (DEFAULT_SHOP_SLUG).
+ * Si el slug no existe responde 404 y devuelve null. Las rutas de sesión no la usan: la sesión ya sabe su barbería.
+ */
+async function shopFor(req: Request, res: Response): Promise<string | null> {
+  const slug = typeof req.query.shop === "string" ? req.query.shop : undefined;
+  const shop = slug ? await findShopBySlug(slug) : await getDefaultShop();
+  if (!shop) {
+    res.status(404).json({ error: "SHOP_NOT_FOUND", message: `No existe la barbería '${slug}'.` });
+    return null;
+  }
+  return shop.id;
+}
+
 export interface RouterOptions {
   /**
    * Se llama DESPUÉS de responder 201 a una reserva hecha con un enlace de WhatsApp (A5):
@@ -64,42 +79,55 @@ export function createRouter(options: RouterOptions = {}): Router {
     res.json({ status: "ok" });
   });
 
-  router.get("/barbers", async (_req, res) => {
-    const result = await listarBarberosYServicios();
+  // Todas aceptan ?shop=<slug> (sin él, la barbería por defecto).
+  router.get("/barbers", async (req, res) => {
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    const result = await listarBarberosYServicios(shopId);
     res.json(result.data);
   });
 
   // Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
-  router.get("/catalog", async (_req, res) => {
-    res.json(await catalogo());
+  router.get("/catalog", async (req, res) => {
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    res.json(await catalogo(shopId));
   });
 
   // GET /slots?barberId=carlos&serviceId=corte&date=2026-12-15
   router.get("/slots", async (req, res) => {
     const args = parse(ListarHorariosArgs, req.query, res);
     if (!args) return;
-    send(res, await listarHorarios(args));
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    send(res, await listarHorarios(shopId, args));
   });
 
   // POST /appointments  { barberId, serviceId, start, clientName, clientPhone }
   router.post("/appointments", async (req, res) => {
     const args = parse(ReservarCitaArgs, req.body, res);
     if (!args) return;
-    send(res, await reservarCita(args), 201);
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    send(res, await reservarCita(shopId, args), 201);
   });
 
   // GET /appointments?clientPhone=3001234567
   router.get("/appointments", async (req, res) => {
     const args = parse(MisCitasArgs, req.query, res);
     if (!args) return;
-    send(res, await misCitas(args));
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    send(res, await misCitas(shopId, args));
   });
 
   // POST /appointments/A001/cancel  (no es DELETE: la cita no se borra, queda como 'cancelled')
   router.post("/appointments/:appointmentId/cancel", async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
-    send(res, await cancelarCita(args));
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    send(res, await cancelarCita(shopId, args));
   });
 
   // ---------------------------------------------------------------------------

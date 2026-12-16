@@ -26,13 +26,14 @@ const fail = (code: ErrorCode | SessionErrorCode, message: string) =>
   ({ ok: false, code, message }) as const;
 
 interface SessionRow {
+  shopId: string;
   clientPhone: string;
   clientName: string | null;
   expiresAt: Date;
   usedAt: Date | null;
 }
 
-const SESSION_COLUMNS = `client_phone AS "clientPhone", client_name AS "clientName",
+const SESSION_COLUMNS = `shop_id AS "shopId", client_phone AS "clientPhone", client_name AS "clientName",
                          expires_at AS "expiresAt", used_at AS "usedAt"`;
 
 /** El nombre del perfil de WhatsApp puede venir vacío, con espacios o con 1 letra. */
@@ -49,8 +50,9 @@ function checkUsable(row: SessionRow | undefined, now: Date) {
   return null;
 }
 
-/** Crea una sesión para un cliente. La llama el bot de WhatsApp (tarea A4). */
+/** Crea una sesión para un cliente de una barbería. La llama el bot de WhatsApp (tarea A4). */
 export async function crearSesion(
+  shopId: string,
   input: { clientPhone: string; clientName?: string | null },
   now: Date = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
@@ -59,9 +61,9 @@ export async function crearSesion(
   // created_at = now (no NOW() de Postgres): así las pruebas pueden crear sesiones "del pasado"
   // y el CHECK expires_at > created_at se sigue cumpliendo.
   await pool.query(
-    `INSERT INTO booking_sessions (token, client_phone, client_name, expires_at, created_at)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [token, input.clientPhone, cleanName(input.clientName), expiresAt, now],
+    `INSERT INTO booking_sessions (token, shop_id, client_phone, client_name, expires_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [token, shopId, input.clientPhone, cleanName(input.clientName), expiresAt, now],
   );
   return { token, expiresAt };
 }
@@ -105,7 +107,9 @@ export async function reservarConSesion(
     }
 
     // Las reglas de negocio siguen en booking.service.ts (horario, pasado, cruces).
+    // La barbería sale de la sesión: el enlace solo sirve para reservar en la barbería que lo creó.
     const result = await reservarCita(
+      row!.shopId,
       {
         ...body,
         clientName: row!.clientName ?? FALLBACK_CLIENT_NAME,

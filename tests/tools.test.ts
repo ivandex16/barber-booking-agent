@@ -3,6 +3,12 @@
 
 import { executeTool, validateArgs } from "../src/agent/tools";
 import { countAppointments, resetDb } from "../src/api/db";
+import { filoShopId } from "./setup/shop";
+
+let SHOP: string; // la barbería de la demo ('filo')
+beforeAll(async () => {
+  SHOP = await filoShopId();
+});
 
 const MARTES = "2026-12-01";
 const RESERVA_OK = {
@@ -41,9 +47,17 @@ const casos: [string, string, unknown, boolean][] = [
     false,
   ],
   [
-    "barbero inventado",
+    // Cada barbería tiene sus barberos (plan SaaS): Zod solo revisa la forma del id.
+    // Si 'pedro' existe lo decide el servicio (NOT_FOUND), no el esquema.
+    "barbero con id bien formado (existe o no lo dice el servicio)",
     "listarHorarios",
     { barberId: "pedro", serviceId: "corte", date: MARTES },
+    true,
+  ],
+  [
+    "id de barbero mal formado",
+    "listarHorarios",
+    { barberId: "Pedro Pérez", serviceId: "corte", date: MARTES },
     false,
   ],
   ["reserva valida", "reservarCita", RESERVA_OK, true],
@@ -77,7 +91,7 @@ describe("executeTool", () => {
   beforeEach(() => resetDb());
 
   test("si la validación falla, no llega al servicio: no se crea ninguna cita", async () => {
-    const out = await executeTool("reservarCita", {
+    const out = await executeTool(SHOP, "reservarCita", {
       ...RESERVA_OK,
       clientPhone: "12345",
     });
