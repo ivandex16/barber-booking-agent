@@ -1,0 +1,101 @@
+# Plan SaaS: cada barbería administra la suya
+
+Objetivo: convertir la demo de una barbería (Filo Barber Club) en un producto para **muchas barberías**. Cada dueño entra a un panel, como en WordPress, y administra su barbería sin tocar código: barberos y sus fotos, servicios y precios, horarios, días libres, datos del negocio y la agenda del día.
+
+> Versión 1 (16 dic 2026). Decisiones ya tomadas con Ivan: **varias barberías** (SaaS), **login del dueño con correo+contraseña o con código por WhatsApp** (el dueño elige), y **la demo actual queda desplegada en `main`** mientras esto se construye aparte.
+
+---
+
+## 0. Ramas y despliegue
+
+- `main` = la demo desplegada (Render + Vercel + Neon). Solo recibe cosas terminadas.
+- `develop` = integración del SaaS. Cada tarea sale de `develop` en su propia rama (`feat/saas-…`) y vuelve por PR a `develop`, con CI en verde.
+- Cuando el SaaS esté **100 % funcional**, `develop` → `main` en un PR grande, con su migración de datos.
+- Base de datos para probar: una **rama de Neon** (`develop`) copiada de la de producción. Se puede borrar y volver a crear sin tocar la demo.
+
+## 1. Punto de partida: lo que hoy es "de una sola barbería"
+
+| Qué | Dónde está fijo hoy |
+|---|---|
+| Barberos y servicios | Tablas sin dueño; `BarberId`/`ServiceId` son `z.enum([...])` fijos en `src/api/schemas.ts` |
+| Horario (mar–sáb, 9:00–19:00, bloques de 10 min) | Constantes en `src/api/db.ts` y textos en `booking.service.ts` |
+| Días que trabaja cada barbero | `barbers.work_days` (sin horas por barbero ni ausencias) |
+| Nombre, dirección, horario en texto | Variables `BARBERSHOP_*` (`barbershopFromEnv` en `bot.ts`) |
+| Marca de la web (nombre, colores, fotos) | `web/src/config.ts`, `web/src/theme/`, `web/public/img/` |
+| WhatsApp | Un solo número (`WHATSAPP_PHONE_NUMBER_ID`) |
+| Ids de citas | Secuencia global `A001, A002…` |
+
+## 2. Decisiones de arquitectura
+
+1. **Una base, una columna `shop_id` en cada tabla** (multi-tenant con esquema compartido). Es lo más simple de operar en Neon gratis; un esquema o una base por barbería no escala en costo ni en migraciones.
+2. **Row Level Security (RLS) en Postgres como segunda barrera.** El código filtra por `shop_id`, y además la base lo exige: cada consulta corre dentro de una transacción con `SET LOCAL app.shop_id = '…'`, y las políticas solo dejan ver las filas de esa barbería. Si un día se olvida un `WHERE`, la base no deja filtrar datos de otra barbería. La API se conecta con un rol **sin** `BYPASSRLS`; las migraciones, con el dueño.
+3. **Cómo se sabe de qué barbería es cada petición:**
+   - Web pública: por el **slug** en la URL (`/b/filo/reservar?t=…`). El token de la sesión también apunta a la barbería, y la API verifica que coincidan.
+   - WhatsApp: por el `phone_number_id` que llega en el webhook (cada barbería, su número).
+   - Panel: por la **sesión del dueño** (cookie), nunca por un dato que mande el navegador.
+4. **Ids:** las barberías usan `uuid`; barberos y servicios pasan a `uuid` (el slug `carlos` queda como dato, no como llave). Las citas mantienen un código legible por barbería (`A001` por barbería, con un contador por `shop_id`).
+5. **Validación dinámica:** los `z.enum` fijos se reemplazan por "existe en esta barbería y está activo", consultando la base.
+6. **El panel vive en la misma web** (`web/`), en rutas `/panel/*`, con un enrutador. Comparte componentes, tema y el contrato de Zod.
+7. **Sin dependencias pesadas para auth:** contraseñas con `scrypt` de `node:crypto`, sesiones en la tabla `owner_sessions` con cookie httpOnly firmada (como la demo pública). Se evalúa una librería (Better Auth) solo si el alcance crece.
+8. **Fotos y logo:** almacenamiento de objetos externo (Cloudflare R2 o Cloudinary; se decide en la fase 5), con subida firmada directo desde el navegador.
+
+## 3. Fases
+
+Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` en verde.
+
+### Fase 1 — Barberías (tenants) y RLS
+- Tabla `shops` (`id`, `slug` único, `name`, `timezone`, `created_at`).
+- `shop_id` en `barbers`, `services`, `appointments`, `booking_sessions`, `whatsapp_inbound`; índices y llaves foráneas que incluyen `shop_id`; el `EXCLUDE` anti-cruce también por barbería.
+- Migración que crea "Filo Barber Club" y le asigna todo lo existente (la demo sigue igual).
+- RLS: políticas por tabla, rol `app_user`, helper `withShop(shopId, fn)` que abre la transacción y hace `SET LOCAL`.
+- Todo `booking.service` / `sessions.service` recibe el `shopId`.
+- Pruebas: datos de dos barberías; ninguna consulta ve las filas de la otra, ni siquiera sin `WHERE`.
+- (Mismo PR) `.vscode/` al `.gitignore`.
+
+### Fase 2 — Cuentas de dueño (correo + contraseña)
+- Tablas `owners`, `shop_members` (dueño ↔ barbería, rol `owner`/`staff`), `owner_sessions`.
+- Registro, login, logout, "olvidé mi contraseña" (enlace por correo; proveedor de correo a decidir: Resend o similar).
+- Límite de intentos de login (429), cookie httpOnly + SameSite + Secure.
+- Middleware `requireOwner` → pone `shopId` desde la sesión.
+
+### Fase 3 — Panel: agenda
+- Enrutador en la web y layout del panel (`/panel`).
+- Agenda del día y de la semana por barbero; crear cita a mano (cliente que llama), cancelar, marcar "no vino".
+- Endpoints `/panel/api/appointments?from&to` con la misma validación del contrato.
+
+### Fase 4 — Barberos, horarios y ausencias
+- CRUD de barberos (nombre, especialidad, activo/inactivo).
+- Horario por barbero y por día (`barber_hours`: día, desde, hasta; varios tramos), y ausencias (`barber_time_off`: vacaciones, cita médica).
+- **Reescribir la disponibilidad**: hoy usa un horario fijo; pasa a calcularse con horario del barbero − ausencias − citas.
+- El agente y el MCP usan la misma disponibilidad (sin cambios en sus herramientas).
+
+### Fase 5 — Servicios, datos del negocio y marca
+- CRUD de servicios (duración, precio, descripción, qué barberos lo hacen).
+- Datos de la barbería: dirección, mapa, teléfono, horario en texto, redes.
+- Marca: logo, colores (los temas actuales como punto de partida), fotos de barberos y servicios → almacenamiento de objetos.
+- La web pública lee todo esto de la API según el slug (adiós `config.ts` fijo).
+
+### Fase 6 — WhatsApp por barbería y login con código
+- Tabla `shop_whatsapp` (phone_number_id, token cifrado, estado). El webhook resuelve la barbería por `phone_number_id`.
+- Conectar el número de cada barbería: **Embedded Signup** de Meta (requiere ser *Tech Provider*; trámite de verificación de negocio).
+- Login del dueño con **código por WhatsApp** (plantilla de autenticación, que es de pago por mensaje).
+- La demo pública sigue funcionando por barbería (simulador con `shop_id`).
+
+### Fase 7 — Alta de barberías y cobro
+- Registro de una barbería nueva en pasos (datos → barberos → servicios → horario → listo), con datos de ejemplo.
+- Plan de pago (Wompi o Mercado Pago para Colombia; Stripe si es internacional): prueba gratis, suscripción mensual, bloqueo suave al vencer.
+- Página de inicio del producto (landing) y términos/privacidad.
+
+## 4. Riesgos y cómo se cuidan
+
+| Riesgo | Cuidado |
+|---|---|
+| Ver datos de otra barbería | `shop_id` en todo + RLS + pruebas con dos barberías en cada fase |
+| Romper la demo de `main` | Todo en `develop` y una rama de Neon aparte; `main` solo al final |
+| Migración de datos de la demo | Migración probada en una copia (rama de Neon) antes de `main` |
+| Costos de WhatsApp (plantillas) y Meta Tech Provider | Fase 6 al final; mientras tanto el login con correo funciona solo |
+| Alcance que crece | Una fase = un conjunto de PRs pequeños; nada de la fase siguiente hasta cerrar la actual |
+
+## 5. Siguiente paso
+
+Fase 1, primera rama: `feat/saas-shops` desde `develop` → tabla `shops`, `shop_id` en las tablas, migración de la demo y pruebas. RLS va en una segunda rama (`feat/saas-rls`) para revisarla aparte.
