@@ -64,6 +64,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - Middleware `requireOwner` → pone `shopId` desde la sesión.
 
 ### Fase 3 — Panel: agenda
+> ✅ Hecha en `feat/saas-panel-agenda` (API + pantallas: entrar, registro, olvidé/restablecer, agenda día/semana, detalle, nueva cita, "no vino").
+
 - Enrutador en la web y layout del panel (`/panel`).
 - Agenda del día y de la semana por barbero; crear cita a mano (cliente que llama), cancelar, marcar "no vino".
 - Endpoints `/panel/api/appointments?from&to` con la misma validación del contrato.

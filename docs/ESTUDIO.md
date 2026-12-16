@@ -931,3 +931,21 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cookies o JWT en localStorage para la sesión de una app web?"* → Cookie `HttpOnly` + `Secure` + `SameSite` con sesión en el servidor: el JavaScript no puede robarla, se puede revocar al instante (logout, cambio de contraseña) y el servidor guarda solo su hash. El JWT en localStorage queda expuesto a XSS y no se puede revocar sin estado extra. JWT tiene sentido entre servicios o en APIs para terceros.
 
 **Para leer más:** [OWASP: Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) · [OWASP: Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+## 33. Una app, dos mundos: rutas, sesión y caché en el frontend
+
+**1. Router con tipos.** Con TanStack Router las rutas se declaran en código y TypeScript las conoce: `navigate({ to: "/panel/$slug/agenda", params: { slug } })` falla al compilar si la ruta no existe o falta un parámetro. `validateSearch` valida los `?parámetros` con Zod, igual que la API valida sus entradas.
+
+**2. El estado que importa va en la URL.** El día y la vista de la agenda (`?dia=2026-12-15&vista=semana`) no viven en un `useState`: así funcionan el botón atrás, recargar la página y compartir el enlace.
+
+**3. La web no maneja la sesión.** La cookie es `httpOnly`: el JavaScript no la ve. La web solo pregunta `/auth/me`: si responde 401, manda a `/panel/entrar?next=…` y después de entrar vuelve a donde estaba.
+
+**4. Caché y seguridad.** TanStack Query guarda respuestas en memoria. Al cerrar sesión hay que borrarla (`queryClient.clear()`), o el siguiente que use ese navegador vería la agenda del anterior. Después de crear o cancelar, se invalida la agenda para pedirla de nuevo (`invalidateQueries`), y se refresca sola cada minuto porque otros canales (WhatsApp, la web) también crean citas.
+
+**5. Las reglas viven en el servidor.** El panel no decide si una hora está libre: le pide al servidor las horas libres (`/slots`) y el servidor vuelve a revisar todo al guardar. El frontend valida para dar errores rápidos, no para proteger.
+
+**Ejercicio.** En la vista del día, agrega un aviso cuando una cita `booked` ya terminó hace más de 15 minutos y nadie marcó "no vino" (pista: compara `minutesOf(a.end)` con `nowMinutesInBogota()`).
+
+**Pregunta de entrevista.** *"¿Dónde guardas el estado en una app React: useState, contexto, URL o caché del servidor?"* → Lo que viene del servidor, en una caché de servidor (TanStack Query) con invalidación; lo que define "qué estoy viendo" y debe sobrevivir a recargar o compartirse, en la URL; lo que es efímero de un componente (un modal abierto), en `useState`; contexto solo para lo global que no viene del servidor (tema).
+
+**Para leer más:** [TanStack Router: Search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [TanStack Query: Query invalidation](https://tanstack.com/query/latest/docs/framework/react/guides/query-invalidation).

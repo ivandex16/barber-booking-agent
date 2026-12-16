@@ -1,11 +1,6 @@
-import { ThemeSwitcher } from "./dev/ThemeSwitcher";
-import { Wizard } from "./wizard/Wizard";
+import { RouterProvider } from "@tanstack/react-router";
+import { router } from "./router";
 
 export function App() {
-  return (
-    <div className="mx-auto min-h-dvh max-w-[var(--content-max)] bg-bg">
-      <Wizard />
-      {import.meta.env.DEV && <ThemeSwitcher />}
-    </div>
-  );
+  return <RouterProvider router={router} />;
 }

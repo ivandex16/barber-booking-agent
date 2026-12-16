@@ -3,6 +3,7 @@
 
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
+import { createPanelRouter } from "./panel.routes";
 import { createRouter, type RouterOptions } from "./routes";
 
 export interface AppOptions extends RouterOptions {
@@ -23,6 +24,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(createRouter({ onSessionBooked: options.onSessionBooked }));
   app.use(createAuthRouter(options.auth));
+  app.use(createPanelRouter());
 
   // Ruta que no existe.
   app.use((_req: Request, res: Response) => {
