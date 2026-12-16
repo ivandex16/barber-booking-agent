@@ -5,6 +5,12 @@
 import { ApiError, type GoogleGenAI } from '@google/genai';
 import { BookingAgent, MAX_STEPS, type AgentOptions } from '../src/agent/agent';
 import { countAppointments, findAppointment, resetDb } from '../src/api/db';
+import { filoShopId } from './setup/shop';
+
+let SHOP: string; // la barbería de la demo ('filo')
+beforeAll(async () => {
+  SHOP = await filoShopId();
+});
 
 const NOW = new Date('2026-11-30T12:00:00-05:00'); // lunes, mediodía en Bogotá
 const MARTES = '2026-12-01';
@@ -101,7 +107,7 @@ describe('confirmación humana', () => {
 
     expect(confirm.mock.calls[0][0]).toContain('Vas a RESERVAR');
     expect(await countAppointments()).toBe(1);
-    expect(await findAppointment('A001')).toMatchObject({ id: 'A001', barberId: 'carlos', status: 'booked' });
+    expect(await findAppointment(SHOP, 'A001')).toMatchObject({ id: 'A001', barberId: 'carlos', status: 'booked' });
   });
 });
 
@@ -191,7 +197,7 @@ describe('opciones del canal (A7: WhatsApp)', () => {
     );
     await agent.send('reserva');
     expect(confirm.mock.calls[0][0]).toContain('3119998877');
-    expect((await findAppointment('A001'))?.clientPhone).toBe('3119998877');
+    expect((await findAppointment(SHOP, 'A001'))?.clientPhone).toBe('3119998877');
   });
 
   test('onToolResult recibe el resultado; si falla, el agente sigue', async () => {

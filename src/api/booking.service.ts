@@ -1,6 +1,7 @@
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
+// Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
 import {
   appointmentsByPhone,
@@ -78,6 +79,7 @@ function toView(a: Appointment): AppointmentView {
  * Es la misma lógica de tu versión en memoria, pero ahora la pregunta se la hacemos a Postgres.
  */
 export async function hayCruce(
+  shopId: string,
   barberId: string,
   start: Date,
   end: Date,
@@ -87,13 +89,14 @@ export async function hayCruce(
   const sql = `
     SELECT EXISTS (
       SELECT 1 FROM appointments
-        WHERE status = 'booked' and
-        barber_id=$1 and $2 < end_at and $3 > start_at
+        WHERE status = 'booked' and shop_id = $1 and
+        barber_id=$2 and $3 < end_at and $4 > start_at
     )AS cruce
   
   `;
 
   const { rows } = await pool.query<{ cruce: boolean }>(sql, [
+    shopId,
     barberId,
     start,
     end,
@@ -144,10 +147,10 @@ function dentroDeHorario(
 // Funciones públicas (las que usan las herramientas del agente)
 // ---------------------------------------------------------------------------
 
-export async function listarBarberosYServicios() {
+export async function listarBarberosYServicios(shopId: string) {
   const [barbers, services] = await Promise.all([
-    listBarbers(),
-    listServices(),
+    listBarbers(shopId),
+    listServices(shopId),
   ]);
   return {
     ok: true as const,
@@ -171,20 +174,22 @@ export async function listarBarberosYServicios() {
 
 /** Horarios de inicio libres para un barbero, un servicio y una fecha 'YYYY-MM-DD'. */
 export async function listarHorarios(
+  shopId: string,
   input: { barberId: string; serviceId: string; date: string },
   now: Date = new Date(),
 ): Promise<
   Result<{ date: string; barber: string; service: string; slots: string[] }>
 > {
-  const barber = await findBarber(input.barberId);
+  const barber = await findBarber(shopId, input.barberId);
   if (!barber)
     return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = await findService(input.serviceId);
+  const service = await findService(shopId, input.serviceId);
   if (!service)
     return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
 
   // Una sola consulta con las citas del día, en vez de preguntarle a Postgres por cada horario.
   const citasDelDia = await bookedForBarber(
+    shopId,
     barber.id,
     bogotaDateTime(input.date, BUSINESS_HOURS.openMin),
     bogotaDateTime(input.date, BUSINESS_HOURS.closeMin),
@@ -215,6 +220,7 @@ export async function listarHorarios(
 }
 
 export async function reservarCita(
+  shopId: string,
   input: {
     barberId: string;
     serviceId: string;
@@ -224,10 +230,10 @@ export async function reservarCita(
   },
   now: Date = new Date(),
 ): Promise<Result<AppointmentView>> {
-  const barber = await findBarber(input.barberId);
+  const barber = await findBarber(shopId, input.barberId);
   if (!barber)
     return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = await findService(input.serviceId);
+  const service = await findService(shopId, input.serviceId);
   if (!service)
     return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
 
@@ -241,7 +247,7 @@ export async function reservarCita(
     return fail("IN_PAST", "No se puede reservar en el pasado."); // regla 3
   const fueraDeHorario = dentroDeHorario(barber.workDays, start, end); // regla 1
   if (fueraDeHorario) return fail("OUTSIDE_HOURS", fueraDeHorario);
-  if (await hayCruce(barber.id, start, end)) {
+  if (await hayCruce(shopId, barber.id, start, end)) {
     return fail(
       "CONFLICT",
       "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
@@ -250,6 +256,7 @@ export async function reservarCita(
 
   try {
     const appointment = await insertAppointment({
+      shopId,
       barberId: barber.id,
       serviceId: service.id,
       clientName: input.clientName,
@@ -272,21 +279,23 @@ export async function reservarCita(
 }
 
 /** Regla 5: solo se cancela una cita que exista y esté activa. */
-export async function cancelarCita(input: {
-  appointmentId: string;
-}): Promise<Result<AppointmentView>> {
-  const appointment = await findAppointment(input.appointmentId);
+export async function cancelarCita(
+  shopId: string,
+  input: { appointmentId: string },
+): Promise<Result<AppointmentView>> {
+  const appointment = await findAppointment(shopId, input.appointmentId);
   if (!appointment)
     return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
   if (appointment.status !== "booked")
     return fail("ALREADY_CANCELLED", "Esa cita ya estaba cancelada.");
-  await setAppointmentStatus(appointment.id, "cancelled");
+  await setAppointmentStatus(shopId, appointment.id, "cancelled");
   return { ok: true, data: toView({ ...appointment, status: "cancelled" }) };
 }
 
-export async function misCitas(input: {
-  clientPhone: string;
-}): Promise<Result<AppointmentView[]>> {
-  const list = await appointmentsByPhone(input.clientPhone);
+export async function misCitas(
+  shopId: string,
+  input: { clientPhone: string },
+): Promise<Result<AppointmentView[]>> {
+  const list = await appointmentsByPhone(shopId, input.clientPhone);
   return { ok: true, data: list.map(toView) };
 }

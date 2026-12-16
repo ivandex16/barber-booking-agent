@@ -21,6 +21,7 @@ import {
   MisCitasArgs,
   ReservarCitaArgs,
 } from "../api/schemas";
+import { defaultShopId } from "../api/shops";
 
 // ---------------------------------------------------------------------------
 // Descripciones de las herramientas
@@ -55,8 +56,13 @@ function toMcp(result: { ok: boolean }): CallToolResult {
   };
 }
 
-export function createMcpServer(): McpServer {
+/**
+ * Un servidor MCP atiende UNA barbería (plan SaaS). Sin shopId, la barbería por defecto (DEFAULT_SHOP_SLUG).
+ * El id se busca en la primera llamada a una herramienta, no al crear el servidor.
+ */
+export function createMcpServer(options: { shopId?: string } = {}): McpServer {
   const server = new McpServer({ name: "barber-booking", version: "1.0.0" });
+  const shop = async () => options.shopId ?? (await defaultShopId());
 
   // annotations son pistas para el cliente: readOnlyHint = solo lee; destructiveHint = cambia algo que no se deshace solo.
   // Claude pide permiso al usuario antes de usar herramientas que no son de solo lectura.
@@ -68,7 +74,7 @@ export function createMcpServer(): McpServer {
       inputSchema: ListarBarberosYServiciosArgs,
       annotations: { readOnlyHint: true },
     },
-    async () => toMcp(await listarBarberosYServicios()),
+    async () => toMcp(await listarBarberosYServicios(await shop())),
   );
 
   server.registerTool(
@@ -79,7 +85,7 @@ export function createMcpServer(): McpServer {
       inputSchema: ListarHorariosArgs,
       annotations: { readOnlyHint: true },
     },
-    async (args) => toMcp(await listarHorarios(args)),
+    async (args) => toMcp(await listarHorarios(await shop(), args)),
   );
 
   server.registerTool(
@@ -90,7 +96,7 @@ export function createMcpServer(): McpServer {
       inputSchema: ReservarCitaArgs,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async (args) => toMcp(await reservarCita(args)),
+    async (args) => toMcp(await reservarCita(await shop(), args)),
   );
 
   server.registerTool(
@@ -101,7 +107,7 @@ export function createMcpServer(): McpServer {
       inputSchema: CancelarCitaArgs,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async (args) => toMcp(await cancelarCita(args)),
+    async (args) => toMcp(await cancelarCita(await shop(), args)),
   );
 
   server.registerTool(
@@ -112,7 +118,7 @@ export function createMcpServer(): McpServer {
       inputSchema: MisCitasArgs,
       annotations: { readOnlyHint: true },
     },
-    async (args) => toMcp(await misCitas(args)),
+    async (args) => toMcp(await misCitas(await shop(), args)),
   );
 
   return server;

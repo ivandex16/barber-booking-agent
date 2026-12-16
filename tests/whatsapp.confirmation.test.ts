@@ -14,6 +14,12 @@ import {
   formatDay,
   formatTime,
 } from "../src/whatsapp/confirmation";
+import { filoShopId } from "./setup/shop";
+
+let SHOP: string; // la barbería de la demo ('filo')
+beforeAll(async () => {
+  SHOP = await filoShopId();
+});
 
 const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-15", hours: "Martes a sábado" };
 
@@ -149,7 +155,7 @@ describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
 
   test("reserva con enlace → 201 y luego se llama onSessionBooked con la cita", async () => {
     const { app, called } = appConHook();
-    const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+    const { token } = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
     const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo);
     expect(res.status).toBe(201);
     const appt = await called;
@@ -161,7 +167,7 @@ describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
     const { app, called } = appConHook(async () => {
       throw new Error("WhatsApp caído");
     });
-    const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+    const { token } = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
     const res = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo);
     expect(res.status).toBe(201);
     await called;
@@ -173,8 +179,8 @@ describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
 
   test("hora ocupada (409) → no se avisa", async () => {
     const { app, hook } = appConHook();
-    const s1 = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
-    const s2 = await crearSesion({ clientPhone: "3009998877", clientName: "Ana" });
+    const s1 = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
+    const s2 = await crearSesion(SHOP, { clientPhone: "3009998877", clientName: "Ana" });
     await request(app).post(`/sessions/${s1.token}/appointments`).send(cuerpo).expect(201);
     hook.mockClear();
     await request(app).post(`/sessions/${s2.token}/appointments`).send(cuerpo).expect(409);

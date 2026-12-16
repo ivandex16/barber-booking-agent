@@ -7,3 +7,6 @@ dist/
 GUIA.md
 # Originales de las imágenes generadas con IA (PNG pesados). En la web van las .webp de web/public/img.
 web/design-assets/originales/
+
+# Configuración local del editor
+.vscode/

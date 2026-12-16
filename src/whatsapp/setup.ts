@@ -17,6 +17,7 @@ import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
 import { findAppointment, pool } from "../api/db";
 import { crearSesion } from "../api/sessions.service";
+import { defaultShopId } from "../api/shops";
 import { catalogForPrompt, createWhatsAppAssistant, type WhatsAppAssistant } from "./assistant";
 import { barbershopFromEnv, createBookingLinkSender, createBot, type BookingLinkSender } from "./bot";
 import { createWhatsAppClient, DEFAULT_API_VERSION, loadWhatsAppConfig } from "./client";
@@ -54,8 +55,9 @@ function assistantFromEnv(
     wa,
     onBooked,
     sendBookingLink,
-    findAppointment,
-    catalog: async () => catalogForPrompt((await listarBarberosYServicios()).data),
+    // WhatsApp atiende la barbería por defecto hasta la fase 6 (un número por barbería).
+    findAppointment: async (id) => findAppointment(await defaultShopId(), id),
+    catalog: async () => catalogForPrompt((await listarBarberosYServicios(await defaultShopId())).data),
     createAgent: ({ confirm, ...options }) =>
       new BookingAgent(ai, model, confirm, (line) => logs && console.info(`[agente] ${line}`), fallback, options),
     ...extra,
@@ -67,7 +69,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
   const demo = env.WHATSAPP_SIMULATOR === "demo" && !webhookConfigFromEnv(env);
   const simulatorOn = demo || (env.WHATSAPP_SIMULATOR === "true" && env.NODE_ENV !== "production");
   const botDeps = {
-    createSession: crearSesion,
+    createSession: async (input: { clientPhone: string; clientName?: string | null }) => crearSesion(await defaultShopId(), input),
     webUrl: env.PUBLIC_WEB_URL ?? "http://localhost:5173",
     shop: barbershopFromEnv(env),
   };

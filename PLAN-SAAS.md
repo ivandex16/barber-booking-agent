@@ -33,7 +33,7 @@ Objetivo: convertir la demo de una barbería (Filo Barber Club) en un producto p
    - Web pública: por el **slug** en la URL (`/b/filo/reservar?t=…`). El token de la sesión también apunta a la barbería, y la API verifica que coincidan.
    - WhatsApp: por el `phone_number_id` que llega en el webhook (cada barbería, su número).
    - Panel: por la **sesión del dueño** (cookie), nunca por un dato que mande el navegador.
-4. **Ids:** las barberías usan `uuid`; barberos y servicios pasan a `uuid` (el slug `carlos` queda como dato, no como llave). Las citas mantienen un código legible por barbería (`A001` por barbería, con un contador por `shop_id`).
+4. **Ids:** las barberías usan `uuid`. Barberos y servicios conservan su id legible (`carlos`, `corte-barba`), pero ahora es un **slug dentro de su barbería**: la llave es `(shop_id, id)`, así dos barberías pueden tener cada una su `carlos`. Las citas mantienen un código legible por barbería (`A001` por barbería, con un contador por `shop_id`). *(Cambio respecto a la v1 del plan, que proponía uuid también para barberos y servicios: el slug compuesto es más simple, no rompe la web ni las fotos, y es igual de seguro.)*
 5. **Validación dinámica:** los `z.enum` fijos se reemplazan por "existe en esta barbería y está activo", consultando la base.
 6. **El panel vive en la misma web** (`web/`), en rutas `/panel/*`, con un enrutador. Comparte componentes, tema y el contrato de Zod.
 7. **Sin dependencias pesadas para auth:** contraseñas con `scrypt` de `node:crypto`, sesiones en la tabla `owner_sessions` con cookie httpOnly firmada (como la demo pública). Se evalúa una librería (Better Auth) solo si el alcance crece.
@@ -44,8 +44,11 @@ Objetivo: convertir la demo de una barbería (Filo Barber Club) en un producto p
 Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` en verde.
 
 ### Fase 1 — Barberías (tenants) y RLS
+> Primera parte hecha en `feat/saas-shops` (ver BITACORA). Falta: RLS (`feat/saas-rls`).
+
 - Tabla `shops` (`id`, `slug` único, `name`, `timezone`, `created_at`).
-- `shop_id` en `barbers`, `services`, `appointments`, `booking_sessions`, `whatsapp_inbound`; índices y llaves foráneas que incluyen `shop_id`; el `EXCLUDE` anti-cruce también por barbería.
+- `shop_id` en `barbers`, `services`, `appointments`, `booking_sessions`; índices y llaves foráneas que incluyen `shop_id`; el `EXCLUDE` anti-cruce también por barbería. (`whatsapp_inbound` lo recibe en la fase 6, cuando cada barbería tenga su número.)
+- Mientras la web no tenga slug en la URL (fase 5), la API acepta `?shop=<slug>` y, sin él, usa la barbería por defecto (`DEFAULT_SHOP_SLUG`, `filo`).
 - Migración que crea "Filo Barber Club" y le asigna todo lo existente (la demo sigue igual).
 - RLS: políticas por tabla, rol `app_user`, helper `withShop(shopId, fn)` que abre la transacción y hace `SET LOCAL`.
 - Todo `booking.service` / `sessions.service` recibe el `shopId`.

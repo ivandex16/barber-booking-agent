@@ -12,8 +12,8 @@ function hhmm(minutes: number): string {
   return `${h}:${m}`;
 }
 
-export async function catalogo(): Promise<CatalogResponse> {
-  const [barbers, services] = await Promise.all([listCatalogBarbers(), listCatalogServices()]);
+export async function catalogo(shopId: string): Promise<CatalogResponse> {
+  const [barbers, services] = await Promise.all([listCatalogBarbers(shopId), listCatalogServices(shopId)]);
   return {
     businessHours: {
       days: [...BUSINESS_HOURS.days],

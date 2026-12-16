@@ -4,13 +4,13 @@
 
 import { z } from "zod";
 
-const BarberId = z
-  .enum(["carlos", "andres", "luis"])
-  .describe("Id del barbero , ej. carlos");
+// Cada barbería tiene sus propios barberos y servicios (plan SaaS): aquí solo se revisa la FORMA del id
+// (un slug). Si existe en esa barbería lo decide booking.service.ts, que responde NOT_FOUND si no.
+const Slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40);
 
-const ServiceId = z
-  .enum(["corte", "barba", "corte-barba"])
-  .describe("Id del servicio: corte, barba o corte-barba, ej. corte");
+const BarberId = Slug.describe("Id del barbero (de listarBarberosYServicios), ej. carlos");
+
+const ServiceId = Slug.describe("Id del servicio (de listarBarberosYServicios), ej. corte");
 
 const ClientPhone = z
   .string()

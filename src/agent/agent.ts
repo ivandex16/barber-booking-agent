@@ -9,6 +9,7 @@
 
 import { ApiError, GoogleGenAI, type Content, type FunctionCall, type GenerateContentResponse, type Part } from '@google/genai';
 import { findAppointment, findBarber, findService } from '../api/db';
+import { defaultShopId } from '../api/shops';
 import { TIME_ZONE, todayInBogota } from '../api/time';
 import { functionDeclarations, REQUIRES_CONFIRMATION, runTool, validateArgs, type ToolName } from './tools';
 
@@ -38,6 +39,8 @@ export interface ExtraTool {
  * Extensiones opcionales del agente. El CLI no usa ninguna; WhatsApp (A7) las usa todas.
  */
 export interface AgentOptions {
+  /** Barbería de la conversación (plan SaaS). Sin él, la barbería por defecto (DEFAULT_SHOP_SLUG). */
+  shopId?: string;
   /** Herramientas que solo existen en este canal. */
   extraTools?: ExtraTool[];
   /** Texto que se agrega al final del system prompt (ej. "el cliente escribe desde el celular 300…"). */
@@ -99,10 +102,14 @@ function formatFechaHora(iso: string): string {
   }).format(new Date(iso));
 }
 
-export async function buildConfirmationSummary(name: ToolName, args: Record<string, unknown>): Promise<string> {
+export async function buildConfirmationSummary(
+  shopId: string,
+  name: ToolName,
+  args: Record<string, unknown>,
+): Promise<string> {
   if (name === 'reservarCita') {
-    const barber = await findBarber(String(args.barberId));
-    const service = await findService(String(args.serviceId));
+    const barber = await findBarber(shopId, String(args.barberId));
+    const service = await findService(shopId, String(args.serviceId));
     return [
       'Vas a RESERVAR esta cita:',
       `  Barbero:  ${barber?.name ?? String(args.barberId)}`,
@@ -113,7 +120,7 @@ export async function buildConfirmationSummary(name: ToolName, args: Record<stri
     ].join('\n');
   }
   if (name === 'cancelarCita') {
-    const a = await findAppointment(String(args.appointmentId));
+    const a = await findAppointment(shopId, String(args.appointmentId));
     if (!a) return `Vas a CANCELAR la cita ${String(args.appointmentId)}.`;
     return [
       `Vas a CANCELAR la cita ${a.id}:`,
@@ -282,8 +289,9 @@ export class BookingAgent {
       args = g.args;
     }
 
+    const shopId = this.options.shopId ?? (await defaultShopId());
     if (REQUIRES_CONFIRMATION.has(v.name)) {
-      const ok = await this.confirm(await buildConfirmationSummary(v.name, args));
+      const ok = await this.confirm(await buildConfirmationSummary(shopId, v.name, args));
       if (!ok) {
         this.log(`${v.name} -> cancelada por el usuario`);
         return { cancelled_by_user: true };
@@ -291,7 +299,7 @@ export class BookingAgent {
     }
 
     const t0 = Date.now();
-    const output = await runTool(v.name, args);
+    const output = await runTool(shopId, v.name, args);
     this.log(`${v.name}(${JSON.stringify(args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
     if (this.options.onToolResult) {
       try {
