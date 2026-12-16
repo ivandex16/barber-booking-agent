@@ -755,6 +755,43 @@ Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop
 
 ---
 
+## SaaS · Fase 2: cuentas de dueño (rama `feat/saas-auth`)
+
+**Qué se hizo** (solo la API; las pantallas del panel llegan con la fase 3)
+
+- `db/06-auth.sql`: `owners` (correo en minúsculas y único, hash scrypt), `shop_members` (dueño ↔ barbería, rol `owner`/`staff`), `owner_sessions` y `password_resets` (solo el SHA-256 del token), `login_failures`. Sin RLS: un dueño puede tener varias barberías; solo las usa `auth.service.ts`.
+- `src/api/passwords.ts`: scrypt de Node (N=2^15, r=8 → 32 MB, cabe en Render gratis), sal por contraseña, parámetros guardados en el hash (se pueden subir después), comparación en tiempo constante.
+- `src/api/auth.service.ts` + `auth.routes.ts`:
+  - `POST /auth/register` crea dueño + barbería (slug libre: `barberia-norte`, `barberia-norte-2`…) en una transacción y abre sesión.
+  - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
+  - `POST /auth/password/forgot` y `/reset`: enlace de un solo uso (1 h); al usarlo se cierran **todas** las sesiones.
+  - Middlewares `requireOwner` (sesión) y `requireShop` (la barbería `:slug` debe ser del dueño). Ruta base del panel: `GET /panel/api/shops/:slug`.
+- `src/api/cookies.ts` (leer/escribir cookies, HTTPS detrás de proxy) y `src/api/mailer.ts` (sin proveedor todavía: en desarrollo el correo sale en la consola; en producción no, porque llevaría un enlace secreto a los logs).
+- `scripts/create-owner.ts` (`npm run owner:create`): hace dueño de una barbería que ya existe (ej. `filo`).
+- Contrato: `RegisterBody`, `LoginBody`, `ForgotPasswordBody`, `ResetPasswordBody`, `OwnerResponse` en `contract.ts` (la web del panel los importará).
+- Neon `develop`: migración 06 aplicada.
+
+**Decisiones de seguridad**
+
+| Riesgo | Cuidado |
+|---|---|
+| Robo de la base | Contraseñas con scrypt + sal; sesiones y enlaces guardados como SHA-256 (con la base no se pueden usar) |
+| Adivinar contraseñas | 5 fallos por correo cada 15 min → 429 con `Retry-After`; pasado el límite ni la correcta entra |
+| Saber qué correos tienen cuenta | Login: mismo error y mismo tiempo (scrypt contra un hash falso si el correo no existe). "Olvidé": misma respuesta siempre |
+| Robo de la cookie con JavaScript (XSS) | `HttpOnly` |
+| Otro sitio usando la sesión (CSRF) | `SameSite=Lax` + las rutas solo aceptan JSON |
+| Cookie copiada | Logout borra la sesión en la base: la copia deja de servir |
+| Ver otra barbería en el panel | La barbería sale de `shop_members` del dueño; si no es suya, 404 (no revela que existe) |
+
+**Límites conocidos:** el registro sí dice si el correo ya existe (409), como casi todos los sitios; el bloqueo por correo permite que alguien bloquee 15 min a un dueño a propósito (preferible a permitir adivinar). Límite por IP queda para cuando se configure `trust proxy` con los saltos exactos de Vercel → Render.
+
+**Pruebas:** `tests/auth.test.ts` (18): hash y sal, slug, registro y contrato, correo repetido con mayúsculas, validaciones, slugs repetidos, nada en claro en la base, login (mayúsculas, misma respuesta para correo inexistente, bloqueo tras 5 fallos y otro correo sin afectar, éxito borra fallos), sesión inventada/vencida/cerrada (cookie copiada), `Secure` tras HTTPS, panel solo de mis barberías, olvidé/restablecer (misma respuesta, un solo uso, cierra sesiones, vencido).
+
+**Para tu base local (Docker):** `docker compose down -v && docker compose up -d`, y luego, para quedar como dueño de Filo:
+`$env:OWNER_PASSWORD="…"; npm run owner:create -- --shop filo --email tu@correo.com --name "Tu Nombre"; Remove-Item Env:OWNER_PASSWORD`
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

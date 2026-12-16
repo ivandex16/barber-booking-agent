@@ -2,6 +2,7 @@
 // Así las pruebas (supertest) usan la misma app sin abrir un puerto.
 
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
 import { createRouter, type RouterOptions } from "./routes";
 
 export interface AppOptions extends RouterOptions {
@@ -9,6 +10,8 @@ export interface AppOptions extends RouterOptions {
   whatsappWebhook?: Router;
   /** Simulador de WhatsApp (solo desarrollo, src/whatsapp/simulator.ts) en /dev/whatsapp. */
   whatsappSimulator?: Router;
+  /** Cuentas de dueño y panel (correo para "olvidé mi contraseña", dirección de la web). */
+  auth?: AuthRouterOptions;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -19,6 +22,7 @@ export function createApp(options: AppOptions = {}) {
   app.use(express.json()); // lee el body JSON de POST
 
   app.use(createRouter({ onSessionBooked: options.onSessionBooked }));
+  app.use(createAuthRouter(options.auth));
 
   // Ruta que no existe.
   app.use((_req: Request, res: Response) => {

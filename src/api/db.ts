@@ -267,6 +267,7 @@ export async function setAppointmentStatus(shopId: string, id: string, status: A
 export async function resetDb(): Promise<void> {
   // booking_sessions apunta a appointments: se limpian juntas o Postgres no deja hacer TRUNCATE.
   await pool.query(`TRUNCATE appointments, booking_sessions, whatsapp_inbound`);
+  await pool.query(`TRUNCATE owner_sessions, password_resets, login_failures, shop_members, owners`);
   await pool.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await pool.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await pool.query(`DELETE FROM shops WHERE slug <> 'filo'`);

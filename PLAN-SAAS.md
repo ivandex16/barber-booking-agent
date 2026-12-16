@@ -56,6 +56,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - (Mismo PR) `.vscode/` al `.gitignore`.
 
 ### Fase 2 — Cuentas de dueño (correo + contraseña)
+> ✅ Hecha en `feat/saas-auth` (API; las pantallas del panel van con la fase 3). El correo real de "olvidé mi contraseña" espera proveedor (Resend o similar).
+
 - Tablas `owners`, `shop_members` (dueño ↔ barbería, rol `owner`/`staff`), `owner_sessions`.
 - Registro, login, logout, "olvidé mi contraseña" (enlace por correo; proveedor de correo a decidir: Resend o similar).
 - Límite de intentos de login (429), cookie httpOnly + SameSite + Secure.
