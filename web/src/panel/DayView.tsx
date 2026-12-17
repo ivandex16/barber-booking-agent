@@ -1,5 +1,6 @@
 // Vista del día: una columna por barbero y una línea de tiempo de apertura a cierre.
 // Cada cita se dibuja en su hora y con su duración (1 minuto = PX píxeles).
+// Fondo gris = el barbero no trabaja a esa hora; rayas = ausencia (fase 4: horario por barbero).
 
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { clockLabel, clockLabelWithPeriod, minutesOf, nowMinutesInBogota, toMinutes, weekdayOf } from "../dates";
@@ -27,6 +28,18 @@ export function DayView({
   const showNow = date === today && nowMin >= open && nowMin <= close;
   const ofDay = agenda.appointments.filter((a) => a.start.slice(0, 10) === date);
 
+  /** Parte de una ausencia que cae en este día, en minutos y recortada a la línea de tiempo. */
+  const timeOffOfDay = (barberId: string) =>
+    agenda.timeOff
+      .filter((t) => t.barberId === barberId && t.start.slice(0, 10) <= date && t.end > `${date}T00:00`)
+      .map((t) => ({
+        id: t.id,
+        reason: t.reason,
+        from: Math.max(open, t.start.slice(0, 10) < date ? 0 : minutesOf(t.start)),
+        to: Math.min(close, t.end.slice(0, 10) > date ? 24 * 60 : minutesOf(t.end)),
+      }))
+      .filter((t) => t.to > t.from);
+
   if (agenda.barbers.length === 0) {
     return <p className="text-muted">Todavía no hay barberos en esta barbería.</p>;
   }
@@ -53,15 +66,42 @@ export function DayView({
           </div>
 
           {agenda.barbers.map((barber) => {
-            const works = shopOpen && barber.workDays.includes(weekday);
+            const ranges = barber.hours.filter((h) => h.weekday === weekday);
+            const works = barber.active && ranges.length > 0;
             const mine = ofDay.filter((a) => a.barberId === barber.id);
+            const away = timeOffOfDay(barber.id);
             return (
               <div key={barber.id} className="w-44 shrink-0 border-r border-border last:border-r-0">
                 <div className="flex h-10 items-center justify-between gap-1 border-b border-border px-2">
                   <span className="truncate text-sm font-bold">{barber.name}</span>
-                  {!works && <span className="shrink-0 text-[11px] text-muted">No trabaja</span>}
+                  {!barber.active ? (
+                    <span className="shrink-0 text-[11px] text-muted">Inactivo</span>
+                  ) : (
+                    !works && <span className="shrink-0 text-[11px] text-muted">No trabaja</span>
+                  )}
                 </div>
-                <div className={`relative ${works ? "" : "bg-surface/60"}`} style={{ height }}>
+                <div className="relative bg-surface/60" style={{ height }}>
+                  {/* Horas en que atiende: fondo normal sobre el gris. */}
+                  {barber.active &&
+                    ranges.map((r) => {
+                      const from = Math.max(open, toMinutes(r.start));
+                      const to = Math.min(close, toMinutes(r.end));
+                      return to > from ? <div key={r.start} className="absolute inset-x-0 bg-bg" style={{ top: (from - open) * PX, height: (to - from) * PX }} /> : null;
+                    })}
+                  {away.map((t) => (
+                    <div
+                      key={t.id}
+                      className="absolute inset-x-0 z-10 flex items-start overflow-hidden border-y border-border px-2 py-1 text-[11px] text-muted"
+                      style={{
+                        top: (t.from - open) * PX,
+                        height: (t.to - t.from) * PX,
+                        backgroundImage: "repeating-linear-gradient(135deg, var(--border) 0 2px, transparent 2px 10px)",
+                      }}
+                      title={t.reason ? `Ausente: ${t.reason}` : "Ausente"}
+                    >
+                      <span className="rounded bg-bg/90 px-1">Ausente{t.reason ? ` · ${t.reason}` : ""}</span>
+                    </div>
+                  ))}
                   {hours.map((m) => (
                     <div key={m} className="absolute inset-x-0 border-t border-border/60" style={{ top: (m - open) * PX }} />
                   ))}

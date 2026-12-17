@@ -1,6 +1,6 @@
 // Rutas de la web (TanStack Router, rutas en código). Dos mundos en la misma app:
 //   - Reserva del cliente: / y /reservar?t=… (el enlace de WhatsApp). Igual que antes.
-//   - Panel del dueño: /panel/… (cuenta y agenda).
+//   - Panel del dueño: /panel/… (cuenta, agenda y barberos).
 // Vercel manda cualquier ruta a index.html (web/vercel.json); aquí se decide qué pantalla va.
 
 import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ThemeSwitcher } from "./dev/ThemeSwitcher";
 import { AgendaPage } from "./panel/AgendaPage";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
+import { BarbersPage } from "./panel/BarbersPage";
 import { PanelHome } from "./panel/PanelHome";
 import { Wizard } from "./wizard/Wizard";
 
@@ -57,6 +58,8 @@ const agendaRoute = createRoute({
   component: AgendaPage,
 });
 
+const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   bookingRoute,
@@ -66,6 +69,7 @@ const routeTree = rootRoute.addChildren([
   forgotRoute,
   resetRoute,
   agendaRoute,
+  barbersRoute,
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

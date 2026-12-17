@@ -1,9 +1,9 @@
 // Hace a alguien dueño de una barbería que YA existe (ej. la demo 'filo'). Las barberías nuevas
 // se crean solas al registrarse (POST /auth/register); esto es para las que vienen de antes.
 //
-//   PowerShell:
+//   PowerShell (una línea a la vez; PowerShell se come el "--" de "npm run x -- …", por eso va con npx):
 //     $env:OWNER_PASSWORD="tu-clave-de-10-o-mas"
-//     npm run owner:create -- --shop filo --email tu@correo.com --name "Tu Nombre"
+//     npx tsx --env-file-if-exists=.env scripts/create-owner.ts --shop filo --email tu@correo.com --name "Tu Nombre"
 //     Remove-Item Env:OWNER_PASSWORD
 //
 // La contraseña va por variable de entorno (no por argumento) para que no quede en el historial de la terminal.

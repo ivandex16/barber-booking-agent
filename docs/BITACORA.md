@@ -788,7 +788,7 @@ Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop
 **Pruebas:** `tests/auth.test.ts` (18): hash y sal, slug, registro y contrato, correo repetido con mayúsculas, validaciones, slugs repetidos, nada en claro en la base, login (mayúsculas, misma respuesta para correo inexistente, bloqueo tras 5 fallos y otro correo sin afectar, éxito borra fallos), sesión inventada/vencida/cerrada (cookie copiada), `Secure` tras HTTPS, panel solo de mis barberías, olvidé/restablecer (misma respuesta, un solo uso, cierra sesiones, vencido).
 
 **Para tu base local (Docker):** `docker compose down -v && docker compose up -d`, y luego, para quedar como dueño de Filo:
-`$env:OWNER_PASSWORD="…"; npm run owner:create -- --shop filo --email tu@correo.com --name "Tu Nombre"; Remove-Item Env:OWNER_PASSWORD`
+`$env:OWNER_PASSWORD="…"`, luego `npx tsx --env-file-if-exists=.env scripts/create-owner.ts --shop filo --email tu@correo.com --name "Tu Nombre"` y al final `Remove-Item Env:OWNER_PASSWORD` (una línea a la vez; en PowerShell `npm run owner:create -- …` falla porque se come el `--`).
 
 ---
 
@@ -850,6 +850,28 @@ Hasta aquí todos los barberos tenían el mismo horario fijo (9:00–19:00, escr
 **Agente:** cada barbero llega al prompt con su horario en texto ("martes a sábado de 9:00 a 19:00"); si hay dos con el mismo nombre, pregunta cuál.
 
 **Pruebas:** `tests/schedules.test.ts` (12): día partido, día sin tramos, tramos pisados en la base, catálogo derivado, ausencias, barbero inactivo y la API (404 a otro dueño, `carlos-2`, staff 403, conflictos al cambiar horario y al agregar ausencia, 409 al desactivar, borrar ausencia). Las pruebas que creaban barberos con `work_days` usan ahora `seedBarber` (`tests/setup/shop.ts`).
+
+---
+
+## SaaS · Fase 4b: pantallas de barberos (rama `feat/saas-panel-barbers`)
+
+Lo de la 4a, ahora manejable desde el panel.
+
+- **Pestañas del panel:** Agenda / Barberos. La cabecera (barbería, cambiar de barbería, salir) y la revisión de sesión salieron a `PanelFrame.tsx`, compartido por las dos páginas.
+- **`/panel/:slug/barberos`:** tarjeta por barbero con su horario resumido ("Mar a sáb 9–19"), próxima ausencia, citas por delante y "Inactivo". Botón "+ Agregar barbero".
+- **Nuevo barbero:** nombre y especialidad. Si ya hay uno con el mismo nombre avisa (sin bloquear) que agregue apellido o apodo. Al crearlo se abre su horario.
+- **Hoja del barbero**, tres pestañas:
+  - *Horario:* lunes a domingo, casilla "trabaja", varios tramos por día (hasta 4), "Copiar a los demás días". Valida antes de enviar (tramos pisados, fin antes del inicio).
+  - *Ausencias:* lista de próximas, "Quitar", y nueva ausencia por días completos o por horas, con motivo.
+  - *Datos:* nombre, especialidad y activar/desactivar (deshabilitado si tiene citas por delante, con la explicación).
+  - Si un cambio deja citas por fuera, aparece la lista con "Llamar" en vez de cancelarlas.
+- **Agenda del día:** cada columna en gris donde el barbero no atiende (incluye el almuerzo) y con rayas "Ausente · motivo" en sus ausencias. Un barbero inactivo con citas viejas aparece marcado "Inactivo".
+- **Nueva cita:** solo ofrece barberos activos.
+- Un empleado (`staff`) ve todo en solo lectura.
+
+**Cómo se comprobó:** `tsc` y `vite build` de la web; las ayudas de `panel/schedule.ts` (resumen de la semana, validación, texto de ausencias) probadas a mano con casos de día partido, domingo y ausencias de varios días.
+
+**Deuda saldada:** el comando de PowerShell para `create-owner` (BITACORA y comentario del script) ahora usa `npx tsx …` en líneas separadas.
 
 ---
 

@@ -1,7 +1,7 @@
 // Hooks del panel (TanStack Query). La sesión vive en una cookie httpOnly: la web solo pregunta /auth/me.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LoginBody, PanelBookingBody, RegisterBody } from "@contract";
+import type { HoursRange, LoginBody, NewBarberBody, PanelBookingBody, RegisterBody, TimeOffBody, UpdateBarberBody } from "@contract";
 import { ApiError } from "../api/client";
 import { panelApi } from "../api/panel";
 
@@ -64,3 +64,28 @@ export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>) {
 export const useCreateAppointment = (slug: string) => useAgendaAction((body: PanelBookingBody) => panelApi.create(slug, body));
 export const useCancelAppointment = (slug: string) => useAgendaAction((id: string) => panelApi.cancel(slug, id));
 export const useNoShow = (slug: string) => useAgendaAction((id: string) => panelApi.noShow(slug, id));
+
+// --- Barberos (fase 4) -----------------------------------------------------------------
+
+export function useBarbers(slug: string) {
+  return useQuery({ queryKey: ["barbers", slug], queryFn: () => panelApi.barbers(slug), retry });
+}
+
+/** Cambiar un barbero también cambia la agenda y las horas libres: se vuelven a pedir las tres cosas. */
+function useBarberAction<T, R>(fn: (arg: T) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["barbers"] });
+      void qc.invalidateQueries({ queryKey: ["agenda"] });
+      void qc.invalidateQueries({ queryKey: ["panel-slots"] });
+    },
+  });
+}
+
+export const useCreateBarber = (slug: string) => useBarberAction((body: NewBarberBody) => panelApi.createBarber(slug, body));
+export const useUpdateBarber = (slug: string, id: string) => useBarberAction((body: UpdateBarberBody) => panelApi.updateBarber(slug, id, body));
+export const useSetHours = (slug: string, id: string) => useBarberAction((hours: HoursRange[]) => panelApi.setHours(slug, id, hours));
+export const useAddTimeOff = (slug: string, id: string) => useBarberAction((body: TimeOffBody) => panelApi.addTimeOff(slug, id, body));
+export const useRemoveTimeOff = (slug: string, id: string) => useBarberAction((timeOffId: string) => panelApi.removeTimeOff(slug, id, timeOffId));
