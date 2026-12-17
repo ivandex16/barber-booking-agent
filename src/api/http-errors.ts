@@ -27,6 +27,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
     case "CONFLICT":
       return 409;
     case "ALREADY_CANCELLED":
+    case "HAS_UPCOMING":
       return 409;
     case "SESSION_NOT_FOUND":
       return 404;

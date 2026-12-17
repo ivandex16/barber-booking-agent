@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { reservarCita } from "../src/api/booking.service";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { crearSesion, leerSesion } from "../src/api/sessions.service";
-import { filoShopId } from "./setup/shop";
+import { filoShopId, seedBarber } from "./setup/shop";
 
 const NOW = new Date("2026-11-30T12:00:00-05:00");
 const MARTES = "2026-12-01";
@@ -23,7 +23,7 @@ beforeEach(async () => {
   // Las pruebas preparan datos como dueño de las tablas (sin RLS), igual que una migración.
   const { rows } = await pool.query<{ id: string }>(`INSERT INTO shops (slug, name) VALUES ('norte', 'Barbería Norte') RETURNING id`);
   NORTE = rows[0]!.id;
-  await pool.query(`INSERT INTO barbers (shop_id, id, name, work_days) VALUES ($1, 'carlos', 'Carlos Norte', '{1,2,3,4,5}')`, [NORTE]);
+  await seedBarber(NORTE, "carlos", "Carlos Norte");
   await pool.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop) VALUES ($1, 'corte', 'Corte Norte', 30, 1)`, [NORTE]);
 });
 
@@ -56,7 +56,7 @@ describe("consultas sin WHERE shop_id dentro de withShop", () => {
   test("escribir una fila de OTRA barbería: Postgres la rechaza (42501)", async () => {
     await expect(
       withShop(NORTE, (db) =>
-        db.query(`INSERT INTO barbers (shop_id, id, name, work_days) VALUES ($1, 'intruso', 'Intruso', '{2}')`, [FILO]),
+        db.query(`INSERT INTO barbers (shop_id, id, name) VALUES ($1, 'intruso', 'Intruso')`, [FILO]),
       ),
     ).rejects.toMatchObject({ code: "42501" });
     // Y mover una fila propia a otra barbería, tampoco.

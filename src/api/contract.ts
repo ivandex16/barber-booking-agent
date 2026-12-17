@@ -194,6 +194,89 @@ export const PanelAppointment = z.object({
 });
 export type PanelAppointment = z.infer<typeof PanelAppointment>;
 
+// ---------------------------------------------------------------------------
+// Horarios y ausencias de los barberos (fase 4 de PLAN-SAAS.md)
+// ---------------------------------------------------------------------------
+
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, "Hora en formato HH:MM");
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Un tramo: el barbero atiende ese día de start a end ("09:00"–"12:00"). Múltiplos de 5 minutos. */
+export const HoursRange = z
+  .object({ weekday: z.number().int().min(0).max(6), start: HHMM, end: HHMM })
+  .refine((h) => toMin(h.start) < toMin(h.end), "El tramo debe terminar después de empezar.")
+  .refine((h) => toMin(h.start) % 5 === 0 && toMin(h.end) % 5 === 0, "Usa horas en múltiplos de 5 minutos.");
+export type HoursRange = z.infer<typeof HoursRange>;
+
+/** PUT …/barbers/:id/hours: el horario COMPLETO de la semana (reemplaza el anterior). Sin tramos que se pisen. */
+export const HoursBody = z
+  .object({ hours: z.array(HoursRange).max(42) })
+  .refine((b) => {
+    for (const d of [0, 1, 2, 3, 4, 5, 6]) {
+      const del = b.hours.filter((h) => h.weekday === d).sort((x, y) => toMin(x.start) - toMin(y.start));
+      for (let i = 1; i < del.length; i++) if (toMin(del[i]!.start) < toMin(del[i - 1]!.end)) return false;
+    }
+    return true;
+  }, "Dos tramos del mismo día se pisan.");
+export type HoursBody = z.infer<typeof HoursBody>;
+
+export const TimeOffResponse = z.object({
+  id: z.uuid(),
+  barberId: z.string(),
+  start: BogotaDateTime,
+  end: BogotaDateTime,
+  reason: z.string().nullable(),
+});
+export type TimeOffResponse = z.infer<typeof TimeOffResponse>;
+
+/** POST …/barbers/:id/time-off: una ausencia (vacaciones, cita médica, "salgo temprano"). Máximo 90 días. */
+export const TimeOffBody = z
+  .object({
+    start: z.iso.datetime({ offset: true }),
+    end: z.iso.datetime({ offset: true }),
+    reason: z.string().trim().max(120).optional(),
+  })
+  .refine((t) => Date.parse(t.end) > Date.parse(t.start), "La ausencia debe terminar después de empezar.")
+  .refine((t) => Date.parse(t.end) - Date.parse(t.start) <= 90 * 86_400_000, "Máximo 90 días por ausencia.");
+export type TimeOffBody = z.infer<typeof TimeOffBody>;
+
+/** Barbero en el panel: todos sus datos, horario y próximas ausencias. */
+export const PanelBarber = z.object({
+  id: z.string(),
+  name: z.string(),
+  specialty: z.string().nullable(),
+  active: z.boolean(),
+  hours: z.array(HoursRange),
+  timeOff: z.array(TimeOffResponse),
+  /** Citas activas desde hoy: no se puede desactivar mientras tenga alguna. */
+  upcomingAppointments: z.number().int().nonnegative(),
+});
+export type PanelBarber = z.infer<typeof PanelBarber>;
+
+/** POST …/barbers: el id se genera del nombre (carlos, carlos-2...). Arranca con el horario por defecto. */
+export const NewBarberBody = z.object({
+  name: z.string().trim().min(2).max(60),
+  specialty: z.string().trim().max(80).optional(),
+});
+export type NewBarberBody = z.infer<typeof NewBarberBody>;
+
+/** PATCH …/barbers/:id */
+export const UpdateBarberBody = z
+  .object({
+    name: z.string().trim().min(2).max(60).optional(),
+    specialty: z.string().trim().max(80).nullable().optional(),
+    active: z.boolean().optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateBarberBody = z.infer<typeof UpdateBarberBody>;
+
+/** Respuesta al cambiar horario o agregar una ausencia: citas activas que quedan por fuera (para avisarles). */
+export const ScheduleChangeResponse = z.object({
+  barber: PanelBarber,
+  conflicts: z.array(PanelAppointment),
+});
+export type ScheduleChangeResponse = z.infer<typeof ScheduleChangeResponse>;
+
 /** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
 export const AgendaQuery = z
   .object({ from: z.iso.date(), to: z.iso.date() })
@@ -205,9 +288,19 @@ export const AgendaResponse = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
   businessHours: CatalogResponse.shape.businessHours,
-  barbers: z.array(z.object({ id: z.string(), name: z.string(), workDays: z.array(z.number().int().min(0).max(6)) })),
+  barbers: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      active: z.boolean(),
+      workDays: z.array(z.number().int().min(0).max(6)),
+      hours: z.array(HoursRange),
+    }),
+  ),
   services: z.array(z.object({ id: z.string(), name: z.string(), durationMin: z.number().int().positive(), priceCOP: z.number().int() })),
   appointments: z.array(PanelAppointment),
+  /** Ausencias de los barberos que tocan el rango (la agenda las muestra como bloques). */
+  timeOff: z.array(TimeOffResponse),
 });
 export type AgendaResponse = z.infer<typeof AgendaResponse>;
 

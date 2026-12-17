@@ -824,6 +824,35 @@ Primera parte del SaaS que se ve en el navegador.
 
 ---
 
+## SaaS · Fase 4a: horario por barbero y ausencias (rama `feat/saas-barber-hours`)
+
+Hasta aquí todos los barberos tenían el mismo horario fijo (9:00–19:00, escrito en el código) y solo cambiaban los días. Ahora cada barbero tiene el suyo.
+
+**Base de datos** (`db/08-schedules.sql`)
+
+- `barber_hours`: tramos por día de la semana (`weekday`, `start_min`, `end_min`). Varios por día: 9–12 y 14–19 deja el almuerzo libre. Un `EXCLUDE` con `int4range` impide que dos tramos del mismo día se pisen (9–12 y 12–15 sí se puede).
+- `barber_time_off`: ausencias con fecha y hora (vacaciones, médico, "salgo temprano"), con motivo opcional.
+- `barbers.active`: un barbero desactivado no se ofrece, pero conserva su historial.
+- `work_days` desaparece: se migró a tramos de 9:00–19:00 (la demo queda igual) y los días se calculan de `barber_hours`. El horario de la barbería (catálogo, agenda) también se calcula: el primer tramo y el último de todos los barberos activos.
+- Las dos tablas nuevas tienen RLS como el resto.
+
+**Disponibilidad nueva** (`booking.service.ts`): horas libres = tramos del barbero ese día − ausencias − citas. La misma regla para la web, WhatsApp, el MCP y el panel. Mensajes claros: "no trabaja ese día", "la cita debe quedar completa dentro de ese horario", "no está disponible a esa hora (ausencia)".
+
+**API del panel** (`src/api/barbers.service.ts`, en `panel.routes.ts`; cambiar algo exige rol `owner`, un `staff` solo ve):
+
+- `GET …/barbers`: todos (activos e inactivos), con horario, ausencias pendientes y cuántas citas tienen por delante.
+- `POST …/barbers {name, specialty?}`: el id sale del nombre (`carlos`, y si existe `carlos-2`). Arranca con martes a sábado 9–19.
+- `PATCH …/barbers/:id {name?, specialty?, active?}`: no deja desactivar con citas por delante (409 `HAS_UPCOMING`).
+- `PUT …/barbers/:id/hours {hours:[{weekday,start,end}]}`: reemplaza la semana completa; rechaza tramos pisados (400). Si quedan citas por fuera **no las cancela**: las devuelve en `conflicts` para que el dueño avise.
+- `POST …/barbers/:id/time-off` y `DELETE …/barbers/:id/time-off/:timeOffId`: igual, la ausencia devuelve las citas que caen dentro.
+- La agenda trae además `hours` y `active` de cada barbero y las ausencias del rango (`timeOff`), para pintarlas en la fase 4b.
+
+**Agente:** cada barbero llega al prompt con su horario en texto ("martes a sábado de 9:00 a 19:00"); si hay dos con el mismo nombre, pregunta cuál.
+
+**Pruebas:** `tests/schedules.test.ts` (12): día partido, día sin tramos, tramos pisados en la base, catálogo derivado, ausencias, barbero inactivo y la API (404 a otro dueño, `carlos-2`, staff 403, conflictos al cambiar horario y al agregar ausencia, 409 al desactivar, borrar ausencia). Las pruebas que creaban barberos con `work_days` usan ahora `seedBarber` (`tests/setup/shop.ts`).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

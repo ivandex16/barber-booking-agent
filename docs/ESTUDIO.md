@@ -949,3 +949,21 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Dónde guardas el estado en una app React: useState, contexto, URL o caché del servidor?"* → Lo que viene del servidor, en una caché de servidor (TanStack Query) con invalidación; lo que define "qué estoy viendo" y debe sobrevivir a recargar o compartirse, en la URL; lo que es efímero de un componente (un modal abierto), en `useState`; contexto solo para lo global que no viene del servidor (tema).
 
 **Para leer más:** [TanStack Router: Search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [TanStack Query: Query invalidation](https://tanstack.com/query/latest/docs/framework/react/guides/query-invalidation).
+
+## 34. Horarios: rangos, restas y restricciones en la base ⭐
+
+**1. Modelar un horario.** Un horario no es "días de trabajo + hora de abrir y cerrar": hay pausas, días distintos y ausencias. Se guarda como **tramos** (`weekday`, `start_min`, `end_min`): minutos desde las 00:00 son fáciles de comparar y no dependen de la zona horaria. Las ausencias sí son fechas reales (`timestamptz`), porque pasan una vez.
+
+**2. Disponibilidad = resta.** Horas libres = tramos del día − ausencias − citas. Se recorre cada tramo de 10 en 10 minutos y una hora sirve si el servicio cabe **completo** en el tramo y no toca ni ausencias ni citas. Dos rangos `[a,b)` y `[c,d)` se cruzan si `a < d && c < b` (la misma fórmula de los cruces de citas).
+
+**3. Que la base cuide la regla.** `EXCLUDE USING gist (... int4range(start_min, end_min) WITH &&)` hace imposible guardar dos tramos pisados, aunque el código tenga un error. Los rangos `[)` dejan que 9–12 y 12–15 convivan.
+
+**4. Derivar en vez de duplicar.** Los "días de trabajo" y el horario de la barbería se calculan de los tramos (`array_agg`, mínimo y máximo). Si se guardaran aparte, tarde o temprano dirían algo distinto.
+
+**5. No borrar por debajo del usuario.** Cambiar un horario puede dejar citas por fuera. En vez de cancelarlas solas o bloquear el cambio, la API lo guarda y devuelve los `conflicts`: decide el dueño, que conoce a sus clientes. Desactivar un barbero sí se bloquea (409) mientras tenga citas, porque dejaría reservas sin nadie que las atienda.
+
+**Ejercicio.** Agrega "feriados de la barbería" (`shop_closures`): una fecha en que nadie trabaja. ¿Dónde entra en la resta y qué prueba escribirías primero?
+
+**Pregunta de entrevista.** *"¿Cómo evitas reservas dobles o datos que se pisan cuando hay varias peticiones a la vez?"* → Validar en el código da buenos mensajes, pero la garantía es una restricción en la base (`EXCLUDE`/`UNIQUE`): si dos peticiones llegan juntas, una falla aunque las dos hayan pasado la validación.
+
+**Para leer más:** [PostgreSQL: Range types y exclusion constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT).

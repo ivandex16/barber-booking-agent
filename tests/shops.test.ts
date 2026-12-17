@@ -15,7 +15,7 @@ import { findAppointment, insertAppointment, pool, resetDb } from "../src/api/db
 import { crearSesion, reservarConSesion } from "../src/api/sessions.service";
 import { findShopBySlug } from "../src/api/shops";
 import { todayInBogota, weekdayOf } from "../src/api/time";
-import { filoShopId } from "./setup/shop";
+import { filoShopId, seedBarber } from "./setup/shop";
 
 const NOW = new Date("2026-11-30T12:00:00-05:00");
 const MARTES = "2026-12-01";
@@ -27,7 +27,7 @@ let NORTE: string;
 async function crearNorte(): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(`INSERT INTO shops (slug, name) VALUES ('norte', 'Barbería Norte') RETURNING id`);
   const id = rows[0]!.id;
-  await pool.query(`INSERT INTO barbers (shop_id, id, name, work_days) VALUES ($1, 'carlos', 'Carlos Norte', '{1,2,3,4,5}')`, [id]);
+  await seedBarber(id, "carlos", "Carlos Norte");
   await pool.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop) VALUES ($1, 'corte', 'Corte Norte', 40, 30000)`, [id]);
   return id;
 }

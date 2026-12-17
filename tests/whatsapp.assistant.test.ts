@@ -106,6 +106,14 @@ describe("catálogo en el prompt (una llamada menos a Gemini)", () => {
     expect(t).toContain("servicio id=corte: Corte, 30 min, $25000 COP");
   });
 
+  test("catalogForPrompt: si el barbero trae su horario en texto (fase 4), usa ese", () => {
+    const t = catalogForPrompt({
+      ...data,
+      barberos: [{ id: "carlos-2", nombre: "Carlos", diasDeTrabajo: [2], horario: "martes de 9:00 a 12:00 y de 14:00 a 19:00" }],
+    });
+    expect(t).toContain("barbero id=carlos-2: Carlos, trabaja martes de 9:00 a 12:00 y de 14:00 a 19:00");
+  });
+
   test("el agente recibe el catálogo en sus instrucciones; si falla, sigue sin él", async () => {
     const { assistant, contexts } = setup(async () => "ok", { catalog: async () => catalogForPrompt(data) });
     await assistant.handleText(text("hola"));
