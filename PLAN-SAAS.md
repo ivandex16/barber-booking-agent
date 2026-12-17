@@ -71,7 +71,7 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - Endpoints `/panel/api/appointments?from&to` con la misma validación del contrato.
 
 ### Fase 4 — Barberos, horarios y ausencias
-> 🟡 4a hecha en `feat/saas-barber-hours` (base de datos + API + disponibilidad nueva). Falta 4b `feat/saas-panel-barbers` (pantallas del panel).
+> ✅ Hecha: 4a en `feat/saas-barber-hours` (base de datos + API + disponibilidad nueva) y 4b en `feat/saas-panel-barbers` (pantallas: Barberos, horario, ausencias, gris en la agenda).
 
 - CRUD de barberos (nombre, especialidad, activo/inactivo).
 - Horario por barbero y por día (`barber_hours`: día, desde, hasta; varios tramos), y ausencias (`barber_time_off`: vacaciones, cita médica).

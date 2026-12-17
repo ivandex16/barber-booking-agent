@@ -22,7 +22,9 @@ export function NewAppointmentSheet({
   onClose: () => void;
   onCreated: (appointment: PanelAppointment) => void;
 }) {
-  const [barberId, setBarberId] = useState(agenda.barbers[0]?.id ?? "");
+  // Un barbero inactivo aparece en la agenda si tiene citas viejas, pero ya no recibe nuevas.
+  const barbers = agenda.barbers.filter((b) => b.active);
+  const [barberId, setBarberId] = useState(barbers[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(agenda.services[0]?.id ?? "");
   const [date, setDate] = useState(initialDate);
   const [start, setStart] = useState<string>();
@@ -55,7 +57,7 @@ export function NewAppointmentSheet({
     <Sheet title="Nueva cita" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Select label="Barbero" value={barberId} onChange={(e) => change(() => setBarberId(e.target.value))()}>
-          {agenda.barbers.map((b) => (
+          {barbers.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>

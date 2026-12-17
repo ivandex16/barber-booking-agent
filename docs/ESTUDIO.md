@@ -967,3 +967,22 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cómo evitas reservas dobles o datos que se pisan cuando hay varias peticiones a la vez?"* → Validar en el código da buenos mensajes, pero la garantía es una restricción en la base (`EXCLUDE`/`UNIQUE`): si dos peticiones llegan juntas, una falla aunque las dos hayan pasado la validación.
 
 **Para leer más:** [PostgreSQL: Range types y exclusion constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT).
+
+## 35. Formularios de estructuras anidadas: estado local, validación y resultado del servidor
+
+**1. Copia local, no edición directa.** El editor de horario trabaja sobre una copia (`useState(() => toWeek(barber.hours))`) y solo al guardar la manda. Así el dueño puede probar, deshacer y cancelar sin tocar nada. "¿Hay cambios?" se responde comparando la copia con lo que vino del servidor (`dirty`), y el botón Guardar se apaga si no los hay.
+
+**2. Actualizar sin mutar.** React compara por referencia: si cambias `week[2].push(...)` sobre el mismo objeto, no se repinta. La función `update` clona la semana, aplica el cambio y llama `setWeek` con el objeto nuevo.
+
+**3. Transformar en los bordes.** La API habla en lista plana (`[{weekday, start, end}]`); la pantalla piensa en "un día con sus tramos". `toWeek`/`fromWeek` convierten en la entrada y en la salida, y el resto del componente usa la forma cómoda.
+
+**4. Validar dos veces, con motivos distintos.** La web valida (`weekProblem`) para dar el error en el momento y en palabras del dueño ("Martes: dos tramos se pisan"). El servidor vuelve a validar (Zod + `EXCLUDE`) porque es quien protege los datos.
+
+**5. La respuesta del servidor también informa.** Guardar devuelve `conflicts`: citas que quedaron por fuera. La interfaz no las oculta ni las cancela; las muestra con un "Llamar". Una buena API no solo dice "OK", dice qué consecuencias tuvo.
+
+**Ejercicio.** Agrega "Deshacer cambios" en el editor de horario: vuelve la copia local a lo que vino del servidor. ¿Qué valor usas y por qué no hace falta pedir nada a la API?
+
+**Pregunta de entrevista.** *"¿Formularios controlados o no controlados en React? ¿Cuándo usarías una librería como React Hook Form?"* → Controlados (estado en React) cuando la pantalla reacciona a lo que se escribe (avisos en vivo, campos que aparecen, `dirty`). Para formularios grandes con muchos campos y validación por esquema, una librería evita repintar todo en cada tecla y ordena errores por campo; con pocos campos, `useState` es más simple.
+
+**Para leer más:** [React: Updating objects in state](https://react.dev/learn/updating-objects-in-state) · [React: Updating arrays in state](https://react.dev/learn/updating-arrays-in-state).
+

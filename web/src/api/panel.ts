@@ -1,20 +1,30 @@
-// API del panel del dueño: cuenta (/auth/*) y agenda (/panel/api/shops/:slug/*).
+// API del panel del dueño: cuenta (/auth/*), agenda y barberos (/panel/api/shops/:slug/*).
 // Mismo cliente que la reserva: valida cada respuesta con el contrato compartido.
 
 import {
   AgendaResponse,
   OwnerResponse,
   PanelAppointment,
+  PanelBarber,
+  ScheduleChangeResponse,
   SlotsResponse,
+  type HoursRange,
   type LoginBody,
+  type NewBarberBody,
   type PanelBookingBody,
   type RegisterBody,
+  type TimeOffBody,
+  type UpdateBarberBody,
 } from "@contract";
 import { z } from "zod";
 import { request } from "./client";
 
 const Ok = z.object({ ok: z.literal(true), message: z.string() });
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const send = (method: "PUT" | "PATCH" | "DELETE", body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
 const shop = (slug: string) => `/panel/api/shops/${encodeURIComponent(slug)}`;
 
 export const panelApi = {
@@ -32,4 +42,16 @@ export const panelApi = {
   create: (slug: string, body: PanelBookingBody) => request(PanelAppointment, `${shop(slug)}/appointments`, post(body)),
   cancel: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/cancel`, post()),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
+
+  // Barberos (fase 4). Cambiar horario o agregar una ausencia devuelve las citas que quedan por fuera (conflicts).
+  barbers: (slug: string) => request(z.array(PanelBarber), `${shop(slug)}/barbers`),
+  createBarber: (slug: string, body: NewBarberBody) => request(PanelBarber, `${shop(slug)}/barbers`, post(body)),
+  updateBarber: (slug: string, id: string, body: UpdateBarberBody) =>
+    request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}`, send("PATCH", body)),
+  setHours: (slug: string, id: string, hours: HoursRange[]) =>
+    request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/hours`, send("PUT", { hours })),
+  addTimeOff: (slug: string, id: string, body: TimeOffBody) =>
+    request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off`, post(body)),
+  removeTimeOff: (slug: string, id: string, timeOffId: string) =>
+    request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off/${encodeURIComponent(timeOffId)}`, send("DELETE")),
 };
