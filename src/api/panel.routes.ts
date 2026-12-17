@@ -7,13 +7,22 @@
 //   POST /panel/api/shops/:slug/appointments                cita creada por el dueño
 //   POST /panel/api/shops/:slug/appointments/:id/cancel     cancelar
 //   POST /panel/api/shops/:slug/appointments/:id/no-show    "no vino"
+//
+// Barberos (fase 4, solo el rol owner):
+//   GET    …/barbers                               todos, con horario, ausencias y citas por delante
+//   POST   …/barbers                               nuevo (id generado del nombre)
+//   PATCH  …/barbers/:barberId                     nombre, especialidad, activo
+//   PUT    …/barbers/:barberId/hours               horario completo de la semana
+//   POST   …/barbers/:barberId/time-off            nueva ausencia
+//   DELETE …/barbers/:barberId/time-off/:timeOffId quitar una ausencia
 
-import { Router, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireOwner, requireShop } from "./auth.routes";
 import type { OwnerShop } from "./auth.service";
+import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
-import { AgendaQuery, PanelBookingBody } from "./contract";
+import { AgendaQuery, HoursBody, NewBarberBody, PanelBookingBody, TimeOffBody, UpdateBarberBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
 
@@ -32,6 +41,18 @@ function send<T>(res: Response, result: Result<T>, okStatus = 200) {
 }
 
 const shopIdOf = (res: Response) => (res.locals.shop as OwnerShop).id;
+
+/** Solo el dueño (rol owner) cambia barberos y horarios; un empleado (staff) solo ve y agenda. */
+function requireOwnerRole(_req: Request, res: Response, next: NextFunction) {
+  if ((res.locals.shop as OwnerShop).role !== "owner") {
+    res.status(403).json({ error: "FORBIDDEN", message: "Solo el dueño puede cambiar barberos y horarios." });
+    return;
+  }
+  next();
+}
+
+const BarberParams = z.object({ barberId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40) });
+const TimeOffParams = BarberParams.extend({ timeOffId: z.uuid() });
 
 export function createPanelRouter(): Router {
   const router = Router();
@@ -66,6 +87,46 @@ export function createPanelRouter(): Router {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
     send(res, await marcarNoVino(shopIdOf(res), args.appointmentId));
+  });
+
+  // --- Barberos (fase 4) -----------------------------------------------------------------
+  const ownerOnly = [requireOwner, requireShop, requireOwnerRole];
+
+  router.get(`${base}/barbers`, ...guard, async (_req, res) => {
+    res.json(await listarBarberosPanel(shopIdOf(res)));
+  });
+
+  router.post(`${base}/barbers`, ...ownerOnly, async (req, res) => {
+    const body = parse(NewBarberBody, req.body, res);
+    if (!body) return;
+    send(res, await crearBarbero(shopIdOf(res), body), 201);
+  });
+
+  router.patch(`${base}/barbers/:barberId`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(UpdateBarberBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await actualizarBarbero(shopIdOf(res), p.barberId, body));
+  });
+
+  router.put(`${base}/barbers/:barberId/hours`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(HoursBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await cambiarHorario(shopIdOf(res), p.barberId, body.hours));
+  });
+
+  router.post(`${base}/barbers/:barberId/time-off`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(TimeOffBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await agregarAusencia(shopIdOf(res), p.barberId, body), 201);
+  });
+
+  router.delete(`${base}/barbers/:barberId/time-off/:timeOffId`, ...ownerOnly, async (req, res) => {
+    const p = parse(TimeOffParams, req.params, res);
+    if (!p) return;
+    send(res, await borrarAusencia(shopIdOf(res), p.barberId, p.timeOffId));
   });
 
   return router;

@@ -17,7 +17,26 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = domingo ... 6 = sábado
 export interface Barber {
   id: string;
   name: string;
+  /** false = ya no atiende (no se ofrece ni se le reserva), pero conserva su historial. */
+  active: boolean;
+  /** Días con al menos un tramo en barber_hours (se calcula, no se guarda). */
   workDays: Weekday[];
+}
+
+/** Un tramo de horario: el barbero atiende ese día de startMin a endMin (minutos desde las 00:00). */
+export interface HoursRange {
+  barberId: string;
+  weekday: Weekday;
+  startMin: number;
+  endMin: number;
+}
+
+export interface TimeOff {
+  id: string;
+  barberId: string;
+  start: Date;
+  end: Date;
+  reason: string | null;
 }
 
 export interface Service {
@@ -45,13 +64,14 @@ export interface Appointment {
   status: AppointmentStatus;
 }
 
-/** Horario de la barbería: martes a sábado, 9:00 a 19:00 (hora de Bogotá), bloques de 10 minutos. */
-export const BUSINESS_HOURS = {
-  days: [2, 3, 4, 5, 6] as Weekday[],
-  openMin: 9 * 60,
-  closeMin: 19 * 60,
-  slotStepMin: 10,
-} as const;
+/** Las citas empiezan en bloques de 10 minutos (9:00, 9:10, 9:20...). */
+export const SLOT_STEP_MIN = 10;
+
+/**
+ * Horario por defecto de un barbero nuevo: martes a sábado, 9:00 a 19:00 (el horario fijo de antes).
+ * Desde la fase 4 cada barbero tiene el suyo en barber_hours; esto solo es el punto de partida.
+ */
+export const DEFAULT_HOURS = { days: [2, 3, 4, 5, 6] as Weekday[], startMin: 9 * 60, endMin: 19 * 60 };
 
 /** Si no hay DATABASE_URL, usa el Postgres de docker-compose.yml. */
 export const DEFAULT_DATABASE_URL = 'postgres://barberia:barberia@localhost:5432/barberia';
@@ -97,14 +117,19 @@ export function closeDb(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 // En SQL las columnas van en snake_case; con "AS" las devolvemos en camelCase para TypeScript.
-const BARBER_COLUMNS = `id, name, work_days AS "workDays"`;
+// workDays se calcula de barber_hours: los días que tienen al menos un tramo.
+const WORK_DAYS = `COALESCE((SELECT array_agg(DISTINCT h.weekday ORDER BY h.weekday) FROM barber_hours h
+                    WHERE h.shop_id = barbers.shop_id AND h.barber_id = barbers.id), '{}') AS "workDays"`;
+const BARBER_COLUMNS = `id, name, active, ${WORK_DAYS}`;
 const SERVICE_COLUMNS = `id, name, duration_min AS "durationMin", price_cop AS "priceCOP"`;
 
-export async function listBarbers(shopId: string): Promise<Barber[]> {
+/** Barberos de la barbería. Por defecto solo los activos (los que se ofrecen a los clientes). */
+export async function listBarbers(shopId: string, opts: { includeInactive?: boolean } = {}): Promise<Barber[]> {
   return withShop(shopId, async (db) => {
-    const { rows } = await db.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`, [
-      shopId,
-    ]);
+    const { rows } = await db.query<Barber>(
+      `SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ${opts.includeInactive ? "" : "AND active"} ORDER BY name, id`,
+      [shopId],
+    );
     return rows;
   });
 }
@@ -140,7 +165,7 @@ export async function findService(shopId: string, id: string): Promise<Service |
 }
 
 // Catálogo con datos visuales, solo para la web (GET /catalog). Ver src/api/contract.ts.
-const CATALOG_BARBER_COLUMNS = `id, name, specialty, photo_url AS "photoUrl", work_days AS "workDays"`;
+const CATALOG_BARBER_COLUMNS = `id, name, active, specialty, photo_url AS "photoUrl", ${WORK_DAYS}`;
 const CATALOG_SERVICE_COLUMNS = `id, name, description, image_url AS "imageUrl", duration_min AS "durationMin", price_cop AS "priceCOP"`;
 
 export interface CatalogBarberRow extends Barber {
@@ -156,7 +181,7 @@ export interface CatalogServiceRow extends Service {
 export async function listCatalogBarbers(shopId: string): Promise<CatalogBarberRow[]> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<CatalogBarberRow>(
-      `SELECT ${CATALOG_BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 ORDER BY name`,
+      `SELECT ${CATALOG_BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 AND active ORDER BY name, id`,
       [shopId],
     );
     return rows;
@@ -226,6 +251,124 @@ export async function bookedForBarber(shopId: string, barberId: string, from: Da
   });
 }
 
+// ---------------------------------------------------------------------------
+// Horarios y ausencias de los barberos (fase 4, db/08-schedules.sql)
+// ---------------------------------------------------------------------------
+
+const HOURS_COLUMNS = `barber_id AS "barberId", weekday, start_min AS "startMin", end_min AS "endMin"`;
+
+/** Tramos de horario. Con barberId, solo los de ese barbero; con weekday, solo los de ese día. */
+export async function listHours(shopId: string, filter: { barberId?: string; weekday?: number } = {}): Promise<HoursRange[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<HoursRange>(
+      `SELECT ${HOURS_COLUMNS} FROM barber_hours
+       WHERE shop_id = $1 AND ($2::text IS NULL OR barber_id = $2) AND ($3::smallint IS NULL OR weekday = $3)
+       ORDER BY barber_id, weekday, start_min`,
+      [shopId, filter.barberId ?? null, filter.weekday ?? null],
+    );
+    return rows;
+  });
+}
+
+/** Reemplaza TODO el horario de un barbero (en una transacción: o queda el nuevo completo, o el viejo). */
+export async function replaceHours(
+  shopId: string,
+  barberId: string,
+  hours: Array<{ weekday: number; startMin: number; endMin: number }>,
+): Promise<void> {
+  await withShop(shopId, async (db) => {
+    await db.query(`DELETE FROM barber_hours WHERE shop_id = $1 AND barber_id = $2`, [shopId, barberId]);
+    for (const h of hours) {
+      await db.query(
+        `INSERT INTO barber_hours (shop_id, barber_id, weekday, start_min, end_min) VALUES ($1, $2, $3, $4, $5)`,
+        [shopId, barberId, h.weekday, h.startMin, h.endMin],
+      );
+    }
+  });
+}
+
+const TIME_OFF_COLUMNS = `id, barber_id AS "barberId", start_at AS "start", end_at AS "end", reason`;
+
+/** Ausencias que tocan [from, to). Con barberId, solo las de ese barbero. */
+export async function timeOffBetween(shopId: string, from: Date, to: Date, barberId?: string): Promise<TimeOff[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<TimeOff>(
+      `SELECT ${TIME_OFF_COLUMNS} FROM barber_time_off
+       WHERE shop_id = $1 AND ($2::text IS NULL OR barber_id = $2) AND start_at < $4 AND end_at > $3
+       ORDER BY start_at`,
+      [shopId, barberId ?? null, from, to],
+    );
+    return rows;
+  });
+}
+
+export async function insertTimeOff(
+  shopId: string,
+  input: { barberId: string; start: Date; end: Date; reason: string | null },
+): Promise<TimeOff> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<TimeOff>(
+      `INSERT INTO barber_time_off (shop_id, barber_id, start_at, end_at, reason) VALUES ($1, $2, $3, $4, $5)
+       RETURNING ${TIME_OFF_COLUMNS}`,
+      [shopId, input.barberId, input.start, input.end, input.reason],
+    );
+    return rows[0]!;
+  });
+}
+
+/** Borra una ausencia de un barbero. true si existía (y era de esta barbería, por RLS). */
+export async function deleteTimeOff(shopId: string, barberId: string, id: string): Promise<boolean> {
+  return withShop(shopId, async (db) => {
+    const { rowCount } = await db.query(`DELETE FROM barber_time_off WHERE shop_id = $1 AND barber_id = $2 AND id = $3`, [
+      shopId,
+      barberId,
+      id,
+    ]);
+    return (rowCount ?? 0) > 0;
+  });
+}
+
+export async function insertBarber(shopId: string, input: { id: string; name: string; specialty: string | null }): Promise<void> {
+  await withShop(shopId, (db) =>
+    db.query(`INSERT INTO barbers (shop_id, id, name, specialty) VALUES ($1, $2, $3, $4)`, [shopId, input.id, input.name, input.specialty]),
+  );
+}
+
+export async function updateBarber(
+  shopId: string,
+  id: string,
+  input: { name?: string; specialty?: string | null; active?: boolean },
+): Promise<void> {
+  await withShop(shopId, (db) =>
+    db.query(
+      `UPDATE barbers SET name = COALESCE($3, name),
+                          specialty = CASE WHEN $4::boolean THEN $5 ELSE specialty END,
+                          active = COALESCE($6, active)
+       WHERE shop_id = $1 AND id = $2`,
+      [shopId, id, input.name ?? null, input.specialty !== undefined, input.specialty ?? null, input.active ?? null],
+    ),
+  );
+}
+
+/** Ids de barberos ya usados en la barbería (para generar uno libre: carlos, carlos-2...). */
+export async function barberIds(shopId: string): Promise<string[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM barbers WHERE shop_id = $1`, [shopId]);
+    return rows.map((r) => r.id);
+  });
+}
+
+/** Citas ACTIVAS de un barbero desde `from` (para avisar antes de desactivarlo o cambiar su horario). */
+export async function upcomingForBarber(shopId: string, barberId: string, from: Date): Promise<Appointment[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Appointment>(
+      `${fromAppointments} WHERE a.shop_id = $1 AND a.barber_id = $2 AND a.status = 'booked' AND a.start_at >= $3 ORDER BY a.start_at`,
+      [shopId, barberId, from],
+    );
+    return rows;
+  });
+}
+
 /** Todas las citas (de cualquier estado) que empiezan en [from, to). La agenda del panel. */
 export async function appointmentsBetween(shopId: string, from: Date, to: Date): Promise<Appointment[]> {
   return withShop(shopId, async (db) => {
@@ -283,6 +426,16 @@ export async function resetDb(): Promise<void> {
   await pool.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await pool.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await pool.query(`DELETE FROM shops WHERE slug <> 'filo'`);
+  // Filo vuelve a sus 3 barberos, activos y con el horario de la demo (las pruebas lo cambian).
+  await pool.query(`DELETE FROM barbers WHERE id NOT IN ('carlos', 'andres', 'luis')`);
+  await pool.query(`UPDATE barbers SET active = true`);
+  await pool.query(`TRUNCATE barber_hours, barber_time_off`);
+  await pool.query(
+    `INSERT INTO barber_hours (shop_id, barber_id, weekday, start_min, end_min)
+     SELECT b.shop_id, b.id, d, 540, 1140 FROM barbers b
+     JOIN (VALUES ('carlos', '{2,3,4,5,6}'::int[]), ('andres', '{2,3,4,5}'::int[]), ('luis', '{3,4,5,6}'::int[])) AS demo (id, days)
+       ON demo.id = b.id, unnest(demo.days) AS d`,
+  );
   await pool.query(`UPDATE shops SET appointment_seq = 0`);
 }
 

@@ -32,7 +32,7 @@ import { defaultShopId } from "../api/shops";
 export const DESCRIPTIONS = {
   listarBarberosYServicios:
     "Lista los barberos (id, nombre, días de trabajo) y los servicios (id, nombre, duración, precio en COP) " +
-    "de la barbería. Úsala primero para conocer los ids válidos. Horario: martes a sábado, 9:00 a 19:00, hora de Bogotá.",
+    "de la barbería, con el horario de cada barbero (hora de Bogotá). Úsala primero para conocer los ids válidos.",
   listarHorarios:
     "Devuelve las horas de inicio libres de un barbero para un servicio en una fecha (formato YYYY-MM-DD, hora de Bogotá). " +
     "Cada hora viene en ISO 8601 con offset -05:00. Nunca inventes horarios: consúltalos siempre con esta herramienta.",
