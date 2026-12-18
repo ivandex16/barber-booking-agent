@@ -19,7 +19,8 @@ import { findAppointment, pool } from "../api/db";
 import { crearSesion } from "../api/sessions.service";
 import { defaultShopId } from "../api/shops";
 import { catalogForPrompt, createWhatsAppAssistant, type WhatsAppAssistant } from "./assistant";
-import { barbershopFromEnv, createBookingLinkSender, createBot, type BookingLinkSender } from "./bot";
+import { barbershopFromEnv, createBookingLinkSender, createBot, type BarbershopInfo, type BookingLinkSender } from "./bot";
+import { perfilPublico } from "../api/profile.service";
 import { createWhatsAppClient, DEFAULT_API_VERSION, loadWhatsAppConfig } from "./client";
 import { renderBookingCard } from "./card";
 import { createBookingNotifier } from "./confirmation";
@@ -64,6 +65,24 @@ function assistantFromEnv(
   });
 }
 
+/** Datos de la barbería por defecto para el bot: lo de Ajustes y, si falta algo, las variables BARBERSHOP_*. */
+function shopFromProfile(env: NodeJS.ProcessEnv): () => Promise<BarbershopInfo> {
+  const fallback = barbershopFromEnv(env);
+  return async () => {
+    try {
+      const p = await perfilPublico(await defaultShopId());
+      return {
+        name: p.name,
+        address: p.address ?? fallback.address,
+        hours: p.hoursText,
+        mapsUrl: p.mapsUrl ?? fallback.mapsUrl,
+      };
+    } catch {
+      return fallback; // sin base de datos, el bot sigue respondiendo con lo de las variables
+    }
+  };
+}
+
 export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env): WhatsAppSetup {
   // La demo nunca convive con el WhatsApp real: si hay Meta configurado, gana Meta.
   const demo = env.WHATSAPP_SIMULATOR === "demo" && !webhookConfigFromEnv(env);
@@ -71,7 +90,8 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
   const botDeps = {
     createSession: async (input: { clientPhone: string; clientName?: string | null }) => crearSesion(await defaultShopId(), input),
     webUrl: env.PUBLIC_WEB_URL ?? "http://localhost:5173",
-    shop: barbershopFromEnv(env),
+    // Fase 5b: los datos salen de Ajustes (base de datos); las variables BARBERSHOP_* quedan de respaldo.
+    shop: shopFromProfile(env),
   };
 
   if (simulatorOn) {

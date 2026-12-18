@@ -12,6 +12,7 @@ import { BarberPage } from "./panel/BarberPage";
 import { BarbersPage } from "./panel/BarbersPage";
 import { InicioPage } from "./panel/InicioPage";
 import { ServicesPage } from "./panel/ServicesPage";
+import { SettingsPage } from "./panel/SettingsPage";
 import { PanelHome } from "./panel/PanelHome";
 import { Wizard } from "./wizard/Wizard";
 
@@ -69,6 +70,7 @@ const agendaRoute = createRoute({
 const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/inicio", component: InicioPage });
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
+const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
 const barberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/panel/$slug/barberos/$barberId",
@@ -90,6 +92,7 @@ const routeTree = rootRoute.addChildren([
   barbersRoute,
   barberRoute,
   servicesRoute,
+  settingsRoute,
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

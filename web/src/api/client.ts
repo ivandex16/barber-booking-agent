@@ -44,11 +44,12 @@ export async function request<S extends z.ZodType>(schema: S, path: string, init
 }
 
 export const api = {
-  catalog: () => request(CatalogResponse, "/catalog"),
+  /** Catálogo de UNA barbería (fase 5b: la del enlace). */
+  catalog: (shop: string) => request(CatalogResponse, `/catalog?${new URLSearchParams({ shop })}`),
 
   session: (token: string) => request(SessionResponse, `/sessions/${encodeURIComponent(token)}`),
 
-  slots: (q: { barberId: string; serviceId: string; date: string }) =>
+  slots: (q: { shop: string; barberId: string; serviceId: string; date: string }) =>
     request(SlotsResponse, `/slots?${new URLSearchParams(q)}`),
 
   bookWithSession: (token: string, body: SessionBookingBody) =>

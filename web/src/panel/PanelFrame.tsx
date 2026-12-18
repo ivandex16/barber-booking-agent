@@ -4,7 +4,7 @@
 // Diseño: design/stitch (Stitch). Las secciones de fases futuras (Servicios, Clientes, Ajustes) se agregan cuando existan.
 
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, ChevronRight, ChevronsUpDown, Ellipsis, LayoutDashboard, LogOut, Scissors, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, ChevronsUpDown, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
@@ -13,13 +13,14 @@ import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
 export type PanelShop = OwnerResponse["shops"][number];
-export type Section = "inicio" | "agenda" | "barberos" | "servicios";
+export type Section = "inicio" | "agenda" | "barberos" | "servicios" | "ajustes";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
   { id: "inicio", label: "Inicio", icon: LayoutDashboard },
   { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "barberos", label: "Barberos", icon: Users },
   { id: "servicios", label: "Servicios", icon: Scissors },
+  { id: "ajustes", label: "Ajustes", icon: Settings },
 ];
 /** En el celular caben tres pestañas más "Más"; el resto va dentro de "Más". */
 const MOBILE_TABS: Section[] = ["inicio", "agenda", "barberos"];
@@ -32,6 +33,7 @@ function SectionLink({ slug, id, className, children, current }: { slug: string;
   if (id === "inicio") return <Link to="/panel/$slug/inicio" params={{ slug }} {...common}>{children}</Link>;
   if (id === "agenda") return <Link to="/panel/$slug/agenda" params={{ slug }} search={{}} {...common}>{children}</Link>;
   if (id === "servicios") return <Link to="/panel/$slug/servicios" params={{ slug }} {...common}>{children}</Link>;
+  if (id === "ajustes") return <Link to="/panel/$slug/ajustes" params={{ slug }} {...common}>{children}</Link>;
   return <Link to="/panel/$slug/barberos" params={{ slug }} {...common}>{children}</Link>;
 }
 
@@ -193,7 +195,7 @@ export function PanelFrame({
             ))}
           </nav>
           {shopSwitcher}
-          <p className="text-sm text-muted">Clientes y ajustes de la barbería llegan en las próximas versiones.</p>
+          <p className="text-sm text-muted">La lista de clientes llega en una próxima versión.</p>
           <Button variant="danger" loading={logout.isPending} onClick={exit}>
             <LogOut className="size-4" aria-hidden="true" />
             Salir

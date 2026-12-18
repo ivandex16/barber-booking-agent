@@ -4,6 +4,8 @@ import { useEffect, useReducer, useState } from "react";
 import { SessionBookingBody, type AppointmentResponse } from "@contract";
 import { ApiError } from "../api/client";
 import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
+import { ShopProvider } from "../shop";
+import { applyTheme } from "../theme/themes";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
 import { canShow, initialWizard, wizardReducer } from "./state";
@@ -26,10 +28,22 @@ function useMinDelay(ms: number) {
   return done;
 }
 
+/** La barbería de la sesión queda disponible para todos los pasos (barra de arriba, horas libres…). */
 export function Wizard() {
   const token = new URLSearchParams(window.location.search).get("t");
   const session = useSession(token);
-  const catalog = useCatalog();
+  return (
+    <ShopProvider shop={session.data?.shop}>
+      <WizardFlow />
+    </ShopProvider>
+  );
+}
+
+function WizardFlow() {
+  const token = new URLSearchParams(window.location.search).get("t");
+  const session = useSession(token);
+  const shop = session.data?.shop;
+  const catalog = useCatalog(shop?.slug);
   const splashDone = useMinDelay(SPLASH_MIN_MS);
   const [state, dispatch] = useReducer(wizardReducer, initialWizard);
   const booking = useBookWithSession(token ?? "");
@@ -50,6 +64,11 @@ export function Wizard() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [state.step]);
+
+  // El tema de colores es el que eligió la barbería en Ajustes (salvo ?theme=… en la URL, para vistas previas).
+  useEffect(() => {
+    if (shop && !new URLSearchParams(window.location.search).has("theme")) applyTheme(shop.theme);
+  }, [shop]);
 
   if (!token) return <SessionProblem error="NO_TOKEN" />;
   if (sessionLost) return <SessionProblem error={sessionLost} />;

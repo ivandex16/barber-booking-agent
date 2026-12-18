@@ -11,6 +11,7 @@ import type {
   TimeOffBody,
   UpdateBarberBody,
   UpdateServiceBody,
+  UpdateShopProfileBody,
 } from "@contract";
 import { ApiError } from "../api/client";
 import { panelApi } from "../api/panel";
@@ -109,3 +110,21 @@ export function useServices(slug: string) {
 
 export const useCreateService = (slug: string) => useBarberAction((body: NewServiceBody) => panelApi.createService(slug, body));
 export const useUpdateService = (slug: string, id: string) => useBarberAction((body: UpdateServiceBody) => panelApi.updateService(slug, id, body));
+
+// --- Ajustes de la barbería (fase 5b) -----------------------------------------------------
+
+export function useProfile(slug: string) {
+  return useQuery({ queryKey: ["profile", slug], queryFn: () => panelApi.profile(slug), retry });
+}
+
+/** Al guardar, también cambia el nombre que muestra el panel (viene de /auth/me). */
+export function useUpdateProfile(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateShopProfileBody) => panelApi.updateProfile(slug, body),
+    onSuccess: (profile) => {
+      qc.setQueryData(["profile", slug], profile);
+      void qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}

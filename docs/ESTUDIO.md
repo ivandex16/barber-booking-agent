@@ -1022,3 +1022,21 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [PostgreSQL: Foreign keys y ON DELETE](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK).
 
+## 38. Configuración por cliente: del código a la base de datos
+
+**1. Lo que cambia por cliente no va en el código.** Un `config.ts` o una variable de entorno sirven para una sola barbería. En un SaaS cada barbería edita sus datos sin que nadie despliegue nada: van en la base, junto a la barbería (`shops`).
+
+**2. Valores por defecto inteligentes.** El horario en palabras es opcional: si el dueño no lo escribe, se calcula con los horarios de los barberos. Así nunca queda vacío y no se contradice con la agenda.
+
+**3. Permisos por columna.** `GRANT UPDATE (name, address, …) ON shops` deja que la API cambie los datos públicos pero no el `slug` (que está en los enlaces) ni el contador de citas. La base protege lo que el código podría olvidar.
+
+**4. El contexto viaja con la petición.** La web de reservas no adivina la barbería: la sesión del enlace la dice, y desde ahí todas las llamadas llevan `?shop=`. Un dato global ("la barbería por defecto") es justo el tipo de atajo que rompe un sistema multi-tenant.
+
+**5. Leer en caliente con respaldo.** El bot pide el perfil en cada mensaje (`ShopSource` puede ser una función) y, si la base falla, usa las variables de entorno. Los cambios se ven al instante y un fallo no deja al bot mudo.
+
+**Ejercicio.** Agrega "días festivos cerrados" a Ajustes: una lista de fechas. ¿Dónde se guarda, cómo cambia el horario en palabras y qué regla de reserva hay que tocar?
+
+**Pregunta de entrevista.** *"¿Cómo manejas configuración distinta para cada cliente de un SaaS?"* → Lo que es del cliente (marca, datos, preferencias) en la base, por tenant, editable desde la app; lo que es del despliegue (llaves, URLs de servicios) en variables de entorno. Y valores por defecto para que un cliente nuevo funcione sin llenar nada.
+
+**Para leer más:** [PostgreSQL: GRANT por columnas](https://www.postgresql.org/docs/current/sql-grant.html).
+

@@ -924,6 +924,31 @@ El panel funcionaba pero se veía muy simple. Se diseñó en **Google Stitch** (
 
 ---
 
+## SaaS · Fase 5b: datos y marca de la barbería (rama `feat/saas-shop-profile`)
+
+Antes el nombre, la dirección y el horario de la barbería vivían en el código de la web (`config.ts`) y en variables del bot (`BARBERSHOP_*`). Ahora cada barbería los edita en **Ajustes**.
+
+**Base de datos** (`db/11-shop-profile.sql`): columnas nuevas en `shops` (dirección, enlace de Maps, teléfono, WhatsApp, Instagram, TikTok, "sobre nosotros", horario en palabras y tema), cada una con su CHECK. `shops` sigue sin RLS (son datos públicos); `app_user` solo puede hacer UPDATE de esas columnas, nunca del slug ni del contador.
+
+**API**
+
+- `GET /shop?shop=<slug>`: perfil público. El horario (`hoursText`) es el que escribió el dueño o, si está vacío, se arma con los barberos activos: por día, del primero que abre al último que cierra ("Martes a sábado de 9:00 a 19:00; domingo de 8:00 a 12:00").
+- `GET /sessions/:token` trae ahora `shop`: la web sabe de qué barbería es el enlace y pide **su** catálogo y **sus** horas (`/catalog?shop=…`, `/slots?shop=…`). Antes siempre pedía los de la barbería por defecto: con dos barberías, un enlace de Norte habría mostrado los barberos de Filo.
+- Panel: `GET/PATCH …/profile` (cambiar solo `owner`). Validación en el contrato: teléfonos de 10 dígitos, redes sin @ (se quita sola), Maps con https, texto vacío = borrar el dato.
+
+**Bot de WhatsApp**: lee el perfil de la barbería por defecto en cada mensaje (`shop` puede ser una función: `ShopSource`), así "Ver ubicación", el saludo y la confirmación usan lo de Ajustes sin reiniciar. Las variables `BARBERSHOP_*` quedan de respaldo si falta algún dato o no hay base de datos.
+
+**Web**
+
+- Panel: sección **Ajustes** (en el celular, dentro de "Más"): tu barbería, ubicación, contacto y redes, horario en palabras, **colores de tu web** (los cinco temas con vista previa real) y un resumen "Así te ven".
+- Reserva del cliente: la barra de arriba muestra el nombre de la barbería del enlace, se aplica su tema (salvo `?theme=` para vistas previas) y la pantalla final muestra la dirección con "Cómo llegar".
+
+**Pruebas:** `tests/profile.test.ts` (6): perfil público y horario armado, horario que sigue a los barberos, la sesión trae su barbería, el dueño edita (redes, borrar con vacío, nombre en `/auth/me`), validaciones, staff 403 y otro dueño 404. Suite completa en verde; web `tsc`, `vite build` y capturas.
+
+**Neon `develop`:** migración 11 aplicada.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

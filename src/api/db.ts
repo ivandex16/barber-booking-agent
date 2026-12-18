@@ -597,6 +597,13 @@ export async function resetDb(): Promise<void> {
        ON demo.id = b.id, unnest(demo.days) AS d`,
   );
   await pool.query(`UPDATE shops SET appointment_seq = 0`);
+  // Perfil de la demo (db/11-shop-profile.sql) como recién instalada.
+  await pool.query(
+    `UPDATE shops SET name = 'Filo Barber Club', address = 'Calle 30 # 8-15, Getsemaní, Cartagena (dirección ficticia)',
+            maps_url = NULL, phone = NULL, whatsapp = NULL, instagram = NULL, tiktok = NULL, about = NULL,
+            hours_note = NULL, theme = 'mafia'
+     WHERE slug = 'filo'`,
+  );
 }
 
 export async function countAppointments(): Promise<number> {

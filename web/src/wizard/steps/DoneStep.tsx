@@ -7,11 +7,13 @@ import { TopBar } from "../../components/TopBar";
 import { whatsappLink } from "../../config";
 import { clockLabel, longDateLabel, minutesOf } from "../../dates";
 import { cop } from "../../format";
+import { useShop } from "../../shop";
 
 export function DoneStep({ appointment, barber }: { appointment: AppointmentResponse; barber: CatalogBarber }) {
   const min = minutesOf(appointment.start);
   const firstName = appointment.clientName.split(" ")[0];
   const wa = whatsappLink(`Hola, tengo la cita ${appointment.id} y quiero moverla o cancelarla`);
+  const shop = useShop();
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -41,6 +43,19 @@ export function DoneStep({ appointment, barber }: { appointment: AppointmentResp
             </p>
           </div>
         </div>
+        {shop?.address && (
+          <p className="text-sm text-muted">
+            📍 {shop.address}
+            {shop.mapsUrl && (
+              <>
+                {" · "}
+                <a href={shop.mapsUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent">
+                  Cómo llegar
+                </a>
+              </>
+            )}
+          </p>
+        )}
         <p className="text-xs text-muted">Código de tu cita: {appointment.id}</p>
       </main>
       {wa && (

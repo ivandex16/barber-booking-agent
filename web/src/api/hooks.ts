@@ -12,8 +12,9 @@ import { api, ApiError } from "./client";
 const retry = (failures: number, error: Error) =>
   !(error instanceof ApiError && error.status < 500) && failures < 1;
 
-export function useCatalog() {
-  return useQuery({ queryKey: ["catalog"], queryFn: api.catalog, staleTime: 5 * 60_000, retry });
+/** Se pide cuando se sabe la barbería (llega con la sesión). */
+export function useCatalog(shop: string | undefined) {
+  return useQuery({ queryKey: ["catalog", shop], queryFn: () => api.catalog(shop!), enabled: !!shop, staleTime: 5 * 60_000, retry });
 }
 
 export function useSession(token: string | null) {
@@ -25,11 +26,11 @@ export function useSession(token: string | null) {
   });
 }
 
-export function useSlots(q: { barberId?: string; serviceId?: string; date?: string }) {
-  const ready = !!(q.barberId && q.serviceId && q.date);
+export function useSlots(q: { shop?: string; barberId?: string; serviceId?: string; date?: string }) {
+  const ready = !!(q.shop && q.barberId && q.serviceId && q.date);
   return useQuery({
-    queryKey: ["slots", q.barberId, q.serviceId, q.date],
-    queryFn: () => api.slots(q as { barberId: string; serviceId: string; date: string }),
+    queryKey: ["slots", q.shop, q.barberId, q.serviceId, q.date],
+    queryFn: () => api.slots(q as { shop: string; barberId: string; serviceId: string; date: string }),
     enabled: ready,
     staleTime: 15_000, // los horarios cambian si otro cliente reserva
     retry,

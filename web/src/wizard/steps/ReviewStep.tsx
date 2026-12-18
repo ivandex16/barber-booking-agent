@@ -3,6 +3,7 @@
 
 import type { CatalogBarber, CatalogService } from "@contract";
 import { useSlots } from "../../api/hooks";
+import { useShop } from "../../shop";
 import { BarberPhoto } from "../../components/BarberPhoto";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { StepLayout } from "../../components/StepLayout";
@@ -35,7 +36,7 @@ export function ReviewStep({
 }) {
   const min = minutesOf(start);
   // ¿La hora sigue libre con ESTE barbero y ESTE servicio? (pudo cambiar con "Cambiar", o alguien la tomó)
-  const slots = useSlots({ barberId: barber.id, serviceId: service.id, date: start.slice(0, 10) });
+  const slots = useSlots({ shop: useShop()?.slug, barberId: barber.id, serviceId: service.id, date: start.slice(0, 10) });
   const unavailable = !!slots.data && !slots.data.slots.some((s) => minutesOf(s) === min);
   const date = start.slice(0, 10);
   const worksThatDay = barber.workDays.includes(weekdayOf(date));
