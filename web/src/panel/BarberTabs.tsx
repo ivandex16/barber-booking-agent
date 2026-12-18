@@ -4,7 +4,7 @@
 
 import { CalendarOff, Copy, Phone, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import type { PanelAppointment, PanelBarber } from "@contract";
+import type { PanelAppointment, PanelBarber, PanelService } from "@contract";
 import { addDays, bogotaDateTime, clockLabelWithPeriod, minutesOf, toMinutes, todayInBogota } from "../dates";
 import { cop, duration } from "../format";
 import { errorText } from "./AuthPages";
@@ -376,11 +376,23 @@ function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBa
   const save = useUpdateBarber(slug, barber.id);
   const [ids, setIds] = useState<string[]>(barber.serviceIds);
   const [saved, setSaved] = useState(false);
+  // Al apagar una parte (Barba) que también está en un combo que hace (Corte + barba): se pregunta.
+  const [ask, setAsk] = useState<{ part: PanelService; combos: PanelService[] }>();
   const active = services.data?.filter((s) => s.active) ?? [];
   const dirty = [...ids].sort().join() !== [...barber.serviceIds].sort().join();
-  const toggle = (id: string) => {
+  const remove = (remove: string[]) => {
     setSaved(false);
-    setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+    setAsk(undefined);
+    setIds((x) => x.filter((y) => !remove.includes(y)));
+  };
+  const toggle = (s: PanelService) => {
+    if (!ids.includes(s.id)) {
+      setSaved(false);
+      return setIds((x) => [...x, s.id]);
+    }
+    const combos = active.filter((c) => c.includes.includes(s.id) && ids.includes(c.id));
+    if (combos.length) return setAsk({ part: s, combos });
+    remove([s.id]);
   };
 
   return (
@@ -411,11 +423,27 @@ function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBa
                   {duration(s.durationMin)} · {cop(s.priceCOP)}
                 </span>
               </span>
-              <Toggle checked={on} onChange={() => toggle(s.id)} label={`Hace ${s.name}`} disabled={!canEdit} />
+              <Toggle checked={on} onChange={() => toggle(s)} label={`Hace ${s.name}`} disabled={!canEdit} />
             </label>
           );
         })}
       </div>
+      {ask && (
+        <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-accent/50 bg-accent-container/50 p-4 text-sm text-on-accent-container">
+          <p>
+            {barber.name} también hace <strong>{ask.combos.map((c) => c.name).join(", ")}</strong>, que incluye {ask.part.name}. ¿Se lo quitas también?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => remove([ask.part.id, ...ask.combos.map((c) => c.id)])}>Sí, quitar también</Button>
+            <Button variant="ghost" onClick={() => remove([ask.part.id])}>
+              No, solo {ask.part.name}
+            </Button>
+            <Button variant="quiet" onClick={() => setAsk(undefined)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
       {ids.length === 0 && services.data && <p className="text-xs text-danger">Sin servicios, a este barbero no se le puede reservar nada.</p>}
       <FormError message={errorText(save.error ?? services.error)} />
       {saved && !dirty && <FormSuccess message="Servicios guardados." />}

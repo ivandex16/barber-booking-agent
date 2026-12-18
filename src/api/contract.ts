@@ -298,6 +298,8 @@ export const PanelService = z.object({
   active: z.boolean(),
   /** Barberos que lo hacen. */
   barberIds: z.array(z.string()),
+  /** Si es un combo, los servicios que incluye ("Corte + barba" → corte, barba). Solo para avisos del panel. */
+  includes: z.array(z.string()),
   /** Citas activas desde hoy con este servicio (se conservan aunque se desactive o cambie). */
   upcomingAppointments: z.number().int().nonnegative(),
 });
@@ -309,6 +311,7 @@ const ServiceFields = {
   durationMin: z.number().int().min(5, "Mínimo 5 minutos.").max(480, "Máximo 8 horas.").multipleOf(5, "Usa múltiplos de 5 minutos."),
   priceCOP: z.number().int("El precio va en pesos, sin centavos.").min(0, "El precio no puede ser negativo.").max(10_000_000),
   barberIds: z.array(Slug).max(100),
+  includes: z.array(Slug).max(20),
 };
 
 /** POST …/services: el id sale del nombre (corte, corte-2...). Sin barberIds, lo hacen todos los activos. */
@@ -318,6 +321,7 @@ export const NewServiceBody = z.object({
   durationMin: ServiceFields.durationMin,
   priceCOP: ServiceFields.priceCOP,
   barberIds: ServiceFields.barberIds.optional(),
+  includes: ServiceFields.includes.optional(),
 });
 export type NewServiceBody = z.infer<typeof NewServiceBody>;
 
@@ -330,6 +334,7 @@ export const UpdateServiceBody = z
     priceCOP: ServiceFields.priceCOP.optional(),
     active: z.boolean().optional(),
     barberIds: ServiceFields.barberIds.optional(),
+    includes: ServiceFields.includes.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;

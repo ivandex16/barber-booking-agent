@@ -1,5 +1,7 @@
 // Crear o editar un servicio: nombre, descripción, duración, precio, quién lo hace y si se ofrece.
 // Cambiar duración o precio no toca las citas ya agendadas (cada cita guarda su precio y su hora de fin).
+// Un combo puede decir qué incluye ("Corte + barba" → Corte y Barba): así el panel avisa si a un barbero
+// le quitas una parte pero sigue haciendo el combo.
 
 import { useState, type FormEvent } from "react";
 import { NewServiceBody, UpdateServiceBody, type PanelBarber, type PanelService } from "@contract";
@@ -13,6 +15,7 @@ const QUICK = [15, 20, 30, 45, 60, 90];
 export function ServiceSheet({
   slug,
   service,
+  services,
   barbers,
   canEdit,
   onClose,
@@ -20,6 +23,8 @@ export function ServiceSheet({
   slug: string;
   /** undefined = servicio nuevo */
   service?: PanelService;
+  /** Todos los servicios (para elegir qué incluye un combo y para los avisos). */
+  services: PanelService[];
   barbers: PanelBarber[];
   canEdit: boolean;
   onClose: () => void;
@@ -31,6 +36,17 @@ export function ServiceSheet({
   const [price, setPrice] = useState(String(service?.priceCOP ?? ""));
   const [barberIds, setBarberIds] = useState<string[]>(service?.barberIds ?? barbers.filter((b) => b.active).map((b) => b.id));
   const [active, setActive] = useState(service?.active ?? true);
+  const [includes, setIncludes] = useState<string[]>(service?.includes ?? []);
+  // Puede incluir: servicios activos que no son combos (un solo nivel) y que no son él mismo.
+  const parts = services.filter((s) => s.id !== service?.id && s.includes.length === 0 && (s.active || includes.includes(s.id)));
+  // Si este servicio ya es parte de un combo, no puede ser combo.
+  const partOf = service ? services.filter((s) => s.includes.includes(service.id)) : [];
+  // Aviso: barberos que le quitas a este servicio pero siguen haciendo un combo que lo incluye.
+  const stillInCombo = service
+    ? service.barberIds
+        .filter((id) => !barberIds.includes(id))
+        .flatMap((id) => partOf.filter((c) => c.active && c.barberIds.includes(id)).map((c) => ({ barber: barbers.find((b) => b.id === id)?.name ?? id, combo: c.name })))
+    : [];
   const [error, setError] = useState<string>();
   const create = useCreateService(slug);
   const update = useUpdateService(slug, service?.id ?? "");
@@ -47,6 +63,7 @@ export function ServiceSheet({
       durationMin: Number(durationMin),
       priceCOP: Number(price.replace(/\D/g, "")),
       barberIds,
+      includes,
     };
     if (isNew) {
       const body = NewServiceBody.safeParse(fields);
@@ -123,7 +140,39 @@ export function ServiceSheet({
               })}
             </div>
             {barberIds.length === 0 && <p className="text-xs text-danger">Si nadie lo hace, los clientes no lo pueden reservar.</p>}
+            {stillInCombo.map(({ barber, combo }) => (
+              <p key={barber + combo} className="rounded-[var(--radius-md)] border border-accent/50 bg-accent-container/50 px-3 py-2 text-xs text-on-accent-container">
+                {barber} sigue haciendo <strong>{combo}</strong>, que incluye {name || "este servicio"}. Ábrelo y quítaselo si tampoco lo hace.
+              </p>
+            ))}
           </fieldset>
+
+          {partOf.length > 0 ? (
+            <p className="text-xs text-muted">Hace parte de {partOf.map((c) => c.name).join(", ")}.</p>
+          ) : (
+            parts.length > 0 && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1.5 text-xs font-medium text-muted">¿Es un combo? Marca lo que incluye</legend>
+                <div className="flex flex-wrap gap-2">
+                  {parts.map((p) => {
+                    const on = includes.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setIncludes((x) => (on ? x.filter((y) => y !== p.id) : [...x, p.id]))}
+                        className={`min-h-9 cursor-pointer rounded-[8px] border px-3 text-sm transition-colors ${on ? "border-accent bg-accent-container text-on-accent-container" : "border-border bg-surface-raised text-muted hover:border-muted"}`}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted">Sirve para avisarte: si a un barbero le quitas una parte, te recordamos el combo.</p>
+              </fieldset>
+            )
+          )}
 
           {!isNew && (
             <label className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-surface-raised px-3 py-2.5 text-sm">

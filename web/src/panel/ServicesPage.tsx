@@ -2,7 +2,7 @@
 // Tocar uno abre su hoja para editarlo. Solo el dueño (rol owner) cambia cosas.
 
 import { useParams } from "@tanstack/react-router";
-import { Clock, Plus, Scissors, Users } from "lucide-react";
+import { Clock, Layers, Plus, Scissors, Users } from "lucide-react";
 import { useState } from "react";
 import type { PanelService } from "@contract";
 import { cop, duration } from "../format";
@@ -68,6 +68,12 @@ export function ServicesPage() {
                     </span>
                     <span className="font-heading text-2xl leading-none text-accent tabular-nums">{cop(s.priceCOP)}</span>
                   </div>
+                  {s.includes.length > 0 && (
+                    <span className="flex items-center gap-1.5 text-xs text-muted">
+                      <Layers className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      Combo: {s.includes.map((id) => services.data?.find((x) => x.id === id)?.name ?? id).join(" + ")}
+                    </span>
+                  )}
                   <span className="flex items-start gap-1.5 text-xs text-muted">
                     <Users className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                     {s.barberIds.length === 0 ? (
@@ -86,7 +92,14 @@ export function ServicesPage() {
             )}
 
             {editing && barbers.data && (
-              <ServiceSheet slug={slug} service={open} barbers={barbers.data} canEdit={canEdit} onClose={() => setEditing(undefined)} />
+              <ServiceSheet
+                slug={slug}
+                service={open}
+                services={services.data ?? []}
+                barbers={barbers.data}
+                canEdit={canEdit}
+                onClose={() => setEditing(undefined)}
+              />
             )}
           </PageBody>
         );

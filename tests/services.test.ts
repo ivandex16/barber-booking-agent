@@ -138,6 +138,22 @@ describe("API de servicios del panel", () => {
     expect((await ana.patch(`${S}/no-existe`).send({ active: false })).status).toBe(404);
   });
 
+  test("combos: la demo trae Corte + barba = corte + barba; un combo no incluye otro combo ni a sí mismo", async () => {
+    const ana = await miembro("ana@filo.com", SHOP);
+    const list = PanelService.array().parse((await ana.get(S)).body);
+    expect(list.find((s) => s.id === "corte-barba")?.includes).toEqual(["barba", "corte"]);
+    expect(list.find((s) => s.id === "corte")?.includes).toEqual([]);
+
+    const nuevo = await ana.post(S).send({ name: "Corte + cejas", durationMin: 40, priceCOP: 30000, includes: ["corte"] });
+    expect(nuevo.status).toBe(201);
+    expect(nuevo.body.includes).toEqual(["corte"]);
+    expect((await ana.post(S).send({ name: "Todo", durationMin: 60, priceCOP: 1, includes: ["corte-barba"] })).status).toBe(400); // combo dentro de combo
+    expect((await ana.patch(`${S}/corte`).send({ includes: ["barba"] })).status).toBe(400); // corte ya está en un combo
+    expect((await ana.patch(`${S}/corte-barba`).send({ includes: ["corte-barba"] })).status).toBe(400); // a sí mismo
+    expect((await ana.patch(`${S}/corte-barba`).send({ includes: ["inventado"] })).status).toBe(404);
+    expect((await ana.patch(`${S}/corte-barba`).send({ includes: [] })).body.includes).toEqual([]);
+  });
+
   test("un empleado ve los servicios pero no los cambia", async () => {
     const emp = await miembro("emp@filo.com", SHOP, "staff");
     expect((await emp.get(S)).status).toBe(200);

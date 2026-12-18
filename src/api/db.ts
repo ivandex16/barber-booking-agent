@@ -367,6 +367,8 @@ export interface ServiceRow extends Service {
   description: string | null;
   /** Barberos (de cualquier estado) que lo hacen. */
   barberIds: string[];
+  /** Si es un combo: los servicios que incluye (db/10-service-components.sql). */
+  includes: string[];
 }
 
 /** Todos los servicios con descripción y quién los hace (panel). */
@@ -375,7 +377,9 @@ export async function listServicesForPanel(shopId: string): Promise<ServiceRow[]
     const { rows } = await db.query<ServiceRow>(
       `SELECT ${SERVICE_COLUMNS}, description,
               COALESCE((SELECT array_agg(bs.barber_id ORDER BY bs.barber_id) FROM barber_services bs
-                        WHERE bs.shop_id = services.shop_id AND bs.service_id = services.id), '{}') AS "barberIds"
+                        WHERE bs.shop_id = services.shop_id AND bs.service_id = services.id), '{}') AS "barberIds",
+              COALESCE((SELECT array_agg(sc.component_id ORDER BY sc.component_id) FROM service_components sc
+                        WHERE sc.shop_id = services.shop_id AND sc.service_id = services.id), '{}') AS "includes"
        FROM services WHERE shop_id = $1 ORDER BY active DESC, duration_min, name`,
       [shopId],
     );
@@ -435,6 +439,20 @@ export async function setServiceBarbers(shopId: string, serviceId: string, barbe
         `INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT $1, unnest($3::text[]), $2`,
         [shopId, serviceId, barberIds],
       );
+    }
+  });
+}
+
+/** Reemplaza lo que incluye un combo. */
+export async function setServiceComponents(shopId: string, serviceId: string, componentIds: string[]): Promise<void> {
+  await withShop(shopId, async (db) => {
+    await db.query(`DELETE FROM service_components WHERE shop_id = $1 AND service_id = $2`, [shopId, serviceId]);
+    if (componentIds.length) {
+      await db.query(`INSERT INTO service_components (shop_id, service_id, component_id) SELECT $1, $2, unnest($3::text[])`, [
+        shopId,
+        serviceId,
+        componentIds,
+      ]);
     }
   });
 }
@@ -565,7 +583,11 @@ export async function resetDb(): Promise<void> {
      FROM (VALUES ('corte', 'Corte', 30, 25000), ('barba', 'Barba', 20, 15000), ('corte-barba', 'Corte + barba', 50, 35000)) AS d (id, name, duration, price)
      WHERE s.id = d.id`,
   );
-  await pool.query(`TRUNCATE barber_services`);
+  await pool.query(`TRUNCATE barber_services, service_components`);
+  await pool.query(
+    `INSERT INTO service_components (shop_id, service_id, component_id)
+     SELECT shop_id, 'corte-barba', id FROM services WHERE id IN ('corte', 'barba')`,
+  );
   await pool.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT b.shop_id, b.id, s.id FROM barbers b JOIN services s ON s.shop_id = b.shop_id`);
   await pool.query(`TRUNCATE barber_hours, barber_time_off`);
   await pool.query(

@@ -918,7 +918,9 @@ El panel funcionaba pero se veía muy simple. Se diseñó en **Google Stitch** (
 
 **Pruebas:** `tests/services.test.ts` (9): NOT_OFFERED en horas y en reserva, catálogo y agente por barbero, servicio inactivo, precio guardado en la cita, API (404 a otro dueño, crear con id libre, validaciones, editar y desactivar sin perder citas, staff 403, servicios desde el barbero). Helper `seedService` en `tests/setup/shop.ts`. Suite completa en verde; web con `tsc`, `vite build` y capturas.
 
-**Neon `develop`:** migración 09 aplicada (9 asignaciones, ninguna cita sin precio).
+**Combos** (`db/10-service-components.sql`): un servicio puede decir qué incluye ("Corte + barba" → Corte y Barba; un solo nivel, un combo no incluye otro combo). No cambia ninguna regla de reserva: sirve para avisar. Si en la página del barbero apagas "Barba" y él hace "Corte + barba", el panel pregunta "¿Se lo quitas también?". En la hoja del servicio se marca "¿Es un combo?" y, si le quitas un barbero a una parte, te recuerda el combo que sigue haciendo. Prueba nueva en `tests/services.test.ts` (combos válidos y prohibidos).
+
+**Neon `develop`:** migraciones 09 (9 asignaciones, ninguna cita sin precio) y 10 (Corte + barba = Corte + Barba) aplicadas.
 
 ---
 
