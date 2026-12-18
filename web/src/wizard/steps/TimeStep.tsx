@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import type { CatalogBarber, CatalogResponse, CatalogService } from "@contract";
 import { ApiError } from "../../api/client";
 import { useSlots } from "../../api/hooks";
+import { useShop } from "../../shop";
 import { ChosenCard } from "../../components/ChosenCard";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { StepLayout } from "../../components/StepLayout";
@@ -63,7 +64,7 @@ export function TimeStep({
   // La hora elegida antes queda marcada solo si sigue en ese día y sigue libre (otro barbero o servicio
   // pueden no tenerla): así el cliente no tiene que volver a elegirla cuando cambia otra cosa.
   const [start, setStart] = useState(initialStart?.startsWith(date ?? "-") ? initialStart : undefined);
-  const slots = useSlots({ barberId: barber.id, serviceId: service.id, date });
+  const slots = useSlots({ shop: useShop()?.slug, barberId: barber.id, serviceId: service.id, date });
   useEffect(() => {
     if (start && slots.data && !slots.data.slots.some((s) => minutesOf(s) === minutesOf(start))) setStart(undefined);
   }, [slots.data, start]);

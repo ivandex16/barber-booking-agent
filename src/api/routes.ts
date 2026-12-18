@@ -17,6 +17,7 @@ import {
 import { SessionBookingBody, SessionParams } from "./contract";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
+import { perfilPublico } from "./profile.service";
 import { httpStatusFor } from "./http-errors";
 import { leerSesion, reservarConSesion, type SessionResult } from "./sessions.service";
 import { findShopBySlug, getDefaultShop } from "./shops";
@@ -92,6 +93,13 @@ export function createRouter(options: RouterOptions = {}): Router {
     const shopId = await shopFor(req, res);
     if (!shopId) return;
     res.json(await catalogo(shopId));
+  });
+
+  // Perfil público de la barbería (fase 5b): nombre, dirección, contacto, horario y tema.
+  router.get("/shop", async (req, res) => {
+    const shopId = await shopFor(req, res);
+    if (!shopId) return;
+    res.json(await perfilPublico(shopId));
   });
 
   // GET /slots?barberId=carlos&serviceId=corte&date=2026-12-15

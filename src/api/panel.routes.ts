@@ -20,6 +20,10 @@
 //   GET    …/services              todos, con quién los hace y citas por delante
 //   POST   …/services              nuevo (id generado del nombre)
 //   PATCH  …/services/:serviceId   nombre, descripción, duración, precio, activo, barberos
+//
+// Ajustes de la barbería (fase 5b; ver todos, cambiar solo el owner):
+//   GET    …/profile               nombre, dirección, contacto, redes, horario en palabras, tema
+//   PATCH  …/profile               solo lo que cambia
 
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -29,6 +33,8 @@ import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, cre
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
+import { actualizarPerfil, perfilPanel } from "./profile.service";
+import { UpdateShopProfileBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
 
@@ -153,6 +159,17 @@ export function createPanelRouter(): Router {
     const body = p && parse(UpdateServiceBody, req.body, res);
     if (!p || !body) return;
     send(res, await actualizarServicio(shopIdOf(res), p.serviceId, body));
+  });
+
+  // --- Ajustes de la barbería (fase 5b) ----------------------------------------------------
+  router.get(`${base}/profile`, ...guard, async (_req, res) => {
+    res.json(await perfilPanel(shopIdOf(res)));
+  });
+
+  router.patch(`${base}/profile`, ...ownerOnly, async (req, res) => {
+    const body = parse(UpdateShopProfileBody, req.body, res);
+    if (!body) return;
+    res.json(await actualizarPerfil(shopIdOf(res), body));
   });
 
   return router;

@@ -14,7 +14,7 @@
 import type { AppointmentView } from "../api/booking.service";
 import { FALLBACK_CLIENT_NAME } from "../api/sessions.service";
 import { weekdayOf } from "../api/time";
-import type { BarbershopInfo } from "./bot";
+import { resolveShop, type BarbershopInfo, type ShopSource } from "./bot";
 import type { WhatsAppClient } from "./client";
 import { maskPhone, toWhatsAppId } from "./phone";
 
@@ -61,7 +61,7 @@ export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): s
 
 export interface BookingNotifierDeps {
   wa: Pick<WhatsAppClient, "sendText"> & Partial<Pick<WhatsAppClient, "uploadMedia" | "sendImage">>;
-  shop: BarbershopInfo;
+  shop: ShopSource;
   /** renderBookingCard de card.ts. Sin esto (o sin uploadMedia/sendImage) se manda solo texto. */
   renderCard?: (appt: AppointmentView, shop: BarbershopInfo) => Promise<Uint8Array>;
   log?: (line: string) => void;
@@ -75,12 +75,14 @@ export function createBookingNotifier(deps: BookingNotifierDeps) {
   const log = deps.log ?? ((line: string) => console.log(line));
   return async function onSessionBooked(appt: AppointmentView): Promise<void> {
     const to = toWhatsAppId(appt.clientPhone);
-    const text = confirmationText(appt, deps.shop);
+    const shop = await resolveShop(deps.shop).catch(() => undefined);
+    if (!shop) return log(`[whatsapp] no se pudieron leer los datos de la barbería para ${appt.id}`);
+    const text = confirmationText(appt, shop);
     const { uploadMedia, sendImage } = deps.wa;
 
     if (deps.renderCard && uploadMedia && sendImage) {
       try {
-        const png = await deps.renderCard(appt, deps.shop);
+        const png = await deps.renderCard(appt, shop);
         const { mediaId } = await uploadMedia({ data: png, mimeType: "image/png", filename: `cita-${appt.id}.png` });
         await sendImage({ to, mediaId, caption: text });
         log(`[whatsapp] tarjeta de ${appt.id} enviada a ${maskPhone(to)}`);

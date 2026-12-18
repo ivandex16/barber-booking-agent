@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { reservarCita, type AppointmentView, type ErrorCode } from "./booking.service";
 import type { SessionBookingBody, SessionErrorCode, SessionResponse } from "./contract";
 import { pool, withShop } from "./db";
+import { perfilPublico } from "./profile.service";
 
 export const SESSION_TTL_MIN = 30;
 
@@ -96,7 +97,10 @@ export async function leerSesion(token: string, now: Date = new Date()): Promise
   const row = await readSession(token);
   const error = checkUsable(row, now);
   if (error) return error;
-  return { ok: true, data: { clientName: row!.clientName, expiresAt: row!.expiresAt.toISOString() } };
+  return {
+    ok: true,
+    data: { clientName: row!.clientName, expiresAt: row!.expiresAt.toISOString(), shop: await perfilPublico(row!.shopId) },
+  };
 }
 
 /**

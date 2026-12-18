@@ -92,9 +92,34 @@ export const SessionToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const SessionParams = z.object({ token: SessionToken });
 
 /** GET /sessions/:token → 200 | 404 SESSION_NOT_FOUND | 410 SESSION_EXPIRED / SESSION_USED */
+// ---------------------------------------------------------------------------
+// Perfil público de la barbería (fase 5b): GET /shop?shop=<slug> y dentro de la sesión.
+// ---------------------------------------------------------------------------
+
+export const ThemeId = z.enum(["mafia", "oro", "menta", "electrico", "clasico"]);
+export type ThemeId = z.infer<typeof ThemeId>;
+
+export const PublicShop = z.object({
+  slug: z.string(),
+  name: z.string(),
+  address: z.string().nullable(),
+  mapsUrl: z.string().nullable(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  instagram: z.string().nullable(),
+  tiktok: z.string().nullable(),
+  about: z.string().nullable(),
+  /** El horario en palabras: el que escribió el dueño o, si no, armado con los horarios de los barberos. */
+  hoursText: z.string(),
+  theme: ThemeId,
+});
+export type PublicShop = z.infer<typeof PublicShop>;
+
 export const SessionResponse = z.object({
   clientName: z.string().nullable(), // nombre del perfil de WhatsApp; puede no venir
   expiresAt: z.iso.datetime({ offset: true }),
+  /** La barbería del enlace (fase 5b): la web pide su catálogo y sus horas con este slug. */
+  shop: PublicShop,
 });
 export type SessionResponse = z.infer<typeof SessionResponse>;
 
@@ -338,6 +363,45 @@ export const UpdateServiceBody = z
   })
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;
+
+// ---------------------------------------------------------------------------
+// Ajustes de la barbería desde el panel (fase 5b)
+// ---------------------------------------------------------------------------
+
+/** GET …/profile: lo público más el horario escrito tal cual (vacío = automático). */
+export const ShopProfileResponse = PublicShop.extend({ hoursNote: z.string().nullable() });
+export type ShopProfileResponse = z.infer<typeof ShopProfileResponse>;
+
+/** Texto opcional: "" o solo espacios = borrar (null). */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable();
+
+/** PATCH …/profile: solo lo que cambia. Teléfonos en 10 dígitos; redes sin @ (se quita si viene). */
+export const UpdateShopProfileBody = z
+  .object({
+    name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
+    address: optionalText(160),
+    mapsUrl: optionalText(500).refine((v) => v === null || /^https:\/\/\S+$/.test(v), "El enlace del mapa debe empezar por https://"),
+    phone: optionalText(10).refine((v) => v === null || /^(3\d{9}|60\d{8})$/.test(v), "El teléfono debe tener 10 dígitos (celular 3… o fijo 60…)."),
+    whatsapp: optionalText(10).refine((v) => v === null || /^3\d{9}$/.test(v), "El WhatsApp debe ser un celular de 10 dígitos que empiece por 3."),
+    instagram: optionalText(31)
+      .transform((v) => v?.replace(/^@/, "") || null)
+      .refine((v) => v === null || /^[A-Za-z0-9._]{1,30}$/.test(v), "Escribe solo el usuario de Instagram, sin espacios."),
+    tiktok: optionalText(25)
+      .transform((v) => v?.replace(/^@/, "") || null)
+      .refine((v) => v === null || /^[A-Za-z0-9._]{2,24}$/.test(v), "Escribe solo el usuario de TikTok, sin espacios."),
+    about: optionalText(280),
+    hoursNote: optionalText(120),
+    theme: ThemeId,
+  })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateShopProfileBody = z.infer<typeof UpdateShopProfileBody>;
 
 /** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
 export const AgendaQuery = z

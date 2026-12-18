@@ -32,6 +32,15 @@ export interface BarbershopInfo {
   mapsUrl?: string;
 }
 
+/**
+ * De dónde salen los datos de la barbería: un objeto fijo (pruebas) o una función que los lee
+ * de la base cada vez (fase 5b: el dueño los cambia en Ajustes y el bot los usa sin reiniciar).
+ */
+export type ShopSource = BarbershopInfo | (() => Promise<BarbershopInfo>);
+
+export const resolveShop = (source: ShopSource): Promise<BarbershopInfo> =>
+  typeof source === "function" ? source() : Promise.resolve(source);
+
 /** Datos de la barbería (ficticia). Se pueden cambiar por variables de entorno sin tocar código. */
 export function barbershopFromEnv(env: NodeJS.ProcessEnv = process.env): BarbershopInfo {
   return {
@@ -48,7 +57,7 @@ export interface BotDeps {
   createSession: (input: { clientPhone: string; clientName?: string | null }) => Promise<{ token: string; expiresAt: Date }>;
   /** Dirección pública de la web de reservas (PUBLIC_WEB_URL). */
   webUrl: string;
-  shop: BarbershopInfo;
+  shop: ShopSource;
   /** A7: el asistente con Gemini para el texto libre. Sin esto, todo texto recibe el saludo. */
   assistant?: Pick<WhatsAppAssistant, "hasPending" | "handleButton" | "handleText">;
   log?: (line: string) => void;
@@ -87,7 +96,7 @@ export function createBookingLinkSender(
       body,
       buttonText: "Reservar cita",
       url: `${deps.webUrl.replace(/\/$/, "")}/reservar?t=${token}`,
-      footer: deps.shop.name,
+      footer: (await resolveShop(deps.shop)).name,
     });
   };
 }
@@ -96,10 +105,11 @@ const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 
 export function createBot(deps: BotDeps) {
   const log = deps.log ?? ((line: string) => console.info(line));
-  const { wa, shop } = deps;
+  const { wa } = deps;
 
-  const greet = (msg: InboundMessage, intro?: string) => {
+  const greet = async (msg: InboundMessage, intro?: string) => {
     const hi = firstName(msg.profileName);
+    const shop = await resolveShop(deps.shop);
     return wa.sendButtons({
       to: msg.from,
       body:
@@ -119,13 +129,15 @@ export function createBot(deps: BotDeps) {
         case BUTTONS.book.id:
           await sendBookingLink(msg);
           return;
-        case BUTTONS.location.id:
+        case BUTTONS.location.id: {
+          const shop = await resolveShop(deps.shop);
           await wa.sendText({
             to: msg.from,
             body: `📍 *${shop.name}*\n${shop.address}\n\n🕘 ${shop.hours}${shop.mapsUrl ? `\n\nCómo llegar: ${shop.mapsUrl}` : ""}`,
             previewUrl: !!shop.mapsUrl,
           });
           return;
+        }
         case BUTTONS.help.id:
           await wa.sendText({
             to: msg.from,
