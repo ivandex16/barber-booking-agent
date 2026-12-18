@@ -1004,3 +1004,21 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [Tailwind CSS: Theme variables](https://tailwindcss.com/docs/theme) · [Lucide React](https://lucide.dev/guide/packages/lucide-react).
 
+## 37. Relaciones muchos a muchos y datos que no deben cambiar hacia atrás ⭐
+
+**1. Tabla intermedia.** "Un barbero hace varios servicios y un servicio lo hacen varios barberos" es muchos a muchos: no cabe en una columna. Se usa una tabla con las dos llaves (`barber_services`: barbero + servicio) y su llave primaria es la pareja, así no se repite. Borrar un barbero o un servicio borra sus filas (`ON DELETE CASCADE`).
+
+**2. Reemplazar la lista completa.** Para guardar "quién hace este servicio" se borra lo que había y se inserta la lista nueva, en una sola transacción. Es más simple que calcular qué se agregó y qué se quitó, y nunca queda a medias.
+
+**3. Snapshot del precio.** Una cita es un hecho del pasado: se cobró lo que valía ese día. Si el precio se lee siempre del servicio, subirlo "cambia" la plata de citas viejas y los reportes mienten. Por eso la cita guarda su propio `price_cop`. Lo mismo pasa con la hora de fin: cambiar la duración no mueve citas ya hechas.
+
+**4. Desactivar en vez de borrar.** Borrar un servicio rompería las citas que lo usan (o se las llevaría con él). Con `active = false` deja de ofrecerse y el historial sigue completo. Igual que con los barberos.
+
+**5. Una regla, un lugar.** "El barbero tiene que hacer el servicio" vive en una sola función (`barberYServicio`) que usan listar horas y reservar. La web, WhatsApp, el MCP y el panel pasan por ahí.
+
+**Ejercicio.** Agrega un precio distinto por barbero (el corte con el barbero senior vale más). ¿Dónde guardarías ese precio y qué cambia en el trigger que copia el precio a la cita?
+
+**Pregunta de entrevista.** *"¿Por qué duplicar el precio en la tabla de pedidos si ya está en productos?"* → Porque son datos distintos: el precio del producto es el de hoy; el del pedido es el que se cobró. Normalizar no significa perder historia.
+
+**Para leer más:** [PostgreSQL: Foreign keys y ON DELETE](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK).
+

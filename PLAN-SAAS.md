@@ -82,6 +82,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 > 🎨 Antes de la fase 5: rediseño del panel con Stitch (`feat/panel-redesign`, referencia en `design/stitch/`). Las pantallas nuevas siguen ese diseño.
 
 ### Fase 5 — Servicios, datos del negocio y marca
+> 🟡 5a hecha en `feat/saas-services` (servicios, quién los hace, precio guardado en la cita). Faltan 5b `feat/saas-shop-profile` (datos y marca) y 5c `feat/saas-photos` (fotos).
+
 - CRUD de servicios (duración, precio, descripción, qué barberos lo hacen).
 - Datos de la barbería: dirección, mapa, teléfono, horario en texto, redes.
 - Marca: logo, colores (los temas actuales como punto de partida), fotos de barberos y servicios → almacenamiento de objetos.

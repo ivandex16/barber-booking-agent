@@ -49,7 +49,7 @@ describe("GET /catalog", () => {
 
   test("GET /barbers (lo que ve el agente): sin fotos ni descripciones; desde la fase 4 trae el horario en texto", async () => {
     const res = await request(app).get("/barbers");
-    expect(Object.keys(res.body.barberos[0]).sort()).toEqual(["diasDeTrabajo", "horario", "id", "nombre"]);
+    expect(Object.keys(res.body.barberos[0]).sort()).toEqual(["diasDeTrabajo", "horario", "id", "nombre", "servicios"]);
     expect(res.body.barberos.find((b: { id: string }) => b.id === "carlos").horario).toBe("martes a sábado de 9:00 a 19:00");
     expect(Object.keys(res.body.servicios[0]).sort()).toEqual(["duracionMin", "id", "nombre", "precioCOP"]);
   });

@@ -27,3 +27,9 @@ export async function seedBarber(
     ]);
   }
 }
+
+/** Crea un servicio y se lo asigna a todos los barberos de esa barbería (fase 5a: barber_services). */
+export async function seedService(shopId: string, id: string, name: string, durationMin: number, priceCOP: number): Promise<void> {
+  await pool.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop) VALUES ($1, $2, $3, $4, $5)`, [shopId, id, name, durationMin, priceCOP]);
+  await pool.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT shop_id, id, $2 FROM barbers WHERE shop_id = $1`, [shopId, id]);
+}

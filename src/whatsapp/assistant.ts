@@ -126,7 +126,7 @@ function confirmBody(summary: string): string {
 
 /** Catálogo en texto para el prompt, desde el resultado de listarBarberosYServicios. */
 export function catalogForPrompt(data: {
-  barberos: Array<{ id: string; nombre: string; diasDeTrabajo: number[]; horario?: string }>;
+  barberos: Array<{ id: string; nombre: string; diasDeTrabajo: number[]; horario?: string; servicios?: string[] }>;
   servicios: Array<{ id: string; nombre: string; duracionMin: number; precioCOP: number }>;
 }): string {
   const DAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -134,7 +134,9 @@ export function catalogForPrompt(data: {
     "Barberos y servicios (ya los conoces: NO llames listarBarberosYServicios):",
     // Desde la fase 4 cada barbero trae su horario en texto ("martes a sábado de 9:00 a 19:00").
     ...data.barberos.map(
-      (b) => `- barbero id=${b.id}: ${b.nombre}, trabaja ${b.horario ?? b.diasDeTrabajo.map((d) => DAYS[d]).join(", ")}`,
+      (b) =>
+        `- barbero id=${b.id}: ${b.nombre}, trabaja ${b.horario ?? b.diasDeTrabajo.map((d) => DAYS[d]).join(", ")}` +
+        (b.servicios ? `; hace: ${b.servicios.join(", ") || "ningún servicio por ahora"}` : ""),
     ),
     ...data.servicios.map((s) => `- servicio id=${s.id}: ${s.nombre}, ${s.duracionMin} min, $${s.precioCOP} COP`),
   ].join("\n");

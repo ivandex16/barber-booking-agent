@@ -6,8 +6,9 @@ import { CalendarOff, Copy, Phone, Plus, Trash2, TriangleAlert } from "lucide-re
 import { useState, type FormEvent } from "react";
 import type { PanelAppointment, PanelBarber } from "@contract";
 import { addDays, bogotaDateTime, clockLabelWithPeriod, minutesOf, toMinutes, todayInBogota } from "../dates";
+import { cop, duration } from "../format";
 import { errorText } from "./AuthPages";
-import { useAddTimeOff, useRemoveTimeOff, useSetHours, useUpdateBarber } from "./hooks";
+import { useAddTimeOff, useRemoveTimeOff, useServices, useSetHours, useUpdateBarber } from "./hooks";
 import { DAY_NAMES, fromWeek, timeOffLabel, toWeek, WEEK, weekProblem, type Week } from "./schedule";
 import { Button, Card, Field, FormError, FormSuccess, Toggle } from "./ui";
 
@@ -363,6 +364,61 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
         </p>
         <FormError message={errorText(toggle.error)} />
       </Card>
+
+      <ServicesCard slug={slug} barber={barber} canEdit={canEdit} />
     </div>
+  );
+}
+
+/** Qué servicios hace este barbero (los demás no se le pueden reservar). */
+function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBarber; canEdit: boolean }) {
+  const services = useServices(slug);
+  const save = useUpdateBarber(slug, barber.id);
+  const [ids, setIds] = useState<string[]>(barber.serviceIds);
+  const [saved, setSaved] = useState(false);
+  const active = services.data?.filter((s) => s.active) ?? [];
+  const dirty = [...ids].sort().join() !== [...barber.serviceIds].sort().join();
+  const toggle = (id: string) => {
+    setSaved(false);
+    setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+  };
+
+  return (
+    <Card className="flex flex-col gap-4 lg:col-span-12">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Servicios que hace</h2>
+          <p className="text-xs text-muted">Solo se le pueden reservar estos. Se cambian aquí o desde Servicios.</p>
+        </div>
+        {canEdit && (
+          <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate({ serviceIds: ids }, { onSuccess: () => setSaved(true) })}>
+            Guardar servicios
+          </Button>
+        )}
+      </header>
+      {services.isPending && <p className="text-sm text-muted">Cargando servicios…</p>}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {active.map((s) => {
+          const on = ids.includes(s.id);
+          return (
+            <label
+              key={s.id}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-md)] border px-3 py-2.5 transition-colors ${on ? "border-accent bg-accent-container/40" : "border-border bg-surface-raised"}`}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">{s.name}</span>
+                <span className="block text-xs text-muted tabular-nums">
+                  {duration(s.durationMin)} · {cop(s.priceCOP)}
+                </span>
+              </span>
+              <Toggle checked={on} onChange={() => toggle(s.id)} label={`Hace ${s.name}`} disabled={!canEdit} />
+            </label>
+          );
+        })}
+      </div>
+      {ids.length === 0 && services.data && <p className="text-xs text-danger">Sin servicios, a este barbero no se le puede reservar nada.</p>}
+      <FormError message={errorText(save.error ?? services.error)} />
+      {saved && !dirty && <FormSuccess message="Servicios guardados." />}
+    </Card>
   );
 }

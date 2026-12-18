@@ -893,6 +893,35 @@ El panel funcionaba pero se veía muy simple. Se diseñó en **Google Stitch** (
 
 ---
 
+## SaaS · Fase 5a: servicios desde el panel (rama `feat/saas-services`)
+
+**Base de datos** (`db/09-services.sql`)
+
+- `services.active`: un servicio desactivado no se ofrece, pero las citas que lo usaron se conservan. Límites en la base: nombre de 2 a 60, descripción hasta 200, duración en múltiplos de 5 y hasta 8 horas.
+- `barber_services`: qué barberos hacen cada servicio (antes todos hacían todo). La migración asigna todos a todos, así la demo queda igual. Con RLS.
+- `appointments.price_cop`: el precio se **guarda en la cita** al reservar (trigger `appointments_set_price`). Si el dueño sube el precio, las citas ya hechas siguen mostrando lo que se cobró. Antes el precio salía del servicio con un JOIN y cambiaba hacia atrás.
+
+**Reglas** (`booking.service.ts`): para listar horas o reservar, el barbero y el servicio tienen que estar activos y el barbero tiene que hacer ese servicio; si no, `NOT_OFFERED` (422): "Luis no hace Barba. Elige otro servicio u otro barbero." Misma regla para la web, WhatsApp, el MCP y el panel.
+
+**API del panel** (`src/api/services.service.ts`; cambiar solo con rol `owner`):
+
+- `GET …/services`: todos, con quién los hace y cuántas citas tienen por delante.
+- `POST …/services {name, description?, durationMin, priceCOP, barberIds?}`: id del nombre (`corte`, `corte-2`); sin `barberIds`, lo hacen todos los activos.
+- `PATCH …/services/:id`: nombre, descripción, duración, precio, activo y barberos. No toca citas ya agendadas.
+- `PATCH …/barbers/:id {serviceIds}`: los servicios de un barbero, desde su página. Un barbero nuevo hace todos los servicios activos.
+
+**Catálogo, agente y web**
+
+- El catálogo trae `serviceIds` por barbero y solo servicios activos; la web de reservas solo ofrece al barbero lo que hace (y si cambia de barbero, vuelve a pedir el servicio).
+- El agente recibe "hace: corte, barba" por barbero y la regla de no ofrecer otros.
+- **Panel:** sección **Servicios** (en el celular, dentro de "Más") con tarjetas y una hoja para crear o editar (duraciones rápidas, precio con vista en pesos, quién lo hace, se ofrece sí/no). En la página del barbero, pestaña Datos, "Servicios que hace". "Nueva cita" solo muestra los servicios del barbero elegido.
+
+**Pruebas:** `tests/services.test.ts` (9): NOT_OFFERED en horas y en reserva, catálogo y agente por barbero, servicio inactivo, precio guardado en la cita, API (404 a otro dueño, crear con id libre, validaciones, editar y desactivar sin perder citas, staff 403, servicios desde el barbero). Helper `seedService` en `tests/setup/shop.ts`. Suite completa en verde; web con `tsc`, `vite build` y capturas.
+
+**Neon `develop`:** migración 09 aplicada (9 asignaciones, ninguna cita sin precio).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

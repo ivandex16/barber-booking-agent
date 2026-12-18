@@ -6,15 +6,18 @@ import {
   OwnerResponse,
   PanelAppointment,
   PanelBarber,
+  PanelService,
   ScheduleChangeResponse,
   SlotsResponse,
   type HoursRange,
   type LoginBody,
   type NewBarberBody,
+  type NewServiceBody,
   type PanelBookingBody,
   type RegisterBody,
   type TimeOffBody,
   type UpdateBarberBody,
+  type UpdateServiceBody,
 } from "@contract";
 import { z } from "zod";
 import { request } from "./client";
@@ -54,4 +57,10 @@ export const panelApi = {
     request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off`, post(body)),
   removeTimeOff: (slug: string, id: string, timeOffId: string) =>
     request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off/${encodeURIComponent(timeOffId)}`, send("DELETE")),
+
+  // Servicios (fase 5a).
+  services: (slug: string) => request(z.array(PanelService), `${shop(slug)}/services`),
+  createService: (slug: string, body: NewServiceBody) => request(PanelService, `${shop(slug)}/services`, post(body)),
+  updateService: (slug: string, id: string, body: UpdateServiceBody) =>
+    request(PanelService, `${shop(slug)}/services/${encodeURIComponent(id)}`, send("PATCH", body)),
 };

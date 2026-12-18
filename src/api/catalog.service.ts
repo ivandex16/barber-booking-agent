@@ -11,7 +11,7 @@ export async function catalogo(shopId: string): Promise<CatalogResponse> {
   return {
     // Desde la fase 4 el horario sale de los barberos (barber_hours), no de una constante.
     businessHours: await horarioDeLaBarberia(shopId),
-    barbers: barbers.map(({ id, name, specialty, photoUrl, workDays }) => ({ id, name, specialty, photoUrl, workDays })),
-    services,
+    barbers: barbers.map(({ id, name, specialty, photoUrl, workDays, serviceIds }) => ({ id, name, specialty, photoUrl, workDays, serviceIds })),
+    services: services.map(({ id, name, description, imageUrl, durationMin, priceCOP }) => ({ id, name, description, imageUrl, durationMin, priceCOP })),
   };
 }

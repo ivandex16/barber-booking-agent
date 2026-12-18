@@ -15,6 +15,11 @@
 //   PUT    …/barbers/:barberId/hours               horario completo de la semana
 //   POST   …/barbers/:barberId/time-off            nueva ausencia
 //   DELETE …/barbers/:barberId/time-off/:timeOffId quitar una ausencia
+//
+// Servicios (fase 5a; ver lo pueden todos, cambiar solo el owner):
+//   GET    …/services              todos, con quién los hace y citas por delante
+//   POST   …/services              nuevo (id generado del nombre)
+//   PATCH  …/services/:serviceId   nombre, descripción, duración, precio, activo, barberos
 
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -22,7 +27,8 @@ import { requireOwner, requireShop } from "./auth.routes";
 import type { OwnerShop } from "./auth.service";
 import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
-import { AgendaQuery, HoursBody, NewBarberBody, PanelBookingBody, TimeOffBody, UpdateBarberBody } from "./contract";
+import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
+import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
 
@@ -127,6 +133,26 @@ export function createPanelRouter(): Router {
     const p = parse(TimeOffParams, req.params, res);
     if (!p) return;
     send(res, await borrarAusencia(shopIdOf(res), p.barberId, p.timeOffId));
+  });
+
+  // --- Servicios (fase 5a) -----------------------------------------------------------------
+  const ServiceParams = z.object({ serviceId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40) });
+
+  router.get(`${base}/services`, ...guard, async (_req, res) => {
+    res.json(await listarServiciosPanel(shopIdOf(res)));
+  });
+
+  router.post(`${base}/services`, ...ownerOnly, async (req, res) => {
+    const body = parse(NewServiceBody, req.body, res);
+    if (!body) return;
+    send(res, await crearServicio(shopIdOf(res), body), 201);
+  });
+
+  router.patch(`${base}/services/:serviceId`, ...ownerOnly, async (req, res) => {
+    const p = parse(ServiceParams, req.params, res);
+    const body = p && parse(UpdateServiceBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await actualizarServicio(shopIdOf(res), p.serviceId, body));
   });
 
   return router;

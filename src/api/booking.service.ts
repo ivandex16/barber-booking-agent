@@ -23,6 +23,7 @@ import {
   type Appointment,
   type Barber,
   type HoursRange,
+  type Service,
 } from "./db";
 import { bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
 
@@ -34,7 +35,8 @@ export type ErrorCode =
   | "CONFLICT"
   | "ALREADY_CANCELLED"
   | "NOT_STARTED"
-  | "HAS_UPCOMING";
+  | "HAS_UPCOMING"
+  | "NOT_OFFERED";
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -219,6 +221,8 @@ export async function listarBarberosYServicios(shopId: string) {
         nombre: b.name,
         diasDeTrabajo: b.workDays,
         horario: describirSemana(hours.filter((h) => h.barberId === b.id)),
+        // Desde la fase 5a no todos hacen todo: solo se le puede reservar lo que hace.
+        servicios: b.serviceIds,
       })),
       servicios: services.map((s) => ({
         id: s.id,
@@ -231,6 +235,18 @@ export async function listarBarberosYServicios(shopId: string) {
   };
 }
 
+/**
+ * El barbero y el servicio de una consulta o reserva: los dos activos, y el barbero tiene que hacer
+ * ese servicio (barber_services). Mismo chequeo para listar horas y para reservar.
+ */
+async function barberYServicio(shopId: string, barberId: string, serviceId: string): Promise<Result<{ barber: Barber; service: Service }>> {
+  const [barber, service] = await Promise.all([findBarber(shopId, barberId), findService(shopId, serviceId)]);
+  if (!barber || !barber.active) return fail("NOT_FOUND", `No existe el barbero '${barberId}'.`);
+  if (!service || !service.active) return fail("NOT_FOUND", `No existe el servicio '${serviceId}'.`);
+  if (!barber.serviceIds.includes(service.id)) return fail("NOT_OFFERED", `${barber.name} no hace ${service.name}. Elige otro servicio u otro barbero.`);
+  return { ok: true, data: { barber, service } };
+}
+
 /** Horarios de inicio libres para un barbero, un servicio y una fecha 'YYYY-MM-DD'. */
 export async function listarHorarios(
   shopId: string,
@@ -239,12 +255,9 @@ export async function listarHorarios(
 ): Promise<
   Result<{ date: string; barber: string; service: string; slots: string[] }>
 > {
-  const barber = await findBarber(shopId, input.barberId);
-  if (!barber || !barber.active)
-    return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = await findService(shopId, input.serviceId);
-  if (!service)
-    return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
+  const found = await barberYServicio(shopId, input.barberId, input.serviceId);
+  if (!found.ok) return found;
+  const { barber, service } = found.data;
 
   // Tres consultas para todo el día (tramos, ausencias, citas), en vez de una por cada hora posible.
   const dayStart = bogotaDateTime(input.date, 0);
@@ -289,12 +302,9 @@ export async function reservarCita(
   },
   now: Date = new Date(),
 ): Promise<Result<AppointmentView>> {
-  const barber = await findBarber(shopId, input.barberId);
-  if (!barber || !barber.active)
-    return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
-  const service = await findService(shopId, input.serviceId);
-  if (!service)
-    return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
+  const found = await barberYServicio(shopId, input.barberId, input.serviceId);
+  if (!found.ok) return found;
+  const { barber, service } = found.data;
 
   const start = new Date(input.start);
   if (Number.isNaN(start.getTime()))
@@ -402,6 +412,7 @@ export async function agenda(shopId: string, from: string, to: string): Promise<
       name: b.name,
       active: b.active,
       workDays: b.workDays,
+      serviceIds: b.serviceIds,
       hours: hours
         .filter((h) => h.barberId === b.id)
         .map((h) => ({ weekday: h.weekday, start: hhmm(h.startMin), end: hhmm(h.endMin) })),

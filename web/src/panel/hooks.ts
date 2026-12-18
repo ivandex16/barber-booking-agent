@@ -1,7 +1,17 @@
 // Hooks del panel (TanStack Query). La sesión vive en una cookie httpOnly: la web solo pregunta /auth/me.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { HoursRange, LoginBody, NewBarberBody, PanelBookingBody, RegisterBody, TimeOffBody, UpdateBarberBody } from "@contract";
+import type {
+  HoursRange,
+  LoginBody,
+  NewBarberBody,
+  NewServiceBody,
+  PanelBookingBody,
+  RegisterBody,
+  TimeOffBody,
+  UpdateBarberBody,
+  UpdateServiceBody,
+} from "@contract";
 import { ApiError } from "../api/client";
 import { panelApi } from "../api/panel";
 
@@ -78,6 +88,7 @@ function useBarberAction<T, R>(fn: (arg: T) => Promise<R>) {
     mutationFn: fn,
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["barbers"] });
+      void qc.invalidateQueries({ queryKey: ["services"] });
       void qc.invalidateQueries({ queryKey: ["agenda"] });
       void qc.invalidateQueries({ queryKey: ["panel-slots"] });
     },
@@ -89,3 +100,12 @@ export const useUpdateBarber = (slug: string, id: string) => useBarberAction((bo
 export const useSetHours = (slug: string, id: string) => useBarberAction((hours: HoursRange[]) => panelApi.setHours(slug, id, hours));
 export const useAddTimeOff = (slug: string, id: string) => useBarberAction((body: TimeOffBody) => panelApi.addTimeOff(slug, id, body));
 export const useRemoveTimeOff = (slug: string, id: string) => useBarberAction((timeOffId: string) => panelApi.removeTimeOff(slug, id, timeOffId));
+
+// --- Servicios (fase 5a) ---------------------------------------------------------------
+
+export function useServices(slug: string) {
+  return useQuery({ queryKey: ["services", slug], queryFn: () => panelApi.services(slug), retry });
+}
+
+export const useCreateService = (slug: string) => useBarberAction((body: NewServiceBody) => panelApi.createService(slug, body));
+export const useUpdateService = (slug: string, id: string) => useBarberAction((body: UpdateServiceBody) => panelApi.updateService(slug, id, body));

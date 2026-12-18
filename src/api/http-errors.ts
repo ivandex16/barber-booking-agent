@@ -23,6 +23,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 422;
     case "IN_PAST":
     case "NOT_STARTED":
+    case "NOT_OFFERED":
       return 422;
     case "CONFLICT":
       return 409;
