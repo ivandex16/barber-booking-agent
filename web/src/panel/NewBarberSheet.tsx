@@ -3,7 +3,6 @@
 
 import { useState, type FormEvent } from "react";
 import { NewBarberBody, type PanelBarber } from "@contract";
-import { errorText } from "./AuthPages";
 import { useCreateBarber } from "./hooks";
 import { Button, Field, FormError, Sheet } from "./ui";
 
@@ -45,8 +44,8 @@ export function NewBarberSheet({
         )}
         <Field label="Especialidad (opcional)" value={specialty} onChange={(e) => setSpecialty(e.target.value)} maxLength={80} placeholder="Ej. Barba y diseños" />
         <p className="text-sm text-muted">Empieza con horario de martes a sábado, 9:00 a. m. a 7:00 p. m. Lo cambias en el siguiente paso.</p>
-        <FormError message={error ?? errorText(create.error)} />
-        <Button type="submit" loading={create.isPending}>
+        <FormError message={error} />
+        <Button type="submit" loading={create.isPending} loadingText="Agregando…">
           Agregar
         </Button>
       </form>

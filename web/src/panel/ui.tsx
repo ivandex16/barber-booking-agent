@@ -94,8 +94,9 @@ export function Button({
   children,
   variant = "primary",
   loading,
+  loadingText,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; /** Texto mientras carga ("Guardando…"). */ loadingText?: string }) {
   const styles: Record<Variant, string> = {
     primary: "bg-accent text-on-accent font-semibold hover:bg-accent-strong",
     ghost: "border border-border bg-surface-raised text-text hover:border-muted",
@@ -111,7 +112,7 @@ export function Button({
       className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-md)] px-4 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 ${styles[variant]} ${props.className ?? ""}`}
     >
       {loading && <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
-      {children}
+      {loading && loadingText ? loadingText : children}
     </button>
   );
 }
