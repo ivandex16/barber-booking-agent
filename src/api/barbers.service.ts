@@ -12,6 +12,7 @@ import { slugify } from "./auth.service";
 import { formatBogota, toBogotaParts, weekdayOf } from "./time";
 import type { HoursRange, NewBarberBody, PanelAppointment, PanelBarber, TimeOffBody, UpdateBarberBody } from "./contract";
 import {
+  assignAllServices,
   barberIds,
   DEFAULT_HOURS,
   deleteTimeOff,
@@ -21,6 +22,8 @@ import {
   listBarbers,
   listHours,
   replaceHours,
+  serviceIds,
+  setBarberServices,
   timeOffBetween,
   upcomingForBarber,
   updateBarber,
@@ -61,6 +64,7 @@ async function panelBarber(shopId: string, id: string, now: Date): Promise<Panel
     hours: hours.map((h) => ({ weekday: h.weekday, start: hhmm(h.startMin), end: hhmm(h.endMin) })),
     timeOff: timeOff.map((t) => ({ id: t.id, barberId: t.barberId, start: formatBogota(t.start), end: formatBogota(t.end), reason: t.reason })),
     upcomingAppointments: upcoming.length,
+    serviceIds: barber.serviceIds,
   };
 }
 
@@ -77,6 +81,7 @@ export async function crearBarbero(shopId: string, input: NewBarberBody, now: Da
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   await insertBarber(shopId, { id, name: input.name.trim(), specialty: input.specialty?.trim() || null });
+  await assignAllServices(shopId, id); // arranca haciendo todos los servicios activos
   await replaceHours(
     shopId,
     id,
@@ -102,11 +107,17 @@ export async function actualizarBarbero(
       );
     }
   }
+  if (input.serviceIds) {
+    const known = new Set(await serviceIds(shopId));
+    const unknown = input.serviceIds.find((s) => !known.has(s));
+    if (unknown) return fail("NOT_FOUND", `No existe el servicio '${unknown}'.`);
+  }
   await updateBarber(shopId, id, {
     name: input.name?.trim(),
     specialty: input.specialty === undefined ? undefined : input.specialty?.trim() || null,
     active: input.active,
   });
+  if (input.serviceIds) await setBarberServices(shopId, id, [...new Set(input.serviceIds)]);
   return { ok: true, data: (await panelBarber(shopId, id, now))! };
 }
 

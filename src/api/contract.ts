@@ -40,6 +40,8 @@ export const CatalogBarber = z.object({
   specialty: z.string().nullable(),
   photoUrl: z.string().nullable(),
   workDays: z.array(z.number().int().min(0).max(6)), // 0 = domingo ... 6 = sábado
+  /** Servicios que hace (fase 5a): la web solo le ofrece esos. */
+  serviceIds: z.array(z.string()),
 });
 
 export const CatalogService = z.object({
@@ -250,6 +252,8 @@ export const PanelBarber = z.object({
   timeOff: z.array(TimeOffResponse),
   /** Citas activas desde hoy: no se puede desactivar mientras tenga alguna. */
   upcomingAppointments: z.number().int().nonnegative(),
+  /** Servicios activos que hace (fase 5a). */
+  serviceIds: z.array(z.string()),
 });
 export type PanelBarber = z.infer<typeof PanelBarber>;
 
@@ -266,6 +270,8 @@ export const UpdateBarberBody = z
     name: z.string().trim().min(2).max(60).optional(),
     specialty: z.string().trim().max(80).nullable().optional(),
     active: z.boolean().optional(),
+    /** Servicios que hace (reemplaza la lista). */
+    serviceIds: z.array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40)).max(100).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateBarberBody = z.infer<typeof UpdateBarberBody>;
@@ -276,6 +282,62 @@ export const ScheduleChangeResponse = z.object({
   conflicts: z.array(PanelAppointment),
 });
 export type ScheduleChangeResponse = z.infer<typeof ScheduleChangeResponse>;
+
+// ---------------------------------------------------------------------------
+// Servicios desde el panel (fase 5a de PLAN-SAAS.md)
+// ---------------------------------------------------------------------------
+
+const Slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40);
+
+export const PanelService = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  durationMin: z.number().int().positive(),
+  priceCOP: z.number().int().nonnegative(),
+  active: z.boolean(),
+  /** Barberos que lo hacen. */
+  barberIds: z.array(z.string()),
+  /** Si es un combo, los servicios que incluye ("Corte + barba" → corte, barba). Solo para avisos del panel. */
+  includes: z.array(z.string()),
+  /** Citas activas desde hoy con este servicio (se conservan aunque se desactive o cambie). */
+  upcomingAppointments: z.number().int().nonnegative(),
+});
+export type PanelService = z.infer<typeof PanelService>;
+
+const ServiceFields = {
+  name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
+  description: z.string().trim().max(200, "La descripción tiene máximo 200 caracteres."),
+  durationMin: z.number().int().min(5, "Mínimo 5 minutos.").max(480, "Máximo 8 horas.").multipleOf(5, "Usa múltiplos de 5 minutos."),
+  priceCOP: z.number().int("El precio va en pesos, sin centavos.").min(0, "El precio no puede ser negativo.").max(10_000_000),
+  barberIds: z.array(Slug).max(100),
+  includes: z.array(Slug).max(20),
+};
+
+/** POST …/services: el id sale del nombre (corte, corte-2...). Sin barberIds, lo hacen todos los activos. */
+export const NewServiceBody = z.object({
+  name: ServiceFields.name,
+  description: ServiceFields.description.optional(),
+  durationMin: ServiceFields.durationMin,
+  priceCOP: ServiceFields.priceCOP,
+  barberIds: ServiceFields.barberIds.optional(),
+  includes: ServiceFields.includes.optional(),
+});
+export type NewServiceBody = z.infer<typeof NewServiceBody>;
+
+/** PATCH …/services/:id. Cambiar duración o precio no toca las citas ya agendadas. */
+export const UpdateServiceBody = z
+  .object({
+    name: ServiceFields.name.optional(),
+    description: ServiceFields.description.nullable().optional(),
+    durationMin: ServiceFields.durationMin.optional(),
+    priceCOP: ServiceFields.priceCOP.optional(),
+    active: z.boolean().optional(),
+    barberIds: ServiceFields.barberIds.optional(),
+    includes: ServiceFields.includes.optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;
 
 /** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
 export const AgendaQuery = z
@@ -294,6 +356,7 @@ export const AgendaResponse = z.object({
       name: z.string(),
       active: z.boolean(),
       workDays: z.array(z.number().int().min(0).max(6)),
+      serviceIds: z.array(z.string()),
       hours: z.array(HoursRange),
     }),
   ),

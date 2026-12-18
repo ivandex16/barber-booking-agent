@@ -25,7 +25,9 @@ export function NewAppointmentSheet({
   // Un barbero inactivo aparece en la agenda si tiene citas viejas, pero ya no recibe nuevas.
   const barbers = agenda.barbers.filter((b) => b.active);
   const [barberId, setBarberId] = useState(barbers[0]?.id ?? "");
-  const [serviceId, setServiceId] = useState(agenda.services[0]?.id ?? "");
+  const offered = (id: string) => agenda.services.filter((s) => barbers.find((b) => b.id === id)?.serviceIds.includes(s.id));
+  const [serviceId, setServiceId] = useState(offered(barbers[0]?.id ?? "")[0]?.id ?? "");
+  const services = offered(barberId);
   const [date, setDate] = useState(initialDate);
   const [start, setStart] = useState<string>();
   const [clientName, setClientName] = useState("");
@@ -56,7 +58,18 @@ export function NewAppointmentSheet({
   return (
     <Sheet title="Nueva cita" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Select label="Barbero" value={barberId} onChange={(e) => change(() => setBarberId(e.target.value))()}>
+        <Select
+          label="Barbero"
+          value={barberId}
+          onChange={(e) => {
+            const id = e.target.value;
+            // Si el barbero nuevo no hace el servicio elegido, se pasa al primero que sí haga.
+            change(() => {
+              setBarberId(id);
+              if (!offered(id).some((s) => s.id === serviceId)) setServiceId(offered(id)[0]?.id ?? "");
+            })();
+          }}
+        >
           {barbers.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
@@ -64,7 +77,8 @@ export function NewAppointmentSheet({
           ))}
         </Select>
         <Select label="Servicio" value={serviceId} onChange={(e) => change(() => setServiceId(e.target.value))()}>
-          {agenda.services.map((s) => (
+          {services.length === 0 && <option value="">Este barbero no tiene servicios</option>}
+          {services.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name} · {duration(s.durationMin)} · {cop(s.priceCOP)}
             </option>

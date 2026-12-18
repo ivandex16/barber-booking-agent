@@ -7,7 +7,7 @@ import { AgendaResponse, PanelAppointment } from "../src/api/contract";
 import { findAppointment, insertAppointment, pool, resetDb } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { todayInBogota, weekdayOf } from "../src/api/time";
-import { filoShopId, seedBarber } from "./setup/shop";
+import { filoShopId, seedBarber, seedService } from "./setup/shop";
 
 const app = createApp({ auth: { mailer: { send: async () => {} } } });
 const PASSWORD = "clave-del-panel-1";
@@ -53,7 +53,7 @@ beforeEach(async () => {
   const { rows } = await pool.query<{ id: string }>(`INSERT INTO shops (slug, name) VALUES ('norte', 'Barbería Norte') RETURNING id`);
   NORTE = rows[0]!.id;
   await seedBarber(NORTE, "carlos", "Carlos Norte");
-  await pool.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop) VALUES ($1, 'corte', 'Corte Norte', 30, 1)`, [NORTE]);
+  await seedService(NORTE, "corte", "Corte Norte", 30, 1);
 });
 
 describe("acceso", () => {

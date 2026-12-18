@@ -59,7 +59,9 @@ export function Wizard() {
 
   const { barbers, services } = catalog.data;
   const barber = barbers.find((b) => b.id === state.barberId);
-  const service = services.find((s) => s.id === state.serviceId);
+  // Solo los servicios que hace el barbero elegido (fase 5a); si cambió de barbero, el anterior puede no aplicar.
+  const offered = barber ? services.filter((s) => barber.serviceIds.includes(s.id)) : services;
+  const service = offered.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
 
@@ -92,6 +94,18 @@ export function Wizard() {
     return <BarberStep barbers={barbers} onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })} />;
   }
 
+  // Si el barbero elegido no hace el servicio que estaba elegido (cambió de barbero), se vuelve a elegir servicio.
+  if ((state.step === "time" || state.step === "review") && !service) {
+    return (
+      <ServiceStep
+        barber={barber!}
+        services={offered}
+        onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
+        onChangeBarber={backToBarber}
+      />
+    );
+  }
+
   switch (state.step) {
     case "barber":
       return (
@@ -106,7 +120,7 @@ export function Wizard() {
       return (
         <ServiceStep
           barber={barber!}
-          services={services}
+          services={offered}
           initialServiceId={state.serviceId}
           editing={state.returnToReview}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}

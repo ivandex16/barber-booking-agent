@@ -4,7 +4,7 @@
 // Diseño: design/stitch (Stitch). Las secciones de fases futuras (Servicios, Clientes, Ajustes) se agregan cuando existan.
 
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, ChevronsUpDown, Ellipsis, LayoutDashboard, LogOut, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, ChevronsUpDown, Ellipsis, LayoutDashboard, LogOut, Scissors, Users, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
@@ -13,13 +13,16 @@ import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
 export type PanelShop = OwnerResponse["shops"][number];
-export type Section = "inicio" | "agenda" | "barberos";
+export type Section = "inicio" | "agenda" | "barberos" | "servicios";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
   { id: "inicio", label: "Inicio", icon: LayoutDashboard },
   { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "barberos", label: "Barberos", icon: Users },
+  { id: "servicios", label: "Servicios", icon: Scissors },
 ];
+/** En el celular caben tres pestañas más "Más"; el resto va dentro de "Más". */
+const MOBILE_TABS: Section[] = ["inicio", "agenda", "barberos"];
 
 const ROLE_LABEL = { owner: "Dueño", staff: "Empleado" } as const;
 
@@ -28,6 +31,7 @@ function SectionLink({ slug, id, className, children, current }: { slug: string;
   const common = { className, "aria-current": current ? ("page" as const) : undefined };
   if (id === "inicio") return <Link to="/panel/$slug/inicio" params={{ slug }} {...common}>{children}</Link>;
   if (id === "agenda") return <Link to="/panel/$slug/agenda" params={{ slug }} search={{}} {...common}>{children}</Link>;
+  if (id === "servicios") return <Link to="/panel/$slug/servicios" params={{ slug }} {...common}>{children}</Link>;
   return <Link to="/panel/$slug/barberos" params={{ slug }} {...common}>{children}</Link>;
 }
 
@@ -145,7 +149,7 @@ export function PanelFrame({
 
         {/* ---------- Celular: pestañas de abajo ---------- */}
         <nav aria-label="Navegación" className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t border-border bg-surface px-2 lg:hidden">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
+          {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map(({ id, label, icon: Icon }) => (
             <SectionLink
               key={id}
               slug={slug}
@@ -157,7 +161,11 @@ export function PanelFrame({
               {label}
             </SectionLink>
           ))}
-          <button type="button" onClick={() => setMore(true)} className="flex cursor-pointer flex-col items-center justify-center gap-1 text-xs text-muted">
+          <button
+            type="button"
+            onClick={() => setMore(true)}
+            className={`flex cursor-pointer flex-col items-center justify-center gap-1 text-xs ${MOBILE_TABS.includes(section) ? "text-muted" : "font-semibold text-accent"}`}
+          >
             <Ellipsis className="size-5" aria-hidden="true" />
             Más
           </button>
@@ -175,8 +183,17 @@ export function PanelFrame({
               </p>
             </div>
           </div>
+          <nav aria-label="Más secciones" className="flex flex-col divide-y divide-border rounded-[var(--radius-md)] border border-border">
+            {SECTIONS.filter((s) => !MOBILE_TABS.includes(s.id)).map(({ id, label, icon: Icon }) => (
+              <SectionLink key={id} slug={slug} id={id} current={section === id} className="flex min-h-12 items-center gap-3 px-3 text-sm">
+                <Icon className="size-4 text-accent" aria-hidden="true" />
+                <span className="flex-1">{label}</span>
+                <ChevronRight className="size-4 text-muted" aria-hidden="true" />
+              </SectionLink>
+            ))}
+          </nav>
           {shopSwitcher}
-          <p className="text-sm text-muted">Servicios, clientes y ajustes de la barbería llegan en las próximas versiones.</p>
+          <p className="text-sm text-muted">Clientes y ajustes de la barbería llegan en las próximas versiones.</p>
           <Button variant="danger" loading={logout.isPending} onClick={exit}>
             <LogOut className="size-4" aria-hidden="true" />
             Salir

@@ -21,6 +21,8 @@ export interface Barber {
   active: boolean;
   /** Días con al menos un tramo en barber_hours (se calcula, no se guarda). */
   workDays: Weekday[];
+  /** Servicios ACTIVOS que hace (barber_services, db/09-services.sql). */
+  serviceIds: string[];
 }
 
 /** Un tramo de horario: el barbero atiende ese día de startMin a endMin (minutos desde las 00:00). */
@@ -44,6 +46,8 @@ export interface Service {
   name: string;
   durationMin: number;
   priceCOP: number;
+  /** false = ya no se ofrece; las citas que lo usaron se conservan. */
+  active: boolean;
 }
 
 /** booked = activa · cancelled = cancelada · no_show = pasó y el cliente no vino (db/07-panel.sql). */
@@ -120,8 +124,12 @@ export function closeDb(): Promise<void> {
 // workDays se calcula de barber_hours: los días que tienen al menos un tramo.
 const WORK_DAYS = `COALESCE((SELECT array_agg(DISTINCT h.weekday ORDER BY h.weekday) FROM barber_hours h
                     WHERE h.shop_id = barbers.shop_id AND h.barber_id = barbers.id), '{}') AS "workDays"`;
-const BARBER_COLUMNS = `id, name, active, ${WORK_DAYS}`;
-const SERVICE_COLUMNS = `id, name, duration_min AS "durationMin", price_cop AS "priceCOP"`;
+// serviceIds: los servicios activos que hace (barber_services).
+const SERVICE_IDS = `COALESCE((SELECT array_agg(bs.service_id ORDER BY bs.service_id) FROM barber_services bs
+                      JOIN services sv ON sv.shop_id = bs.shop_id AND sv.id = bs.service_id AND sv.active
+                      WHERE bs.shop_id = barbers.shop_id AND bs.barber_id = barbers.id), '{}') AS "serviceIds"`;
+const BARBER_COLUMNS = `id, name, active, ${WORK_DAYS}, ${SERVICE_IDS}`;
+const SERVICE_COLUMNS = `id, name, duration_min AS "durationMin", price_cop AS "priceCOP", active`;
 
 /** Barberos de la barbería. Por defecto solo los activos (los que se ofrecen a los clientes). */
 export async function listBarbers(shopId: string, opts: { includeInactive?: boolean } = {}): Promise<Barber[]> {
@@ -134,10 +142,11 @@ export async function listBarbers(shopId: string, opts: { includeInactive?: bool
   });
 }
 
-export async function listServices(shopId: string): Promise<Service[]> {
+/** Servicios de la barbería. Por defecto solo los activos (los que se ofrecen). */
+export async function listServices(shopId: string, opts: { includeInactive?: boolean } = {}): Promise<Service[]> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<Service>(
-      `SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
+      `SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ${opts.includeInactive ? "" : "AND active"} ORDER BY duration_min, name`,
       [shopId],
     );
     return rows;
@@ -165,8 +174,8 @@ export async function findService(shopId: string, id: string): Promise<Service |
 }
 
 // Catálogo con datos visuales, solo para la web (GET /catalog). Ver src/api/contract.ts.
-const CATALOG_BARBER_COLUMNS = `id, name, active, specialty, photo_url AS "photoUrl", ${WORK_DAYS}`;
-const CATALOG_SERVICE_COLUMNS = `id, name, description, image_url AS "imageUrl", duration_min AS "durationMin", price_cop AS "priceCOP"`;
+const CATALOG_BARBER_COLUMNS = `id, name, active, specialty, photo_url AS "photoUrl", ${WORK_DAYS}, ${SERVICE_IDS}`;
+const CATALOG_SERVICE_COLUMNS = `id, name, description, image_url AS "imageUrl", duration_min AS "durationMin", price_cop AS "priceCOP", active`;
 
 export interface CatalogBarberRow extends Barber {
   specialty: string | null;
@@ -191,7 +200,7 @@ export async function listCatalogBarbers(shopId: string): Promise<CatalogBarberR
 export async function listCatalogServices(shopId: string): Promise<CatalogServiceRow[]> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<CatalogServiceRow>(
-      `SELECT ${CATALOG_SERVICE_COLUMNS} FROM services WHERE shop_id = $1 ORDER BY duration_min`,
+      `SELECT ${CATALOG_SERVICE_COLUMNS} FROM services WHERE shop_id = $1 AND active ORDER BY duration_min, name`,
       [shopId],
     );
     return rows;
@@ -209,7 +218,7 @@ const APPOINTMENT_SELECT = `
          b.name         AS "barberName",
          a.service_id   AS "serviceId",
          s.name         AS "serviceName",
-         s.price_cop    AS "priceCOP",
+         a.price_cop    AS "priceCOP",
          a.client_name  AS "clientName",
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
@@ -350,6 +359,144 @@ export async function updateBarber(
   );
 }
 
+// ---------------------------------------------------------------------------
+// Servicios desde el panel (fase 5a, db/09-services.sql)
+// ---------------------------------------------------------------------------
+
+export interface ServiceRow extends Service {
+  description: string | null;
+  /** Barberos (de cualquier estado) que lo hacen. */
+  barberIds: string[];
+  /** Si es un combo: los servicios que incluye (db/10-service-components.sql). */
+  includes: string[];
+}
+
+/** Todos los servicios con descripción y quién los hace (panel). */
+export async function listServicesForPanel(shopId: string): Promise<ServiceRow[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<ServiceRow>(
+      `SELECT ${SERVICE_COLUMNS}, description,
+              COALESCE((SELECT array_agg(bs.barber_id ORDER BY bs.barber_id) FROM barber_services bs
+                        WHERE bs.shop_id = services.shop_id AND bs.service_id = services.id), '{}') AS "barberIds",
+              COALESCE((SELECT array_agg(sc.component_id ORDER BY sc.component_id) FROM service_components sc
+                        WHERE sc.shop_id = services.shop_id AND sc.service_id = services.id), '{}') AS "includes"
+       FROM services WHERE shop_id = $1 ORDER BY active DESC, duration_min, name`,
+      [shopId],
+    );
+    return rows;
+  });
+}
+
+export async function insertService(
+  shopId: string,
+  input: { id: string; name: string; description: string | null; durationMin: number; priceCOP: number },
+): Promise<void> {
+  await withShop(shopId, (db) =>
+    db.query(`INSERT INTO services (shop_id, id, name, description, duration_min, price_cop) VALUES ($1, $2, $3, $4, $5, $6)`, [
+      shopId,
+      input.id,
+      input.name,
+      input.description,
+      input.durationMin,
+      input.priceCOP,
+    ]),
+  );
+}
+
+export async function updateService(
+  shopId: string,
+  id: string,
+  input: { name?: string; description?: string | null; durationMin?: number; priceCOP?: number; active?: boolean },
+): Promise<void> {
+  await withShop(shopId, (db) =>
+    db.query(
+      `UPDATE services SET name = COALESCE($3, name),
+                           description = CASE WHEN $4::boolean THEN $5 ELSE description END,
+                           duration_min = COALESCE($6, duration_min),
+                           price_cop = COALESCE($7, price_cop),
+                           active = COALESCE($8, active)
+       WHERE shop_id = $1 AND id = $2`,
+      [
+        shopId,
+        id,
+        input.name ?? null,
+        input.description !== undefined,
+        input.description ?? null,
+        input.durationMin ?? null,
+        input.priceCOP ?? null,
+        input.active ?? null,
+      ],
+    ),
+  );
+}
+
+/** Reemplaza quién hace un servicio (borra y vuelve a insertar en una sola transacción). */
+export async function setServiceBarbers(shopId: string, serviceId: string, barberIds: string[]): Promise<void> {
+  await withShop(shopId, async (db) => {
+    await db.query(`DELETE FROM barber_services WHERE shop_id = $1 AND service_id = $2`, [shopId, serviceId]);
+    if (barberIds.length) {
+      await db.query(
+        `INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT $1, unnest($3::text[]), $2`,
+        [shopId, serviceId, barberIds],
+      );
+    }
+  });
+}
+
+/** Reemplaza lo que incluye un combo. */
+export async function setServiceComponents(shopId: string, serviceId: string, componentIds: string[]): Promise<void> {
+  await withShop(shopId, async (db) => {
+    await db.query(`DELETE FROM service_components WHERE shop_id = $1 AND service_id = $2`, [shopId, serviceId]);
+    if (componentIds.length) {
+      await db.query(`INSERT INTO service_components (shop_id, service_id, component_id) SELECT $1, $2, unnest($3::text[])`, [
+        shopId,
+        serviceId,
+        componentIds,
+      ]);
+    }
+  });
+}
+
+/** Reemplaza los servicios que hace un barbero. */
+export async function setBarberServices(shopId: string, barberId: string, ids: string[]): Promise<void> {
+  await withShop(shopId, async (db) => {
+    await db.query(`DELETE FROM barber_services WHERE shop_id = $1 AND barber_id = $2`, [shopId, barberId]);
+    if (ids.length) {
+      await db.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT $1, $2, unnest($3::text[])`, [shopId, barberId, ids]);
+    }
+  });
+}
+
+/** Un barbero nuevo hace todos los servicios activos (el dueño lo ajusta después). */
+export async function assignAllServices(shopId: string, barberId: string): Promise<void> {
+  await withShop(shopId, (db) =>
+    db.query(
+      `INSERT INTO barber_services (shop_id, barber_id, service_id)
+       SELECT $1, $2, id FROM services WHERE shop_id = $1 AND active ON CONFLICT DO NOTHING`,
+      [shopId, barberId],
+    ),
+  );
+}
+
+export async function serviceIds(shopId: string): Promise<string[]> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM services WHERE shop_id = $1`, [shopId]);
+    return rows.map((r) => r.id);
+  });
+}
+
+/** Cuántas citas activas por delante usan cada servicio. */
+export async function upcomingByService(shopId: string, from: Date): Promise<Map<string, number>> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ id: string; n: number }>(
+      `SELECT service_id AS id, count(*)::int AS n FROM appointments
+       WHERE shop_id = $1 AND status = 'booked' AND start_at >= $2 GROUP BY service_id`,
+      [shopId, from],
+    );
+    return new Map(rows.map((r) => [r.id, r.n]));
+  });
+}
+
 /** Ids de barberos ya usados en la barbería (para generar uno libre: carlos, carlos-2...). */
 export async function barberIds(shopId: string): Promise<string[]> {
   return withShop(shopId, async (db) => {
@@ -429,6 +576,19 @@ export async function resetDb(): Promise<void> {
   // Filo vuelve a sus 3 barberos, activos y con el horario de la demo (las pruebas lo cambian).
   await pool.query(`DELETE FROM barbers WHERE id NOT IN ('carlos', 'andres', 'luis')`);
   await pool.query(`UPDATE barbers SET active = true`);
+  // Servicios de la demo: activos, con su precio, y todos los barberos los hacen.
+  await pool.query(`DELETE FROM services WHERE id NOT IN ('corte', 'barba', 'corte-barba')`);
+  await pool.query(
+    `UPDATE services s SET active = true, name = d.name, duration_min = d.duration, price_cop = d.price
+     FROM (VALUES ('corte', 'Corte', 30, 25000), ('barba', 'Barba', 20, 15000), ('corte-barba', 'Corte + barba', 50, 35000)) AS d (id, name, duration, price)
+     WHERE s.id = d.id`,
+  );
+  await pool.query(`TRUNCATE barber_services, service_components`);
+  await pool.query(
+    `INSERT INTO service_components (shop_id, service_id, component_id)
+     SELECT shop_id, 'corte-barba', id FROM services WHERE id IN ('corte', 'barba')`,
+  );
+  await pool.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT b.shop_id, b.id, s.id FROM barbers b JOIN services s ON s.shop_id = b.shop_id`);
   await pool.query(`TRUNCATE barber_hours, barber_time_off`);
   await pool.query(
     `INSERT INTO barber_hours (shop_id, barber_id, weekday, start_min, end_min)

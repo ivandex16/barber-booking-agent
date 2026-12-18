@@ -83,6 +83,7 @@ export function buildSystemPrompt(now: Date = new Date()): string {
     '- Para reservar necesitas barbero, servicio, hora (de listarHorarios), nombre y celular del cliente. Pide lo que falte.',
     '- Nunca asumas el servicio ni el barbero: si el cliente no lo dijo, pregúntale antes de consultar horarios.',
     '- Si dos barberos se llaman igual (ej. carlos y carlos-2) y el cliente solo dice el nombre, pregúntale cuál (por su especialidad u horario).',
+    '- Cada barbero hace solo los servicios de su lista "servicios": no ofrezcas ni reserves otro con él; sugiere un barbero que sí lo haga.',
     '- Las fechas van como YYYY-MM-DD y las horas como ISO con offset, ej. 2026-11-25T15:30:00-05:00.',
     '- Si una herramienta devuelve un error, explícalo con palabras simples y propone una alternativa.',
     '- Si el resultado es cancelled_by_user, el cliente no confirmó: no insistas, pregunta qué quiere cambiar.',
