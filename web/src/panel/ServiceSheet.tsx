@@ -6,7 +6,6 @@
 import { useState, type FormEvent } from "react";
 import { NewServiceBody, UpdateServiceBody, type PanelBarber, type PanelService } from "@contract";
 import { cop } from "../format";
-import { errorText } from "./AuthPages";
 import { useCreateService, useUpdateService } from "./hooks";
 import { Avatar, Button, controlClass, Field, FormError, Sheet, Toggle } from "./ui";
 
@@ -192,9 +191,9 @@ export function ServiceSheet({
         {changedMoney && (
           <p className="text-xs text-muted">Las citas que ya están agendadas mantienen su precio y su hora; el cambio aplica a las nuevas.</p>
         )}
-        <FormError message={error ?? errorText(create.error ?? update.error)} />
+        <FormError message={error} />
         {canEdit && (
-          <Button type="submit" loading={pending}>
+          <Button type="submit" loading={pending} loadingText={isNew ? "Creando…" : "Guardando…"}>
             {isNew ? "Crear servicio" : "Guardar cambios"}
           </Button>
         )}

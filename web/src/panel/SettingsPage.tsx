@@ -9,7 +9,7 @@ import { THEMES } from "../theme/themes";
 import { errorText } from "./AuthPages";
 import { useProfile, useUpdateProfile } from "./hooks";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Button, Card, controlClass, Field, FormError, FormSuccess, Skeleton } from "./ui";
+import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
 
 type Form = {
   name: string;
@@ -60,7 +60,6 @@ export function SettingsPage() {
   const save = useUpdateProfile(slug);
   const [form, setForm] = useState<Form>();
   const [error, setError] = useState<string>();
-  const [saved, setSaved] = useState(false);
 
   // El formulario arranca con lo guardado (y se reinicia si cambias de barbería).
   useEffect(() => {
@@ -83,7 +82,6 @@ export function SettingsPage() {
         const original = toForm(profile.data);
         const changed = (Object.keys(form) as Array<keyof Form>).filter((k) => form[k] !== original[k]);
         const set = (key: keyof Form) => (e: { target: { value: string } }) => {
-          setSaved(false);
           setForm({ ...form, [key]: e.target.value });
         };
         const digits = (key: "phone" | "whatsapp") => (e: { target: { value: string } }) => set(key)({ target: { value: e.target.value.replace(/\D/g, "") } });
@@ -95,10 +93,7 @@ export function SettingsPage() {
           if (!body.success) return setError(body.error.issues[0]?.message);
           setError(undefined);
           save.mutate(body.data, {
-            onSuccess: (p) => {
-              setForm(toForm(p));
-              setSaved(true);
-            },
+            onSuccess: (p) => setForm(toForm(p)),
           });
         };
 
@@ -109,7 +104,7 @@ export function SettingsPage() {
               title="Ajustes"
               actions={
                 canEdit && (
-                  <Button type="submit" form="settings" loading={save.isPending} disabled={changed.length === 0}>
+                  <Button type="submit" form="settings" loading={save.isPending} loadingText="Guardando…" disabled={changed.length === 0}>
                     Guardar cambios
                   </Button>
                 )
@@ -172,7 +167,6 @@ export function SettingsPage() {
                           aria-checked={on}
                           disabled={!canEdit}
                           onClick={() => {
-                            setSaved(false);
                             setForm({ ...form, theme: t.id });
                           }}
                           className={`relative cursor-pointer overflow-hidden rounded-[var(--radius-md)] border-2 text-left transition-colors disabled:cursor-default ${on ? "border-accent" : "border-border hover:border-muted"}`}
@@ -211,10 +205,9 @@ export function SettingsPage() {
                   )}
                 </Card>
 
-                <FormError message={error ?? errorText(save.error)} />
-                {saved && changed.length === 0 && <FormSuccess message="Ajustes guardados. Tus clientes ya ven los cambios." />}
+                <FormError message={error} />
                 {canEdit && (
-                  <Button type="submit" loading={save.isPending} disabled={changed.length === 0} className="lg:hidden">
+                  <Button type="submit" loading={save.isPending} loadingText="Guardando…" disabled={changed.length === 0} className="lg:hidden">
                     Guardar cambios
                   </Button>
                 )}

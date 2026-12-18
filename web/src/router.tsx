@@ -6,6 +6,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, useLocation } from "@tanstack/react-router";
 import { z } from "zod";
 import { ThemeSwitcher } from "./dev/ThemeSwitcher";
+import { Toaster } from "./toast";
 import { AgendaPage } from "./panel/AgendaPage";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
 import { BarberPage } from "./panel/BarberPage";
@@ -23,6 +24,7 @@ function Root() {
   return (
     <div className={`mx-auto min-h-dvh bg-bg text-text ${panel ? "panel" : ""}`} data-theme={panel ? "oro" : undefined}>
       <Outlet />
+      {panel && <Toaster />}
       {import.meta.env.DEV && !panel && <ThemeSwitcher />}
     </div>
   );

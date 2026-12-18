@@ -116,8 +116,8 @@ export function NewAppointmentSheet({
           onChange={(e) => setClientPhone(e.target.value.replace(/\D/g, ""))}
           required
         />
-        <FormError message={error ?? errorText(create.error)} />
-        <Button type="submit" loading={create.isPending}>
+        <FormError message={error} />
+        <Button type="submit" loading={create.isPending} loadingText="Agendando…">
           Agendar
         </Button>
       </form>

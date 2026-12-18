@@ -10,7 +10,7 @@ import { cop, duration } from "../format";
 import { errorText } from "./AuthPages";
 import { useAddTimeOff, useRemoveTimeOff, useServices, useSetHours, useUpdateBarber } from "./hooks";
 import { DAY_NAMES, fromWeek, timeOffLabel, toWeek, WEEK, weekProblem, type Week } from "./schedule";
-import { Button, Card, Field, FormError, FormSuccess, Toggle } from "./ui";
+import { Button, Card, Field, FormError, Toggle } from "./ui";
 
 /** Citas que quedaron por fuera de un cambio: el dueño decide qué hacer con cada una. */
 function Conflicts({ list, what }: { list: PanelAppointment[]; what: string }) {
@@ -77,7 +77,6 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
   const [week, setWeek] = useState<Week>(() => toWeek(barber.hours));
   const [error, setError] = useState<string>();
   const [conflicts, setConflicts] = useState<PanelAppointment[]>([]);
-  const [saved, setSaved] = useState(false);
   const save = useSetHours(slug, barber.id);
   const dirty = JSON.stringify(fromWeek(week)) !== JSON.stringify(fromWeek(toWeek(barber.hours)));
   const hours = Object.values(week).reduce((sum, ranges) => sum + ranges.reduce((s, r) => s + Math.max(0, toMinutes(r.end) - toMinutes(r.start)), 0), 0) / 60;
@@ -86,7 +85,6 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
     const next: Week = Object.fromEntries(WEEK.map((d) => [d, week[d]!.map((r) => ({ ...r }))]));
     fn(next);
     setWeek(next);
-    setSaved(false);
   };
   const toggleDay = (d: number) => update((w) => (w[d] = w[d]!.length ? [] : [{ start: "09:00", end: "19:00" }]));
   const addRange = (d: number) =>
@@ -112,7 +110,6 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
       onSuccess: (res) => {
         setConflicts(res.conflicts);
         setWeek(toWeek(res.barber.hours));
-        setSaved(true);
       },
     });
   };
@@ -127,7 +124,7 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
               <p className="text-xs text-muted">Bloques de atención de cada día. Deja un hueco para el almuerzo agregando otro bloque.</p>
             </div>
             {canEdit && (
-              <Button type="submit" loading={save.isPending} disabled={!dirty}>
+              <Button type="submit" loading={save.isPending} loadingText="Guardando…" disabled={!dirty}>
                 Guardar horario
               </Button>
             )}
@@ -199,9 +196,8 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
               );
             })}
           </ul>
-          <FormError message={error ?? errorText(save.error)} />
+          <FormError message={error} />
           <Conflicts list={conflicts} what="por fuera del nuevo horario" />
-          {saved && conflicts.length === 0 && <FormSuccess message="Horario guardado." />}
         </form>
       </Card>
       <Card className="flex flex-col gap-4 lg:col-span-4">
@@ -280,7 +276,6 @@ export function TimeOffTab({ slug, barber, canEdit }: { slug: string; barber: Pa
             ))}
           </ul>
         )}
-        <FormError message={errorText(remove.error)} />
       </Card>
 
       {canEdit && (
@@ -298,9 +293,9 @@ export function TimeOffTab({ slug, barber, canEdit }: { slug: string; barber: Pa
               {!allDay && <Field label="Hora" type="time" step={300} value={toTime} onChange={(e) => setToTime(e.target.value)} />}
             </div>
             <Field label="Motivo (opcional)" value={reason} maxLength={120} placeholder="Vacaciones, cita médica…" onChange={(e) => setReason(e.target.value)} />
-            <FormError message={error ?? errorText(add.error)} />
+            <FormError message={error} />
             <Conflicts list={conflicts} what="dentro de la ausencia" />
-            <Button type="submit" loading={add.isPending}>
+            <Button type="submit" loading={add.isPending} loadingText="Agregando…">
               Agregar ausencia
             </Button>
           </form>
@@ -317,14 +312,21 @@ export function TimeOffTab({ slug, barber, canEdit }: { slug: string; barber: Pa
 export function DataTab({ slug, barber, canEdit }: { slug: string; barber: PanelBarber; canEdit: boolean }) {
   const [name, setName] = useState(barber.name);
   const [specialty, setSpecialty] = useState(barber.specialty ?? "");
-  const [saved, setSaved] = useState(false);
-  const save = useUpdateBarber(slug, barber.id);
-  const toggle = useUpdateBarber(slug, barber.id);
+  const save = useUpdateBarber(slug, barber.id, { success: "Datos guardados", error: "No se pudieron guardar los datos" });
+  const toggle = useUpdateBarber(slug, barber.id, {
+    success: (b) => {
+      const x = b as PanelBarber;
+      return x.active
+        ? { title: `${x.name} vuelve a recibir citas` }
+        : { title: `${x.name} quedó inactivo`, description: "Ya no aparece en WhatsApp ni en la web. Su historial se conserva." };
+    },
+    error: "No se pudo cambiar el estado",
+  });
   const dirty = name.trim() !== barber.name || specialty.trim() !== (barber.specialty ?? "");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate({ name: name.trim(), specialty: specialty.trim() || null }, { onSuccess: () => setSaved(true) });
+    save.mutate({ name: name.trim(), specialty: specialty.trim() || null });
   };
 
   return (
@@ -332,13 +334,11 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
       <Card className="lg:col-span-7">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">Datos del barbero</h2>
-          <Field label="Nombre" value={name} maxLength={60} disabled={!canEdit} onChange={(e) => (setName(e.target.value), setSaved(false))} />
-          <Field label="Especialidad" value={specialty} maxLength={80} disabled={!canEdit} onChange={(e) => (setSpecialty(e.target.value), setSaved(false))} />
+          <Field label="Nombre" value={name} maxLength={60} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
+          <Field label="Especialidad" value={specialty} maxLength={80} disabled={!canEdit} onChange={(e) => setSpecialty(e.target.value)} />
           <p className="text-xs text-muted">Código interno: {barber.id} · La foto llega en la próxima versión.</p>
-          <FormError message={errorText(save.error)} />
-          {saved && !dirty && <FormSuccess message="Datos guardados." />}
           {canEdit && (
-            <Button type="submit" loading={save.isPending} disabled={!dirty || name.trim().length < 2} className="self-start">
+            <Button type="submit" loading={save.isPending} loadingText="Guardando…" disabled={!dirty || name.trim().length < 2} className="self-start">
               Guardar datos
             </Button>
           )}
@@ -362,7 +362,6 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
               : "Al desactivarlo deja de aparecer en WhatsApp y en la web. Su historial se conserva."
             : "Su historial se conserva. Al activarlo vuelve a recibir citas con su horario."}
         </p>
-        <FormError message={errorText(toggle.error)} />
       </Card>
 
       <ServicesCard slug={slug} barber={barber} canEdit={canEdit} />
@@ -373,23 +372,18 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
 /** Qué servicios hace este barbero (los demás no se le pueden reservar). */
 function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBarber; canEdit: boolean }) {
   const services = useServices(slug);
-  const save = useUpdateBarber(slug, barber.id);
+  const save = useUpdateBarber(slug, barber.id, { success: `Servicios de ${barber.name} guardados`, error: "No se pudieron guardar los servicios" });
   const [ids, setIds] = useState<string[]>(barber.serviceIds);
-  const [saved, setSaved] = useState(false);
   // Al apagar una parte (Barba) que también está en un combo que hace (Corte + barba): se pregunta.
   const [ask, setAsk] = useState<{ part: PanelService; combos: PanelService[] }>();
   const active = services.data?.filter((s) => s.active) ?? [];
   const dirty = [...ids].sort().join() !== [...barber.serviceIds].sort().join();
   const remove = (remove: string[]) => {
-    setSaved(false);
     setAsk(undefined);
     setIds((x) => x.filter((y) => !remove.includes(y)));
   };
   const toggle = (s: PanelService) => {
-    if (!ids.includes(s.id)) {
-      setSaved(false);
-      return setIds((x) => [...x, s.id]);
-    }
+    if (!ids.includes(s.id)) return setIds((x) => [...x, s.id]);
     const combos = active.filter((c) => c.includes.includes(s.id) && ids.includes(c.id));
     if (combos.length) return setAsk({ part: s, combos });
     remove([s.id]);
@@ -403,7 +397,7 @@ function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBa
           <p className="text-xs text-muted">Solo se le pueden reservar estos. Se cambian aquí o desde Servicios.</p>
         </div>
         {canEdit && (
-          <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate({ serviceIds: ids }, { onSuccess: () => setSaved(true) })}>
+          <Button loading={save.isPending} loadingText="Guardando…" disabled={!dirty} onClick={() => save.mutate({ serviceIds: ids })}>
             Guardar servicios
           </Button>
         )}
@@ -445,8 +439,7 @@ function ServicesCard({ slug, barber, canEdit }: { slug: string; barber: PanelBa
         </div>
       )}
       {ids.length === 0 && services.data && <p className="text-xs text-danger">Sin servicios, a este barbero no se le puede reservar nada.</p>}
-      <FormError message={errorText(save.error ?? services.error)} />
-      {saved && !dirty && <FormSuccess message="Servicios guardados." />}
+      <FormError message={errorText(services.error)} />
     </Card>
   );
 }

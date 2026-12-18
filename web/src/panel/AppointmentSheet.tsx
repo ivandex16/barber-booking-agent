@@ -6,10 +6,9 @@ import { useState } from "react";
 import type { PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
 import { cop } from "../format";
-import { errorText } from "./AuthPages";
 import { useCancelAppointment, useNoShow } from "./hooks";
 import { StatusBadge } from "./status";
-import { Avatar, Button, FormError, Sheet } from "./ui";
+import { Avatar, Button, Sheet } from "./ui";
 
 const action =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-4 text-sm font-medium hover:border-muted";
@@ -19,7 +18,6 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
   const noShow = useNoShow(slug);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const started = new Date(a.start) <= new Date();
-  const error = cancel.error ?? noShow.error;
 
   const rows: Array<[string, string]> = [
     ["Fecha", longDateLabel(a.start.slice(0, 10))],
@@ -68,7 +66,6 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
         ))}
       </dl>
 
-      <FormError message={errorText(error)} />
 
       {a.status === "booked" && (
         <div className="flex flex-col gap-2">
@@ -88,7 +85,7 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
                 <Button variant="ghost" onClick={() => setConfirmCancel(false)}>
                   No
                 </Button>
-                <Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate(a.id, { onSuccess: onClose })}>
+                <Button variant="danger" loading={cancel.isPending} loadingText="Cancelando…" onClick={() => cancel.mutate(a.id, { onSuccess: onClose })}>
                   Sí, cancelar
                 </Button>
               </div>
