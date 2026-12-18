@@ -1,42 +1,57 @@
-// Piezas visuales del panel: mismo tema que la reserva (tokens de themes.css), pensado para el celular.
+// Piezas visuales del panel. Diseño: Stitch (design/stitch, sistema "FILO BARBER CLUB"):
+// fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
-import { BRAND } from "../config";
+import { Scissors, X } from "lucide-react";
+import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
-export function Brand() {
+/** Insignia de la marca: tijeras sobre dorado + nombre. */
+export function Brand({ compact }: { compact?: boolean }) {
   return (
-    <span className="font-heading text-lg tracking-[0.02em] uppercase">
-      {BRAND.name} <span className="text-accent">{BRAND.suffix}</span>
+    <span className="flex items-center gap-3">
+      <span className={`flex shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-accent text-on-accent ${compact ? "size-7" : "size-9"}`}>
+        <Scissors className={compact ? "size-4" : "size-5"} aria-hidden="true" />
+      </span>
+      {!compact && (
+        <span className="flex flex-col leading-none">
+          <span className="font-heading text-lg tracking-wider uppercase">Filo Barber</span>
+          <span className="mt-0.5 text-[11px] font-medium tracking-[0.2em] text-accent uppercase">Club · Admin</span>
+        </span>
+      )}
     </span>
   );
 }
 
-/** Pantallas de cuenta (entrar, registro…): una tarjeta centrada con la marca arriba. */
+/** Pantallas de cuenta (entrar, registro…): tarjeta centrada con la marca arriba. */
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children?: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-5 py-10">
-      <div className="flex flex-col gap-2">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
+      {/* Un brillo dorado muy tenue detrás de la tarjeta. */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-60"
+        style={{ background: "radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%)" }}
+        aria-hidden="true"
+      />
+      <div className="relative flex w-full max-w-[420px] flex-col gap-6 rounded-[var(--radius-lg)] border border-border bg-surface p-6 shadow-[var(--panel-shadow)] sm:p-8">
         <Brand />
-        <span className="text-xs font-bold tracking-[0.12em] text-muted uppercase">Panel del dueño</span>
+        <div className="flex flex-col gap-1.5">
+          <h1 className="font-heading text-3xl leading-none uppercase sm:text-4xl">{title}</h1>
+          {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+        </div>
+        {children}
+        {footer && <div className="flex flex-col gap-2 border-t border-border pt-4 text-sm text-muted">{footer}</div>}
       </div>
-      <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-3xl leading-[0.95] uppercase">{title}</h1>
-        {subtitle && <p className="text-muted">{subtitle}</p>}
-      </div>
-      {children}
-      {footer && <div className="flex flex-col gap-2 text-sm text-muted">{footer}</div>}
     </div>
   );
 }
 
-const control =
-  "w-full rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3 text-base text-text placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-60";
+export const controlClass =
+  "min-h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface-raised px-3.5 py-2.5 text-sm text-text placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60";
 
 export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-semibold">{label}</span>
-      <input {...props} className={control} />
+      <span className="text-xs font-medium text-muted">{label}</span>
+      <input {...props} className={`${controlClass} tabular-nums`} />
       {hint && <span className="text-xs text-muted">{hint}</span>}
     </label>
   );
@@ -45,8 +60,8 @@ export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputEl
 export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-sm font-semibold">{label}</span>
-      <select {...props} className={control}>
+      <span className="text-xs font-medium text-muted">{label}</span>
+      <select {...props} className={controlClass}>
         {children}
       </select>
     </label>
@@ -57,30 +72,43 @@ export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLS
 export function FormError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-[var(--radius-md)] border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+    <p role="alert" className="rounded-[var(--radius-md)] border border-danger/50 bg-danger-container/60 px-4 py-3 text-sm text-on-danger-container">
       {message}
     </p>
   );
 }
+
+/** Aviso de éxito ("Horario guardado"). */
+export function FormSuccess({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="status" className="rounded-[var(--radius-md)] border border-success/40 bg-success-container/60 px-4 py-3 text-sm text-on-success-container">
+      {message}
+    </p>
+  );
+}
+
+type Variant = "primary" | "ghost" | "danger" | "quiet";
 
 export function Button({
   children,
   variant = "primary",
   loading,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger"; loading?: boolean }) {
-  const styles = {
-    primary: "bg-accent text-on-accent hover:bg-accent-strong",
-    ghost: "border border-border bg-surface text-text hover:bg-surface-raised",
-    danger: "border border-danger/50 bg-transparent text-danger hover:bg-danger/10",
-  }[variant];
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+  const styles: Record<Variant, string> = {
+    primary: "bg-accent text-on-accent font-semibold hover:bg-accent-strong",
+    ghost: "border border-border bg-surface-raised text-text hover:border-muted",
+    danger: "border border-danger/50 bg-transparent text-danger hover:bg-danger-container/50",
+    quiet: "text-muted hover:bg-surface-raised hover:text-text",
+  };
   return (
     <button
       type="button"
       {...props}
       disabled={props.disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] px-4 py-3 font-bold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${props.className ?? ""}`}
+      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-md)] px-4 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 ${styles[variant]} ${props.className ?? ""}`}
     >
       {loading && <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
       {children}
@@ -88,30 +116,139 @@ export function Button({
   );
 }
 
-/** Hoja que sube desde abajo (en pantallas grandes, ventana centrada). Cierra con el fondo o Escape. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Píldora de estado. */
+export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "accent" | "success" | "danger"; children: ReactNode }) {
+  const styles = {
+    neutral: "border border-border bg-surface-raised text-muted",
+    accent: "bg-accent-container text-on-accent-container",
+    success: "bg-success-container text-on-success-container",
+    danger: "bg-danger-container text-on-danger-container",
+  }[tone];
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${styles}`}>{children}</span>;
+}
+
+/** Iniciales en un círculo (los barberos todavía no tienen foto: llega en la fase 5). */
+export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  const sizes = { sm: "size-7 text-[11px]", md: "size-9 text-xs", lg: "size-14 text-lg" }[size];
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center"
-      onClick={onClose}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      role="presentation"
+    <span className={`flex shrink-0 items-center justify-center rounded-full border border-border bg-surface-raised font-semibold text-accent ${sizes}`} aria-hidden="true">
+      {initials}
+    </span>
+  );
+}
+
+/** Interruptor encendido/apagado (role="switch"). */
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border px-0.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "border-accent bg-accent" : "border-border bg-surface-raised"}`}
     >
+      <span className={`size-4 rounded-full transition-transform duration-150 ${checked ? "translate-x-4 bg-on-accent" : "bg-muted"}`} />
+    </button>
+  );
+}
+
+/** Tarjeta: superficie con borde fino. */
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-[var(--radius-lg)] border border-border bg-surface p-5 sm:p-6 ${className}`}>{children}</section>;
+}
+
+/** Selector de pestañas o vistas (Día/Semana, Horario/Ausencias/Datos). */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: Array<{ id: T; label: string }>;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-border bg-surface p-1">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={`min-h-9 flex-1 cursor-pointer rounded-[8px] px-3.5 text-sm transition-colors duration-150 ${value === o.id ? "bg-accent font-semibold text-on-accent" : "text-muted hover:text-text"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Hoja: sube desde abajo en el celular; en pantallas grandes es un panel a la derecha. Cierra con el fondo o Escape. */
+export function Sheet({ title, subtitle, onClose, children }: { title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden"; // que no se mueva la página de atrás
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 lg:items-stretch lg:justify-end" onClick={onClose} role="presentation">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="step-enter flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[var(--radius-lg)] border border-border bg-surface p-5 sm:rounded-[var(--radius-lg)]"
+        className="sheet-enter flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius-lg)] border border-border bg-surface shadow-[var(--panel-shadow)] lg:max-h-none lg:max-w-[460px] lg:rounded-none lg:rounded-l-[var(--radius-lg)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="font-heading text-2xl leading-none uppercase">{title}</h2>
-          <button type="button" onClick={onClose} className="text-2xl leading-none text-muted hover:text-text" aria-label="Cerrar">
-            ×
+        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="truncate font-heading text-2xl leading-none uppercase">{title}</h2>
+            {subtitle && <div className="text-sm text-muted">{subtitle}</div>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] text-muted hover:bg-surface-raised hover:text-text"
+            aria-label="Cerrar"
+          >
+            <X className="size-5" aria-hidden="true" />
           </button>
         </div>
-        {children}
+        <div className="flex flex-col gap-4 overflow-y-auto px-5 py-5">{children}</div>
       </div>
     </div>
   );
+}
+
+/** Estado vacío: qué falta y qué hacer. */
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-[var(--radius-lg)] border border-dashed border-border px-6 py-10 text-center">
+      <p className="font-semibold">{title}</p>
+      {children && <p className="max-w-sm text-sm text-muted">{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+/** Placa gris que late mientras carga (sin mover el diseño). */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-[var(--radius-md)] bg-surface-raised ${className}`} aria-hidden="true" />;
 }

@@ -1,4 +1,4 @@
-// /panel: si hay sesión, lleva a la agenda de la (primera) barbería; si no, a entrar.
+// /panel: si hay sesión, lleva al Inicio de la (primera) barbería; si no, a entrar.
 
 import { Navigate } from "@tanstack/react-router";
 import { isUnauthenticated, useMe } from "./hooks";
@@ -12,7 +12,7 @@ export function PanelHome() {
   if (me.error) return <AuthLayout title="Panel"><FormError message={errorText(me.error)} /></AuthLayout>;
   const first = me.data.shops[0];
   if (!first) return <AuthLayout title="Sin barberías" subtitle="Tu cuenta todavía no administra ninguna barbería." />;
-  return <Navigate to="/panel/$slug/agenda" params={{ slug: first.slug }} replace />;
+  return <Navigate to="/panel/$slug/inicio" params={{ slug: first.slug }} replace />;
 }
 
 export function PanelLoading() {

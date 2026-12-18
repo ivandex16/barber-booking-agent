@@ -3,23 +3,30 @@
 //   - Panel del dueño: /panel/… (cuenta, agenda y barberos).
 // Vercel manda cualquier ruta a index.html (web/vercel.json); aquí se decide qué pantalla va.
 
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet, useLocation } from "@tanstack/react-router";
 import { z } from "zod";
 import { ThemeSwitcher } from "./dev/ThemeSwitcher";
 import { AgendaPage } from "./panel/AgendaPage";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
+import { BarberPage } from "./panel/BarberPage";
 import { BarbersPage } from "./panel/BarbersPage";
+import { InicioPage } from "./panel/InicioPage";
 import { PanelHome } from "./panel/PanelHome";
 import { Wizard } from "./wizard/Wizard";
 
-const rootRoute = createRootRoute({
-  component: () => (
-    <div className="mx-auto min-h-dvh bg-bg">
+/** El panel siempre va en negro y dorado (diseño de Stitch, design/stitch); la reserva usa el tema elegido. */
+function Root() {
+  const { pathname } = useLocation();
+  const panel = pathname.startsWith("/panel");
+  return (
+    <div className={`mx-auto min-h-dvh bg-bg text-text ${panel ? "panel" : ""}`} data-theme={panel ? "oro" : undefined}>
       <Outlet />
-      {import.meta.env.DEV && <ThemeSwitcher />}
+      {import.meta.env.DEV && !panel && <ThemeSwitcher />}
     </div>
-  ),
-});
+  );
+}
+
+const rootRoute = createRootRoute({ component: Root });
 
 /** La reserva ocupa el ancho de un celular, como siempre. */
 const Booking = () => (
@@ -58,7 +65,15 @@ const agendaRoute = createRoute({
   component: AgendaPage,
 });
 
+const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/inicio", component: InicioPage });
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
+const barberRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/panel/$slug/barberos/$barberId",
+  // ?tab=ausencias: la pestaña queda en la URL.
+  validateSearch: z.object({ tab: z.enum(["horario", "ausencias", "datos"]).optional() }),
+  component: BarberPage,
+});
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -68,8 +83,10 @@ const routeTree = rootRoute.addChildren([
   registerRoute,
   forgotRoute,
   resetRoute,
+  inicioRoute,
   agendaRoute,
   barbersRoute,
+  barberRoute,
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

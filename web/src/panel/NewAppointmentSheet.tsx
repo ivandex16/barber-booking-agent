@@ -73,7 +73,7 @@ export function NewAppointmentSheet({
         <Field label="Día" type="date" min={todayInBogota()} value={date} onChange={(e) => change(() => setDate(e.target.value))()} required />
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-sm font-semibold">Hora</legend>
+          <legend className="mb-1.5 text-xs font-medium text-muted">Hora libre</legend>
           {slots.isFetching && <span className="text-sm text-muted">Buscando horas libres…</span>}
           {slots.error && <FormError message={errorText(slots.error)} />}
           {slots.data && slots.data.slots.length === 0 && <span className="text-sm text-muted">No hay horas libres ese día con ese barbero.</span>}
@@ -84,7 +84,7 @@ export function NewAppointmentSheet({
                 type="button"
                 aria-pressed={start === s}
                 onClick={() => setStart(s)}
-                className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${start === s ? "border-accent bg-accent text-on-accent" : "border-border bg-bg"}`}
+                className={`min-h-10 cursor-pointer rounded-[8px] border px-3 text-sm tabular-nums transition-colors ${start === s ? "border-accent bg-accent font-semibold text-on-accent" : "border-border bg-surface-raised hover:border-muted"}`}
               >
                 {clockLabelWithPeriod(minutesOf(s))}
               </button>

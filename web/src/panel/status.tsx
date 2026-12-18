@@ -1,16 +1,13 @@
 import type { AppointmentStatus } from "@contract";
+import { Badge } from "./ui";
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
-  booked: "Agendada",
+  booked: "Reservada",
   cancelled: "Cancelada",
   no_show: "No vino",
 };
 
 export function StatusBadge({ status }: { status: AppointmentStatus }) {
-  const styles = {
-    booked: "bg-accent-soft text-accent",
-    cancelled: "bg-surface-raised text-muted",
-    no_show: "bg-danger/15 text-danger",
-  }[status];
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${styles}`}>{STATUS_LABEL[status]}</span>;
+  const tone = ({ booked: "accent", cancelled: "neutral", no_show: "danger" } as const)[status];
+  return <Badge tone={tone}>{STATUS_LABEL[status]}</Badge>;
 }

@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crear Cuenta Móvil — FILO BARBER CLUB</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0C0B09',
+        'on-background': '#F4EFE6',
+        'surface': '#1A1814',
+        'on-surface': '#F4EFE6',
+        'surface-raised': '#25221C',
+        'on-surface-raised': '#F4EFE6',
+        'border': '#33302A',
+        'muted': '#A79F90',
+        'primary': '#D6A84E',
+        'on-primary': '#271900',
+        'primary-hover': '#E6BB63',
+        'on-primary-hover': '#271900',
+        'primary-container': '#412D00',
+        'on-primary-container': '#FFDEA6',
+        'success': '#7CCF8A',
+        'on-success': '#00210A',
+        'success-container': '#003916',
+        'on-success-container': '#A1F6AD',
+        'danger': '#FF6B5F',
+        'on-danger': '#410002',
+        'danger-container': '#690005',
+        'on-danger-container': '#FFDAD6',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anton"', 'sans-serif'],
+        'headline': ['"Anton"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'headline-lg': ['32px', { lineHeight: '36px', letterSpacing: '0.4px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '0.3px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>
+    .bg-barber-texture {
+      background-color: #0C0B09;
+      background-image: radial-gradient(#33302A 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+  </style>
+</head>
+<body class="bg-barber-texture text-on-background font-body min-h-[884px] flex items-center justify-center p-4" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <main class="w-full bg-surface border border-border rounded-lg p-6 shadow-2xl flex flex-col gap-5">
+    <header class="flex flex-col items-center text-center gap-2.5">
+      <div class="w-11 h-11 rounded-md bg-primary text-on-primary flex items-center justify-center">
+        <i data-lucide="scissors" class="w-5 h-5" aria-hidden="true"></i>
+      </div>
+      <div>
+        <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile uppercase tracking-wider text-on-surface">CREAR CUENTA</h1>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted mt-0.5">Activa tu panel en FILO BARBER CLUB</p>
+      </div>
+    </header>
+
+    <form class="flex flex-col gap-3.5">
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Tu nombre</span>
+        <input type="text" placeholder="Ej. Alejandro Ruiz" class="w-full min-h-[44px] px-3.5 rounded-md bg-surface-raised border border-border text-on-surface placeholder:text-muted text-body-md">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Nombre de la barbería</span>
+        <input type="text" placeholder="Ej. Filo Barber Club Chapinero" class="w-full min-h-[44px] px-3.5 rounded-md bg-surface-raised border border-border text-on-surface placeholder:text-muted text-body-md">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Correo electrónico</span>
+        <input type="email" placeholder="alejandro@filobarber.co" class="w-full min-h-[44px] px-3.5 rounded-md bg-surface-raised border border-border text-on-surface placeholder:text-muted text-body-md">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Contraseña</span>
+        <input type="password" placeholder="Mínimo 8 caracteres" class="w-full min-h-[44px] px-3.5 rounded-md bg-surface-raised border border-border text-on-surface placeholder:text-muted text-body-md">
+      </label>
+      <button type="submit" class="w-full min-h-[48px] rounded-md bg-primary text-on-primary font-semibold mt-1">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold">Crear cuenta</span>
+      </button>
+    </form>
+
+    <footer class="border-t border-border pt-4 text-center">
+      <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">
+        ¿Ya tienes cuenta? <a href="#entrar" class="text-primary font-medium ml-1">Entrar</a>
+      </p>
+    </footer>
+  </main>
+
+
+
+</body></html>
