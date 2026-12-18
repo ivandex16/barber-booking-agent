@@ -80,7 +80,7 @@ export function RegisterPage() {
     if (!parsed.success) return setError(parsed.error.issues[0]?.message);
     setError(undefined);
     register.mutate(parsed.data, {
-      onSuccess: (me) => void navigate({ to: "/panel/$slug/agenda", params: { slug: me.shops[0]!.slug } }),
+      onSuccess: (me) => void navigate({ to: "/panel/$slug/inicio", params: { slug: me.shops[0]!.slug } }),
     });
   };
 

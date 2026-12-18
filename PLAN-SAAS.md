@@ -79,6 +79,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - **Dos barberos con el mismo nombre** (ej. dos "Carlos"): el dueño nunca escribe el id; se genera del nombre (`carlos`, y si ya existe `carlos-2`). El panel avisa (sin bloquear) que agregue apellido o apodo. El agente de WhatsApp, si el cliente dice "con Carlos" y hay dos, pregunta cuál en vez de adivinar (instrucción + prueba).
 - El agente y el MCP usan la misma disponibilidad (sin cambios en sus herramientas).
 
+> 🎨 Antes de la fase 5: rediseño del panel con Stitch (`feat/panel-redesign`, referencia en `design/stitch/`). Las pantallas nuevas siguen ese diseño.
+
 ### Fase 5 — Servicios, datos del negocio y marca
 - CRUD de servicios (duración, precio, descripción, qué barberos lo hacen).
 - Datos de la barbería: dirección, mapa, teléfono, horario en texto, redes.

@@ -986,3 +986,21 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [React: Updating objects in state](https://react.dev/learn/updating-objects-in-state) · [React: Updating arrays in state](https://react.dev/learn/updating-arrays-in-state).
 
+## 36. De un diseño generado a componentes: tokens, no copiar y pegar
+
+**1. El HTML de una herramienta es referencia, no código.** Stitch entrega páginas estáticas con Tailwind por CDN y datos inventados. Copiarlas dejaría 22 archivos repetidos y sin lógica. Lo que se toma es el **sistema**: colores con su rol, tipografías, radios, espacios y los patrones (menú lateral, tarjetas de cifras, tabla por barbero).
+
+**2. Tokens primero.** Los colores viven en variables CSS (`--accent`, `--accent-container`…) y Tailwind las convierte en clases (`bg-accent-container`). Cambiar el dorado es cambiar una línea, y el panel no hereda por accidente el tema de la reserva: se fija con `data-theme="oro"`.
+
+**3. Pocos componentes, muchas pantallas.** `Button`, `Badge`, `Card`, `Sheet`, `Toggle`… se escriben una vez en `ui.tsx`. Si mañana el diseño cambia los bordes, se cambia ahí y cambian todas las pantallas.
+
+**4. Un solo componente, dos formas.** La misma `Sheet` es hoja desde abajo en el celular y panel lateral en computador (clases `lg:`). El menú lateral y las pestañas de abajo salen del mismo arreglo `SECTIONS`.
+
+**5. Derivar en vez de pedir.** Los números del Inicio salen de la agenda que ya se pedía (`metrics.ts`). Antes de crear un endpoint, pregunta si el dato ya llega.
+
+**Ejercicio.** Agrega en el Inicio "Barbero con más citas esta semana" usando solo `agenda.appointments`. ¿Dónde va la función y cómo la pruebas sin React?
+
+**Pregunta de entrevista.** *"¿Cómo mantienes consistente la interfaz cuando crece?"* → Un sistema de diseño en tokens (colores, tipografía, espacios) y una capa de componentes base; las pantallas solo combinan componentes. Nada de colores escritos a mano en las pantallas.
+
+**Para leer más:** [Tailwind CSS: Theme variables](https://tailwindcss.com/docs/theme) · [Lucide React](https://lucide.dev/guide/packages/lucide-react).
+

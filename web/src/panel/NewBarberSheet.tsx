@@ -39,7 +39,7 @@ export function NewBarberSheet({
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Nombre" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={60} placeholder="Ej. Carlos Pérez" />
         {twin && (
-          <p className="rounded-[var(--radius-md)] border border-accent/40 bg-accent-soft px-4 py-3 text-sm">
+          <p className="rounded-[var(--radius-md)] border border-accent/50 bg-accent-container/50 px-4 py-3 text-sm text-on-accent-container">
             Ya tienes un barbero llamado <strong>{twin.name}</strong>. Agrega apellido o apodo para que tus clientes los distingan.
           </p>
         )}

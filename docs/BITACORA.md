@@ -875,6 +875,24 @@ Lo de la 4a, ahora manejable desde el panel.
 
 ---
 
+## Panel: rediseño con Stitch (rama `feat/panel-redesign`)
+
+El panel funcionaba pero se veía muy simple. Se diseñó en **Google Stitch** (22 pantallas: computador y celular) y se pasó a React + Tailwind sin tocar la API ni la lógica.
+
+- **Referencia:** `design/stitch/stitch_filo_barber_club_admin/` (un `code.html` por pantalla y `filo_barber_club_design_system.md`). El zip y las fotos de ejemplo no se suben (`.gitignore`).
+- **Tema del panel:** siempre negro y dorado (`data-theme="oro"` + clase `.panel`), sea cual sea el tema de la reserva. Tokens nuevos para fondos de estado: `accent-container`, `success-container`, `danger-container` (y su texto).
+- **Estructura:** en computador, menú lateral fijo (marca, barbería, Inicio/Agenda/Barberos, usuario y salir). En celular, barra arriba y pestañas abajo (Inicio, Agenda, Barberos, Más). Íconos: `lucide-react`.
+- **Inicio (nuevo, `/panel/:slug/inicio`):** citas de hoy, ingresos esperados, ocupación (minutos reservados ÷ minutos que atienden los barberos, sin ausencias), "no vino" de la semana, próximas citas, barras de la semana y el equipo de hoy. Todo se calcula en la web con la agenda de la semana (`panel/metrics.ts`), sin endpoint nuevo.
+- **Agenda:** cabecera con fecha (abre el calendario), resumen y Día/Semana; vista del día como tabla por barbero con "Pausa" y "No laboral", rayas en ausencias, colores por estado; semana en siete columnas.
+- **Detalle de cita:** panel a la derecha en computador, hoja desde abajo en el celular.
+- **Barberos:** tarjetas en cuadrícula; cada barbero tiene su **página** (`/panel/:slug/barberos/:id?tab=horario|ausencias|datos`) con interruptores por día, bloques, vista de la semana en barras y avisos de citas en conflicto.
+- **Cuenta:** entrar, registro, olvidé y restablecer en una tarjeta centrada con la marca.
+- Componentes base en `panel/ui.tsx`: `Button`, `Field`, `Select`, `Badge`, `Avatar` (iniciales hasta que haya fotos), `Toggle`, `Card`, `Segmented`, `Sheet`, `Empty`, `Skeleton`.
+
+**Cómo se comprobó:** `tsc` y `vite build`; capturas de todas las pantallas (computador 1440 px y celular 390 px) con datos de prueba.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

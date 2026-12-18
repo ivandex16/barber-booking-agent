@@ -1,87 +1,89 @@
 // /panel/:slug/barberos — los barberos de la barbería: horario, ausencias, activo o no.
-// Tocar uno abre su hoja (datos, horario, ausencias). Solo el dueño (rol owner) cambia cosas.
+// Tocar uno abre su página (Horario / Ausencias / Datos). Solo el dueño (rol owner) cambia cosas.
 
-import { useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { CalendarOff, ChevronRight, Clock, Plus } from "lucide-react";
 import { useState } from "react";
 import { errorText } from "./AuthPages";
-import { BarberSheet } from "./BarberSheet";
 import { useBarbers } from "./hooks";
 import { NewBarberSheet } from "./NewBarberSheet";
-import { PanelFrame } from "./PanelFrame";
-import { PanelLoading } from "./PanelHome";
+import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { summarizeWeek, timeOffLabel } from "./schedule";
-import { Button, FormError } from "./ui";
+import { Avatar, Badge, Button, Empty, FormError, Skeleton } from "./ui";
 
 export function BarbersPage() {
   const { slug } = useParams({ from: "/panel/$slug/barberos" });
+  const navigate = useNavigate();
   const barbers = useBarbers(slug);
-  const [openId, setOpenId] = useState<string>();
   const [creating, setCreating] = useState(false);
 
   return (
     <PanelFrame slug={slug} section="barberos">
       {({ shop }) => {
         const canEdit = shop.role === "owner";
-        const open = barbers.data?.find((b) => b.id === openId);
+        const activeCount = barbers.data?.filter((b) => b.active).length ?? 0;
         return (
-          <>
-            <div className="flex flex-col gap-1 px-4 pt-4">
-              <h1 className="font-heading text-2xl leading-none uppercase">Barberos</h1>
-              <p className="text-sm text-muted">
-                {canEdit ? "Horario de cada uno, ausencias y quién recibe citas." : "Solo el dueño puede cambiar barberos y horarios."}
-              </p>
-            </div>
+          <PageBody>
+            <PageHeader
+              eyebrow={barbers.data ? `${activeCount} ${activeCount === 1 ? "activo" : "activos"} de ${barbers.data.length}` : "Equipo"}
+              title="Barberos"
+              actions={
+                canEdit && (
+                  <Button onClick={() => setCreating(true)} disabled={!barbers.data}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    Agregar barbero
+                  </Button>
+                )
+              }
+            />
+            {!canEdit && <p className="text-sm text-muted">Solo el dueño puede cambiar barberos y horarios.</p>}
+            {barbers.error && <FormError message={errorText(barbers.error)} />}
 
-            <main className="flex flex-col gap-3 px-4 pt-4">
-              {barbers.isPending && <PanelLoading />}
-              {barbers.error && <FormError message={errorText(barbers.error)} />}
-              {barbers.data?.length === 0 && <p className="text-muted">Todavía no hay barberos. Agrega el primero.</p>}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {barbers.isPending && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-44" />)}
               {barbers.data?.map((b) => (
-                <button
+                <Link
                   key={b.id}
-                  type="button"
-                  onClick={() => setOpenId(b.id)}
-                  className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3 text-left hover:bg-surface-raised ${b.active ? "" : "opacity-60"}`}
+                  to="/panel/$slug/barberos/$barberId"
+                  params={{ slug, barberId: b.id }}
+                  search={{}}
+                  className={`group flex flex-col gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-colors hover:border-muted ${b.active ? "" : "opacity-70"}`}
                 >
-                  <span className="flex items-center gap-2">
-                    <span className="font-heading text-lg leading-none uppercase">{b.name}</span>
-                    {!b.active && (
-                      <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-bold text-muted uppercase">Inactivo</span>
-                    )}
-                    <span className="ml-auto text-muted" aria-hidden="true">
-                      ›
+                  <div className="flex items-start gap-3">
+                    <Avatar name={b.name} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-heading text-xl leading-tight uppercase">{b.name}</span>
+                      </div>
+                      <p className="truncate text-sm text-muted">{b.specialty ?? "Sin especialidad"}</p>
+                    </div>
+                    <Badge tone={b.active ? "success" : "neutral"}>{b.active ? "Activo" : "Inactivo"}</Badge>
+                  </div>
+                  <div className="flex flex-col gap-2 border-t border-border pt-4 text-sm">
+                    <span className="flex items-center gap-2">
+                      <Clock className="size-4 shrink-0 text-accent" aria-hidden="true" />
+                      <span className="truncate">{b.active ? summarizeWeek(b.hours) : "No recibe citas"}</span>
                     </span>
-                  </span>
-                  {b.specialty && <span className="text-sm text-muted">{b.specialty}</span>}
-                  <span className="text-sm">{b.active ? summarizeWeek(b.hours) : "No recibe citas"}</span>
-                  {(b.timeOff.length > 0 || b.upcomingAppointments > 0) && (
-                    <span className="flex flex-wrap gap-x-3 text-xs text-muted">
-                      {b.upcomingAppointments > 0 && (
-                        <span>
-                          {b.upcomingAppointments} {b.upcomingAppointments === 1 ? "cita" : "citas"} por delante
-                        </span>
-                      )}
-                      {b.timeOff[0] && (
-                        <span>
-                          Ausente: {timeOffLabel(b.timeOff[0])}
-                          {b.timeOff.length > 1 && ` (+${b.timeOff.length - 1})`}
-                        </span>
-                      )}
+                    <span className="flex items-center gap-2 text-muted">
+                      <CalendarOff className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate first-letter:uppercase">{b.timeOff[0] ? `Ausente: ${timeOffLabel(b.timeOff[0])}${b.timeOff.length > 1 ? ` (+${b.timeOff.length - 1})` : ""}` : "Sin ausencias próximas"}</span>
                     </span>
-                  )}
-                </button>
+                  </div>
+                  <div className="mt-auto flex items-center justify-between text-xs text-muted">
+                    <span>
+                      {b.upcomingAppointments} {b.upcomingAppointments === 1 ? "cita" : "citas"} por delante
+                    </span>
+                    <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </div>
+                </Link>
               ))}
-            </main>
-
-            {canEdit && (
-              <div className="fixed right-4 bottom-4 z-30">
-                <Button className="px-5 py-4 shadow-[var(--shadow-accent)]" onClick={() => setCreating(true)} disabled={!barbers.data}>
-                  + Agregar barbero
-                </Button>
-              </div>
+            </div>
+            {barbers.data?.length === 0 && (
+              <Empty title="Todavía no hay barberos" action={canEdit && <Button onClick={() => setCreating(true)}>Agregar el primero</Button>}>
+                Agrega a tu equipo para empezar a recibir citas.
+              </Empty>
             )}
 
-            {open && <BarberSheet slug={slug} barber={open} canEdit={canEdit} onClose={() => setOpenId(undefined)} />}
             {creating && barbers.data && (
               <NewBarberSheet
                 slug={slug}
@@ -89,11 +91,11 @@ export function BarbersPage() {
                 onClose={() => setCreating(false)}
                 onCreated={(b) => {
                   setCreating(false);
-                  setOpenId(b.id); // sigue con su horario
+                  void navigate({ to: "/panel/$slug/barberos/$barberId", params: { slug, barberId: b.id }, search: {} }); // sigue con su horario
                 }}
               />
             )}
-          </>
+          </PageBody>
         );
       }}
     </PanelFrame>

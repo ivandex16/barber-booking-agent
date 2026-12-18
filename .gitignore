@@ -10,3 +10,7 @@ web/design-assets/originales/
 
 # Configuración local del editor
 .vscode/
+
+# Diseño de Stitch: solo se versionan los code.html y el sistema de diseño (las fotos de ejemplo y el zip pesan ~34 MB).
+design/stitch/*.zip
+design/stitch/**/images/
