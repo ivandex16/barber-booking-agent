@@ -3,6 +3,8 @@
 // se muestra la lista para que el dueño llame al cliente o la mueva.
 
 import { CalendarOff, Copy, Phone, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { imagePath } from "../api/panel";
+import { ImagePicker } from "./ImagePicker";
 import { useState, type FormEvent } from "react";
 import type { PanelAppointment, PanelBarber, PanelService } from "@contract";
 import { addDays, bogotaDateTime, clockLabelWithPeriod, minutesOf, toMinutes, todayInBogota } from "../dates";
@@ -336,7 +338,7 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
           <h2 className="text-lg font-semibold">Datos del barbero</h2>
           <Field label="Nombre" value={name} maxLength={60} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
           <Field label="Especialidad" value={specialty} maxLength={80} disabled={!canEdit} onChange={(e) => setSpecialty(e.target.value)} />
-          <p className="text-xs text-muted">Código interno: {barber.id} · La foto llega en la próxima versión.</p>
+          <p className="text-xs text-muted">Código interno: {barber.id}</p>
           {canEdit && (
             <Button type="submit" loading={save.isPending} loadingText="Guardando…" disabled={!dirty || name.trim().length < 2} className="self-start">
               Guardar datos
@@ -345,7 +347,16 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
         </form>
       </Card>
 
-      <Card className="flex flex-col gap-3 lg:col-span-5">
+      <div className="flex flex-col gap-6 lg:col-span-5">
+      <Card className="flex flex-col gap-4">
+        <div>
+          <h2 className="font-semibold">Foto</h2>
+          <p className="mt-1 text-sm text-muted">Sale en la web de reservas y en la tarjeta de confirmación de WhatsApp.</p>
+        </div>
+        <ImagePicker slug={slug} path={imagePath.barber(barber.id)} url={barber.photoUrl} name={barber.name} shape="circle" what="La foto" canEdit={canEdit} />
+      </Card>
+
+      <Card className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold">{barber.active ? "Recibe citas" : "Inactivo"}</h2>
           <Toggle
@@ -363,6 +374,7 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
             : "Su historial se conserva. Al activarlo vuelve a recibir citas con su horario."}
         </p>
       </Card>
+      </div>
 
       <ServicesCard slug={slug} barber={barber} canEdit={canEdit} />
     </div>

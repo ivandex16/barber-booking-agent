@@ -2,7 +2,7 @@
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
 import { Scissors, X } from "lucide-react";
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 /** Insignia de la marca: tijeras sobre dorado + nombre. */
 export function Brand({ compact }: { compact?: boolean }) {
@@ -129,7 +129,8 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "acce
 }
 
 /** Iniciales en un círculo (los barberos todavía no tienen foto: llega en la fase 5). */
-export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+export function Avatar({ name, size = "md", photoUrl }: { name: string; size?: "sm" | "md" | "lg"; /** Foto (fase 5c); si falla, las iniciales. */ photoUrl?: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null);
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -137,6 +138,11 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
     .map((w) => w[0]!.toUpperCase())
     .join("");
   const sizes = { sm: "size-7 text-[11px]", md: "size-9 text-xs", lg: "size-14 text-lg" }[size];
+  if (photoUrl && broken !== photoUrl) {
+    return (
+      <img src={photoUrl} alt="" aria-hidden="true" onError={() => setBroken(photoUrl)} className={`shrink-0 rounded-full border border-border object-cover object-top ${sizes}`} />
+    );
+  }
   return (
     <span className={`flex shrink-0 items-center justify-center rounded-full border border-border bg-surface-raised font-semibold text-accent ${sizes}`} aria-hidden="true">
       {initials}

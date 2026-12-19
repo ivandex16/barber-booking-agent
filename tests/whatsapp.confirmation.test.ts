@@ -26,6 +26,7 @@ const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-
 const cita: AppointmentView = {
   id: "A001",
   barber: "Carlos",
+  barberPhotoUrl: "/img/barbers/carlos.webp",
   service: "Corte",
   priceCOP: 25000,
   clientName: "Mateo Pérez",

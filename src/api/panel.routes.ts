@@ -24,8 +24,13 @@
 // Ajustes de la barbería (fase 5b; ver todos, cambiar solo el owner):
 //   GET    …/profile               nombre, dirección, contacto, redes, horario en palabras, tema
 //   PATCH  …/profile               solo lo que cambia
+//
+// Fotos y logo (fase 5c, solo el owner). Body: la imagen cruda (Content-Type image/jpeg, png o webp, ≤ 1 MB):
+//   PUT|DELETE …/barbers/:barberId/photo
+//   PUT|DELETE …/services/:serviceId/image
+//   PUT|DELETE …/profile/logo
 
-import { Router, type NextFunction, type Request, type Response } from "express";
+import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireOwner, requireShop } from "./auth.routes";
 import type { OwnerShop } from "./auth.service";
@@ -34,6 +39,8 @@ import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesde
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
+import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
+import { MAX_IMAGE_BYTES } from "./images";
 import { UpdateShopProfileBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
@@ -171,6 +178,29 @@ export function createPanelRouter(): Router {
     if (!body) return;
     res.json(await actualizarPerfil(shopIdOf(res), body));
   });
+
+  // --- Fotos y logo (fase 5c) ----------------------------------------------------------------
+  // express.raw solo en estas rutas: el body llega como Buffer. Si pasa de 1 MB responde 413 (app.ts).
+  const rawImage = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: MAX_IMAGE_BYTES });
+  const media = (path: string, target: (req: Request, res: Response) => MediaTarget | null) => {
+    router.put(`${base}${path}`, ...ownerOnly, rawImage, async (req, res) => {
+      const t = target(req, res);
+      if (t) send(res, await subirImagen(shopIdOf(res), t, req.body));
+    });
+    router.delete(`${base}${path}`, ...ownerOnly, async (req, res) => {
+      const t = target(req, res);
+      if (t) send(res, await quitarImagen(shopIdOf(res), t));
+    });
+  };
+  media("/barbers/:barberId/photo", (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    return p && { kind: "barber", id: p.barberId };
+  });
+  media("/services/:serviceId/image", (req, res) => {
+    const p = parse(ServiceParams, req.params, res);
+    return p && { kind: "service", id: p.serviceId };
+  });
+  media("/profile/logo", () => ({ kind: "logo" }));
 
   return router;
 }

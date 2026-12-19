@@ -52,9 +52,13 @@ export function ServicesPage() {
                   className={`flex cursor-pointer flex-col gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 text-left transition-colors hover:border-muted ${s.active ? "" : "opacity-70"}`}
                 >
                   <div className="flex items-start gap-3">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-accent-container text-on-accent-container">
-                      <Scissors className="size-5" aria-hidden="true" />
-                    </span>
+                    {s.imageUrl ? (
+                      <img src={s.imageUrl} alt="" className="size-11 shrink-0 rounded-[var(--radius-md)] border border-border object-cover" />
+                    ) : (
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-accent-container text-on-accent-container">
+                        <Scissors className="size-5" aria-hidden="true" />
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-heading text-xl leading-tight uppercase">{s.name}</p>
                       <p className="line-clamp-2 text-sm text-muted">{s.description ?? "Sin descripción"}</p>

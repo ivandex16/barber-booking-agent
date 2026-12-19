@@ -50,7 +50,7 @@ export function BarbersPage() {
                   className={`group flex flex-col gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-colors hover:border-muted ${b.active ? "" : "opacity-70"}`}
                 >
                   <div className="flex items-start gap-3">
-                    <Avatar name={b.name} size="lg" />
+                    <Avatar name={b.name} size="lg" photoUrl={b.photoUrl} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-heading text-xl leading-tight uppercase">{b.name}</span>

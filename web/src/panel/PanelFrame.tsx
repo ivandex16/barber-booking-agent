@@ -8,7 +8,7 @@ import { CalendarDays, ChevronRight, ChevronsUpDown, Ellipsis, LayoutDashboard, 
 import { useState, type ReactNode } from "react";
 import type { OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
-import { isUnauthenticated, useLogout, useMe } from "./hooks";
+import { isUnauthenticated, useLogout, useMe, useProfile } from "./hooks";
 import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
@@ -48,6 +48,7 @@ export function PanelFrame({
 }) {
   const me = useMe();
   const logout = useLogout();
+  const logoUrl = useProfile(slug).data?.logoUrl ?? null; // fase 5c: el logo de la barbería, si subió uno
   const navigate = useNavigate();
   const [more, setMore] = useState(false);
 
@@ -70,7 +71,8 @@ export function PanelFrame({
 
   const shopSwitcher = (
     <label className="relative flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-3 py-2.5 hover:border-muted">
-      <span className="flex min-w-0 flex-col">
+      {logoUrl && <img src={logoUrl} alt="" className="size-9 shrink-0 rounded-[var(--radius-sm)] bg-bg object-contain p-0.5" />}
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-xs font-medium">{shop.name}</span>
         <span className="truncate text-xs text-muted">{me.data.shops.length > 1 ? `${me.data.shops.length} barberías` : "Tu barbería"}</span>
       </span>
@@ -138,7 +140,7 @@ export function PanelFrame({
         {/* ---------- Celular: barra de arriba ---------- */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
           <span className="flex min-w-0 items-center gap-2.5">
-            <Brand compact />
+            {logoUrl ? <img src={logoUrl} alt="" className="size-8 shrink-0 rounded-[var(--radius-sm)] object-contain" /> : <Brand compact />}
             <span className="truncate text-sm font-semibold">{shop.name}</span>
           </span>
           <span className="flex items-center gap-2">

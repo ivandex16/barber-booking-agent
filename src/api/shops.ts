@@ -67,17 +67,19 @@ export interface ShopProfileRow {
   about: string | null;
   hoursNote: string | null;
   theme: ThemeId;
+  /** Se cambia aparte, subiendo la imagen (media.service.ts). */
+  logoUrl: string | null;
 }
 
 const PROFILE_COLUMNS = `slug, name, address, maps_url AS "mapsUrl", phone, whatsapp, instagram, tiktok, about,
-                         hours_note AS "hoursNote", theme`;
+                         hours_note AS "hoursNote", theme, logo_url AS "logoUrl"`;
 
 export async function findShopProfile(shopId: string): Promise<ShopProfileRow | undefined> {
   const { rows } = await pool.query<ShopProfileRow>(`SELECT ${PROFILE_COLUMNS} FROM shops WHERE id = $1`, [shopId]);
   return rows[0];
 }
 
-export type ShopProfileUpdate = Partial<Omit<ShopProfileRow, "slug">>;
+export type ShopProfileUpdate = Partial<Omit<ShopProfileRow, "slug" | "logoUrl">>;
 
 const PROFILE_FIELDS: Record<keyof ShopProfileUpdate, string> = {
   name: "name",

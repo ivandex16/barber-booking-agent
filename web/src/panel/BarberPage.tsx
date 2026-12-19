@@ -35,7 +35,7 @@ export function BarberPage() {
                 </Link>
                 {barber ? (
                   <>
-                    <Avatar name={barber.name} size="lg" />
+                    <Avatar name={barber.name} size="lg" photoUrl={barber.photoUrl} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-3">
                         <h1 className="truncate font-heading text-[28px] leading-8 uppercase lg:text-[32px] lg:leading-9">{barber.name}</h1>

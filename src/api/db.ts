@@ -23,6 +23,8 @@ export interface Barber {
   workDays: Weekday[];
   /** Servicios ACTIVOS que hace (barber_services, db/09-services.sql). */
   serviceIds: string[];
+  /** Foto (db/03-whatsapp.sql; se sube desde el panel desde la fase 5c). */
+  photoUrl: string | null;
 }
 
 /** Un tramo de horario: el barbero atiende ese día de startMin a endMin (minutos desde las 00:00). */
@@ -58,6 +60,8 @@ export interface Appointment {
   id: string;
   barberId: string;
   barberName: string;
+  /** Foto del barbero (para la tarjeta de WhatsApp). */
+  barberPhotoUrl: string | null;
   serviceId: string;
   serviceName: string;
   priceCOP: number;
@@ -128,7 +132,7 @@ const WORK_DAYS = `COALESCE((SELECT array_agg(DISTINCT h.weekday ORDER BY h.week
 const SERVICE_IDS = `COALESCE((SELECT array_agg(bs.service_id ORDER BY bs.service_id) FROM barber_services bs
                       JOIN services sv ON sv.shop_id = bs.shop_id AND sv.id = bs.service_id AND sv.active
                       WHERE bs.shop_id = barbers.shop_id AND bs.barber_id = barbers.id), '{}') AS "serviceIds"`;
-const BARBER_COLUMNS = `id, name, active, ${WORK_DAYS}, ${SERVICE_IDS}`;
+const BARBER_COLUMNS = `id, name, active, photo_url AS "photoUrl", ${WORK_DAYS}, ${SERVICE_IDS}`;
 const SERVICE_COLUMNS = `id, name, duration_min AS "durationMin", price_cop AS "priceCOP", active`;
 
 /** Barberos de la barbería. Por defecto solo los activos (los que se ofrecen a los clientes). */
@@ -179,7 +183,6 @@ const CATALOG_SERVICE_COLUMNS = `id, name, description, image_url AS "imageUrl",
 
 export interface CatalogBarberRow extends Barber {
   specialty: string | null;
-  photoUrl: string | null;
 }
 
 export interface CatalogServiceRow extends Service {
@@ -216,6 +219,7 @@ const APPOINTMENT_SELECT = `
   SELECT a.id,
          a.barber_id    AS "barberId",
          b.name         AS "barberName",
+         b.photo_url    AS "barberPhotoUrl",
          a.service_id   AS "serviceId",
          s.name         AS "serviceName",
          a.price_cop    AS "priceCOP",
@@ -359,12 +363,35 @@ export async function updateBarber(
   );
 }
 
+/**
+ * Cambia la foto de un barbero, la imagen de un servicio o el logo (fase 5c, db/12-media.sql).
+ * Devuelve la URL que había (para borrar el archivo viejo), o undefined si no existe (o es de otra barbería).
+ */
+export async function setMediaUrl(
+  shopId: string,
+  target: { kind: "barber" | "service"; id: string } | { kind: "logo" },
+  url: string | null,
+): Promise<{ previous: string | null } | undefined> {
+  const [table, column, idCol] =
+    target.kind === "barber" ? ["barbers", "photo_url", "id"] : target.kind === "service" ? ["services", "image_url", "id"] : ["shops", "logo_url", null];
+  return withShop(shopId, async (db) => {
+    // FOR UPDATE: dos subidas a la vez no se pisan la URL vieja.
+    const where = idCol ? `shop_id = $1 AND ${idCol} = $2` : `id = $1`;
+    const params = idCol ? [shopId, (target as { id: string }).id] : [shopId];
+    const { rows } = await db.query<{ url: string | null }>(`SELECT ${column} AS url FROM ${table} WHERE ${where} FOR UPDATE`, params);
+    if (!rows[0]) return undefined;
+    await db.query(`UPDATE ${table} SET ${column} = $${params.length + 1} WHERE ${where}`, [...params, url]);
+    return { previous: rows[0].url };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Servicios desde el panel (fase 5a, db/09-services.sql)
 // ---------------------------------------------------------------------------
 
 export interface ServiceRow extends Service {
   description: string | null;
+  imageUrl: string | null;
   /** Barberos (de cualquier estado) que lo hacen. */
   barberIds: string[];
   /** Si es un combo: los servicios que incluye (db/10-service-components.sql). */
@@ -375,7 +402,7 @@ export interface ServiceRow extends Service {
 export async function listServicesForPanel(shopId: string): Promise<ServiceRow[]> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<ServiceRow>(
-      `SELECT ${SERVICE_COLUMNS}, description,
+      `SELECT ${SERVICE_COLUMNS}, description, image_url AS "imageUrl",
               COALESCE((SELECT array_agg(bs.barber_id ORDER BY bs.barber_id) FROM barber_services bs
                         WHERE bs.shop_id = services.shop_id AND bs.service_id = services.id), '{}') AS "barberIds",
               COALESCE((SELECT array_agg(sc.component_id ORDER BY sc.component_id) FROM service_components sc
@@ -596,7 +623,9 @@ export async function resetDb(): Promise<void> {
      JOIN (VALUES ('carlos', '{2,3,4,5,6}'::int[]), ('andres', '{2,3,4,5}'::int[]), ('luis', '{3,4,5,6}'::int[])) AS demo (id, days)
        ON demo.id = b.id, unnest(demo.days) AS d`,
   );
-  await pool.query(`UPDATE shops SET appointment_seq = 0`);
+  await pool.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL`);
+  await pool.query(`UPDATE barbers SET photo_url = '/img/barbers/' || id || '.webp'`);
+  await pool.query(`UPDATE services SET image_url = '/img/services/' || id || '.webp'`);
   // Perfil de la demo (db/11-shop-profile.sql) como recién instalada.
   await pool.query(
     `UPDATE shops SET name = 'Filo Barber Club', address = 'Calle 30 # 8-15, Getsemaní, Cartagena (dirección ficticia)',

@@ -961,6 +961,22 @@ Antes cada pantalla mostraba (o no) su propio "guardado" en línea, y los errore
 
 ---
 
+## Fase 5c: fotos y logo (rama `feat/saas-photos`)
+
+El dueño sube la foto de cada barbero, la imagen de cada servicio y el logo de la barbería desde el panel.
+
+- **Dónde viven** (`src/api/storage.ts`): en producción, **Neon Object Storage** (habla S3; bucket `media` de lectura pública en `develop`). En desarrollo, sin llaves, en la carpeta `uploads/` (ignorada por git) que la API sirve en `/uploads`. En las pruebas, en memoria.
+- **Sin el SDK de AWS**: la firma S3 (Signature V4) está en `src/api/s3sign.ts`, ~60 líneas, probada contra el ejemplo oficial de AWS. Nada nuevo que instalar.
+- **La web achica antes de subir** (`web/src/panel/image.ts`): fotos a JPEG de 800 px (~80 KB), logo a PNG de 512 px (conserva la transparencia). La API acepta hasta 1 MB y revisa los **bytes** del archivo (JPEG/PNG/WebP), no lo que dice el navegador.
+- **Rutas** (solo el dueño): `PUT|DELETE …/barbers/:id/photo`, `…/services/:id/image`, `…/profile/logo`. Cada foto nueva tiene otra URL (`<shop>/barbers/luis-<aleatorio>.jpg`) y la vieja se borra: nada de cachés mostrando la anterior.
+- **Panel**: tarjeta "Foto" en Datos del barbero, imagen en la ficha del servicio, logo en Ajustes. Se ve la foto al instante con "Subiendo…" encima, y el aviso verde o rojo al terminar. Las fotos salen en la lista de barberos, la agenda, Inicio y el logo junto al nombre de la barbería (panel y web de reservas).
+- **Tarjeta de WhatsApp**: usa la foto subida del barbero (`barberPhotoUrl` en la cita). Si no hay, o es de la demo, sigue la de `assets/card/barbers/` por nombre.
+- Migración `db/12-media.sql`: `shops.logo_url` y largo máximo de las URLs.
+
+**Neon `develop`:** migración 12 aplicada. Falta crear las llaves de storage y ponerlas en `.env` / Render (ver `.env.example`).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

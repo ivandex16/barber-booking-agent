@@ -3,11 +3,13 @@
 
 import { useParams } from "@tanstack/react-router";
 import { AtSign, Check, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
 import { THEMES } from "../theme/themes";
 import { errorText } from "./AuthPages";
+import { imagePath } from "../api/panel";
 import { useProfile, useUpdateProfile } from "./hooks";
+import { ImagePicker } from "./ImagePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
 
@@ -61,9 +63,14 @@ export function SettingsPage() {
   const [form, setForm] = useState<Form>();
   const [error, setError] = useState<string>();
 
-  // El formulario arranca con lo guardado (y se reinicia si cambias de barbería).
+  // El formulario arranca con lo guardado y se reinicia solo si cambias de barbería
+  // (subir el logo vuelve a pedir el perfil: no debe borrar lo que estás escribiendo).
+  const loaded = useRef<string>(undefined);
   useEffect(() => {
-    if (profile.data) setForm(toForm(profile.data));
+    if (profile.data && loaded.current !== profile.data.slug) {
+      loaded.current = profile.data.slug;
+      setForm(toForm(profile.data));
+    }
   }, [profile.data]);
 
   return (
@@ -115,6 +122,20 @@ export function SettingsPage() {
             <form id="settings" onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-12">
               <fieldset disabled={!canEdit} className="flex flex-col gap-6 lg:col-span-7">
                 <Section icon={Store} title="Tu barbería">
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-medium text-muted">Logo (opcional)</span>
+                    <ImagePicker
+                      slug={slug}
+                      path={imagePath.logo}
+                      url={profile.data.logoUrl}
+                      name={profile.data.name}
+                      shape="square"
+                      preset="logo"
+                      what="El logo"
+                      canEdit={canEdit}
+                      hint="Mejor cuadrado y con fondo transparente (PNG). Sale en tu web y en el panel."
+                    />
+                  </div>
                   <Field label="Nombre" value={form.name} maxLength={60} onChange={set("name")} hint="La primera palabra sale grande y el resto en el color del tema." />
                   <label className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-muted">Sobre la barbería (opcional)</span>
