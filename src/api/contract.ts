@@ -112,6 +112,8 @@ export const PublicShop = z.object({
   /** El horario en palabras: el que escribió el dueño o, si no, armado con los horarios de los barberos. */
   hoursText: z.string(),
   theme: ThemeId,
+  /** Logo subido desde Ajustes (fase 5c). */
+  logoUrl: z.string().nullable(),
 });
 export type PublicShop = z.infer<typeof PublicShop>;
 
@@ -139,6 +141,7 @@ export type SessionBookingBody = z.infer<typeof SessionBookingBody>;
 export const AppointmentResponse = z.object({
   id: z.string().regex(/^A\d+$/),
   barber: z.string(),
+  barberPhotoUrl: z.string().nullable(),
   service: z.string(),
   priceCOP: z.number().int(),
   clientName: z.string(),
@@ -272,6 +275,8 @@ export const PanelBarber = z.object({
   id: z.string(),
   name: z.string(),
   specialty: z.string().nullable(),
+  /** Foto (fase 5c). */
+  photoUrl: z.string().nullable(),
   active: z.boolean(),
   hours: z.array(HoursRange),
   timeOff: z.array(TimeOffResponse),
@@ -318,6 +323,8 @@ export const PanelService = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  /** Imagen (fase 5c). */
+  imageUrl: z.string().nullable(),
   durationMin: z.number().int().positive(),
   priceCOP: z.number().int().nonnegative(),
   active: z.boolean(),
@@ -403,6 +410,14 @@ export const UpdateShopProfileBody = z
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateShopProfileBody = z.infer<typeof UpdateShopProfileBody>;
 
+// ---------------------------------------------------------------------------
+// Fotos y logo (fase 5c): PUT con la imagen cruda en el body (Content-Type image/jpeg, png o webp)
+// ---------------------------------------------------------------------------
+
+/** Respuesta de subir o quitar una imagen: la URL nueva (null si se quitó). */
+export const ImageResponse = z.object({ url: z.string().nullable() });
+export type ImageResponse = z.infer<typeof ImageResponse>;
+
 /** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
 export const AgendaQuery = z
   .object({ from: z.iso.date(), to: z.iso.date() })
@@ -419,6 +434,7 @@ export const AgendaResponse = z.object({
       id: z.string(),
       name: z.string(),
       active: z.boolean(),
+      photoUrl: z.string().nullable(),
       workDays: z.array(z.number().int().min(0).max(6)),
       serviceIds: z.array(z.string()),
       hours: z.array(HoursRange),

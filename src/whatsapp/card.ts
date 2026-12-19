@@ -12,6 +12,8 @@ import path from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import satoriImport from "satori";
 import type { AppointmentView } from "../api/booking.service";
+import { detectImage, MAX_IMAGE_BYTES } from "../api/images";
+import { getStorage } from "../api/storage";
 import { FALLBACK_CLIENT_NAME } from "../api/sessions.service";
 import type { BarbershopInfo } from "./bot";
 import { formatCop, formatDay, formatTime } from "./confirmation";
@@ -90,6 +92,32 @@ function barberPhoto(barber: string): string | null {
   return existsSync(file) ? `data:image/jpeg;base64,${readFileSync(file).toString("base64")}` : null;
 }
 
+/** satori lee JPEG y PNG; la web sube las fotos de barberos en JPEG (ImagePicker). */
+const CARD_IMAGE_TYPES = ["image/jpeg", "image/png"];
+
+/**
+ * La foto que subió el dueño (fase 5c), como data URI. Si no hay, es de la demo (/img/…), no es JPEG/PNG
+ * o no se pudo bajar a tiempo, vale la de assets/card/barbers/ por nombre (o null: la inicial).
+ */
+export async function loadBarberPhoto(appt: Pick<AppointmentView, "barber" | "barberPhotoUrl">, fetchFn: typeof fetch = fetch): Promise<string | null> {
+  const url = appt.barberPhotoUrl;
+  try {
+    const local = url ? getStorage().localPath?.(url) : null;
+    if (local) {
+      const type = detectImage(readFileSync(local));
+      if (type && CARD_IMAGE_TYPES.includes(type.contentType)) return `data:${type.contentType};base64,${readFileSync(local).toString("base64")}`;
+    } else if (url && /^https:\/\//.test(url)) {
+      const res = await fetchFn(url, { signal: AbortSignal.timeout(4000) });
+      const buf = Buffer.from(await res.arrayBuffer());
+      const type = res.ok ? detectImage(buf) : null;
+      if (type && CARD_IMAGE_TYPES.includes(type.contentType) && buf.length <= MAX_IMAGE_BYTES) return `data:${type.contentType};base64,${buf.toString("base64")}`;
+    }
+  } catch (err) {
+    console.warn("[card] no se pudo usar la foto del barbero:", (err as Error).message);
+  }
+  return barberPhoto(appt.barber);
+}
+
 const minutesBetween = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 60_000;
 
 let fontsCache: Parameters<typeof satori>[1]["fonts"] | null = null;
@@ -109,10 +137,9 @@ function fonts() {
 // La tarjeta
 // ---------------------------------------------------------------------------
 
-export function bookingCardTree(appt: AppointmentView, shop: BarbershopInfo): El {
+export function bookingCardTree(appt: AppointmentView, shop: BarbershopInfo, photo: string | null = barberPhoto(appt.barber)): El {
   const [time, ampm] = [formatTime(appt.start).replace(/ (a|p)\. m\.$/, ""), formatTime(appt.start).slice(-5)];
   const name = appt.clientName === FALLBACK_CLIENT_NAME ? null : appt.clientName.trim().split(/\s+/)[0]!;
-  const photo = barberPhoto(appt.barber);
   const anton = { fontFamily: "Anton", textTransform: "uppercase" } as const;
 
   // Fondo a tamaño completo + contenido con márgenes fijos (en satori el padding se suma al ancho).
@@ -199,7 +226,8 @@ export function bookingCardTree(appt: AppointmentView, shop: BarbershopInfo): El
 /** PNG listo para enviar por WhatsApp. */
 export async function renderBookingCard(appt: AppointmentView, shop: BarbershopInfo): Promise<Buffer> {
   // satori espera un ReactNode; nuestro árbol tiene la misma forma ({ type, props }).
-  const svg = await satori(bookingCardTree(appt, shop) as unknown as Parameters<typeof satori>[0], {
+  const tree = bookingCardTree(appt, shop, await loadBarberPhoto(appt));
+  const svg = await satori(tree as unknown as Parameters<typeof satori>[0], {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
     fonts: fonts(),

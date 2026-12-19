@@ -53,4 +53,5 @@ export const mockShop: PublicShop = {
   about: null,
   hoursText: "Martes a sábado de 9:00 a 19:00",
   theme: "mafia",
+  logoUrl: null,
 };

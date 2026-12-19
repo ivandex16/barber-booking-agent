@@ -99,7 +99,7 @@ export function DayView({
             return (
               <div key={barber.id} className="w-48 shrink-0 border-r border-border last:border-r-0 lg:w-auto lg:min-w-52 lg:flex-1">
                 <div className="flex h-16 items-center gap-2.5 border-b border-border bg-surface-raised px-3">
-                  <Avatar name={barber.name} />
+                  <Avatar name={barber.name} photoUrl={barber.photoUrl} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{barber.name}</p>
                     <p className="truncate text-xs">{subline}</p>

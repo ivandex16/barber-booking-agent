@@ -32,6 +32,7 @@ export async function listarServiciosPanel(shopId: string, now: Date = new Date(
     id: s.id,
     name: s.name,
     description: s.description,
+    imageUrl: s.imageUrl,
     durationMin: s.durationMin,
     priceCOP: s.priceCOP,
     active: s.active,

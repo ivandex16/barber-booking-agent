@@ -56,6 +56,7 @@ export const handlers = [
       AppointmentResponse.parse({
         id: "A001",
         barber: barber.name,
+        barberPhotoUrl: barber.photoUrl,
         service: service.name,
         priceCOP: service.priceCOP,
         clientName: "Mateo",

@@ -55,6 +55,8 @@ const fail = (
 export interface AppointmentView {
   id: string;
   barber: string;
+  /** Foto del barbero: la usa la tarjeta de WhatsApp (card.ts). */
+  barberPhotoUrl: string | null;
   service: string;
   priceCOP: number;
   clientName: string;
@@ -68,6 +70,7 @@ function toView(a: Appointment): AppointmentView {
   return {
     id: a.id,
     barber: a.barberName,
+    barberPhotoUrl: a.barberPhotoUrl,
     service: a.serviceName,
     priceCOP: a.priceCOP,
     clientName: a.clientName,
@@ -411,6 +414,7 @@ export async function agenda(shopId: string, from: string, to: string): Promise<
       id: b.id,
       name: b.name,
       active: b.active,
+      photoUrl: b.photoUrl,
       workDays: b.workDays,
       serviceIds: b.serviceIds,
       hours: hours

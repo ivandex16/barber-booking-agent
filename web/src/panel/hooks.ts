@@ -16,7 +16,7 @@ import type {
 import { ApiError } from "../api/client";
 import type { FeedbackMeta } from "../feedback";
 import { clockLabelWithPeriod, minutesOf } from "../dates";
-import { panelApi } from "../api/panel";
+import { panelApi, type ImagePath } from "../api/panel";
 
 /** Los 4xx no se arreglan reintentando (401 = sin sesión, 404 = no es tu barbería). */
 const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status < 500) && failures < 1;
@@ -184,4 +184,25 @@ export function useUpdateProfile(slug: string) {
       void qc.invalidateQueries({ queryKey: ["me"] });
     },
   });
+}
+
+// --- Fotos y logo (fase 5c) ----------------------------------------------------------------
+
+/** Subir y quitar una imagen. what: "La foto", "La imagen", "El logo" (para los avisos). */
+export function useImage(slug: string, path: ImagePath, what: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    for (const key of ["barbers", "services", "profile", "agenda", "me"]) void qc.invalidateQueries({ queryKey: [key] });
+  };
+  const upload = useMutation({
+    mutationFn: (image: Blob) => panelApi.uploadImage(slug, path, image),
+    meta: { success: `${what} quedó guardad${what.startsWith("El") ? "o" : "a"}`, error: `No se pudo subir ${what.toLowerCase()}` },
+    onSettled: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: () => panelApi.removeImage(slug, path),
+    meta: { success: `${what} se quitó`, error: `No se pudo quitar ${what.toLowerCase()}` },
+    onSettled: refresh,
+  });
+  return { upload, remove };
 }

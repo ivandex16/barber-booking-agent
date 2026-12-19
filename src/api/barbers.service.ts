@@ -60,6 +60,7 @@ async function panelBarber(shopId: string, id: string, now: Date): Promise<Panel
     id: barber.id,
     name: barber.name,
     specialty,
+    photoUrl: barber.photoUrl,
     active: barber.active,
     hours: hours.map((h) => ({ weekday: h.weekday, start: hhmm(h.startMin), end: hhmm(h.endMin) })),
     timeOff: timeOff.map((t) => ({ id: t.id, barberId: t.barberId, start: formatBogota(t.start), end: formatBogota(t.end), reason: t.reason })),

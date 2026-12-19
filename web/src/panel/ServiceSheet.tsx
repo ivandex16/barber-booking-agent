@@ -6,7 +6,9 @@
 import { useState, type FormEvent } from "react";
 import { NewServiceBody, UpdateServiceBody, type PanelBarber, type PanelService } from "@contract";
 import { cop } from "../format";
+import { imagePath } from "../api/panel";
 import { useCreateService, useUpdateService } from "./hooks";
+import { ImagePicker } from "./ImagePicker";
 import { Avatar, Button, controlClass, Field, FormError, Sheet, Toggle } from "./ui";
 
 const QUICK = [15, 20, 30, 45, 60, 90];
@@ -79,6 +81,22 @@ export function ServiceSheet({
 
   return (
     <Sheet title={isNew ? "Nuevo servicio" : service.name} subtitle={!isNew && !service.active ? "Inactivo: no se ofrece" : undefined} onClose={onClose}>
+      {service ? (
+        <section className="mb-5 flex flex-col gap-2 border-b border-border pb-5">
+          <span className="text-xs font-medium text-muted">Imagen (sale en la web de reservas)</span>
+          <ImagePicker
+            slug={slug}
+            path={imagePath.service(service.id)}
+            url={(services.find((s) => s.id === service.id) ?? service).imageUrl}
+            name={service.name}
+            shape="wide"
+            what="La imagen"
+            canEdit={canEdit}
+          />
+        </section>
+      ) : (
+        <p className="mb-4 text-xs text-muted">La imagen se la pones después de crearlo.</p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <fieldset disabled={!canEdit} className="flex flex-col gap-4">
           <Field label="Nombre" value={name} maxLength={60} placeholder="Ej. Corte + barba" onChange={(e) => setName(e.target.value)} autoFocus={isNew} />
@@ -131,7 +149,7 @@ export function ServiceSheet({
                     onClick={() => toggleBarber(b.id)}
                     className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm transition-colors ${on ? "border-accent bg-accent-container text-on-accent-container" : "border-border bg-surface-raised text-muted hover:border-muted"} ${b.active ? "" : "opacity-60"}`}
                   >
-                    <Avatar name={b.name} size="sm" />
+                    <Avatar name={b.name} size="sm" photoUrl={b.photoUrl} />
                     {b.name}
                     {!b.active && <span className="text-[11px]">(inactivo)</span>}
                   </button>

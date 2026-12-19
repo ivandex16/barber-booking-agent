@@ -198,7 +198,7 @@ export function InicioPage() {
                         );
                         return (
                           <div key={b.id} className="flex items-center gap-2.5 rounded-[var(--radius-md)] border border-border bg-surface-raised p-2.5">
-                            <Avatar name={b.name} />
+                            <Avatar name={b.name} photoUrl={b.photoUrl} />
                             <div className="min-w-0">
                               <p className="truncate text-xs font-medium">{b.name}</p>
                               <p className="truncate text-xs">{status}</p>

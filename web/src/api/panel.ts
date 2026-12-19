@@ -3,6 +3,7 @@
 
 import {
   AgendaResponse,
+  ImageResponse,
   OwnerResponse,
   PanelAppointment,
   PanelBarber,
@@ -69,4 +70,17 @@ export const panelApi = {
   // Ajustes de la barbería (fase 5b).
   profile: (slug: string) => request(ShopProfileResponse, `${shop(slug)}/profile`),
   updateProfile: (slug: string, body: UpdateShopProfileBody) => request(ShopProfileResponse, `${shop(slug)}/profile`, send("PATCH", body)),
+
+  // Fotos y logo (fase 5c): la imagen va cruda en el body (ya achicada en el navegador, panel/image.ts).
+  uploadImage: (slug: string, path: ImagePath, image: Blob) =>
+    request(ImageResponse, `${shop(slug)}${path}`, { method: "PUT", body: image, headers: { "Content-Type": image.type } }),
+  removeImage: (slug: string, path: ImagePath) => request(ImageResponse, `${shop(slug)}${path}`, send("DELETE")),
+};
+
+/** Dónde va cada imagen: foto de un barbero, imagen de un servicio o logo de la barbería. */
+export type ImagePath = `/barbers/${string}/photo` | `/services/${string}/image` | "/profile/logo";
+export const imagePath = {
+  barber: (id: string): ImagePath => `/barbers/${encodeURIComponent(id)}/photo`,
+  service: (id: string): ImagePath => `/services/${encodeURIComponent(id)}/image`,
+  logo: "/profile/logo" as ImagePath,
 };

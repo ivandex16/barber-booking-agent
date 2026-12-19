@@ -1040,3 +1040,23 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [PostgreSQL: GRANT por columnas](https://www.postgresql.org/docs/current/sql-grant.html).
 
+
+## 39. Subir archivos: almacenamiento de objetos, URLs públicas y validar lo que llega ⭐
+
+**1. Los archivos no van en la base.** La base guarda la **URL**; la imagen va a un almacenamiento de objetos (S3, R2, Neon Object Storage). Es más barato, no infla los respaldos y se sirve directo al navegador.
+
+**2. S3 es un idioma, no un proveedor.** Neon, Cloudflare R2, MinIO y AWS hablan la misma API. Cada petición va firmada (Signature V4: HMAC encadenado con fecha, región y servicio). Por eso se puede firmar a mano en vez de instalar el SDK, y probarlo con el ejemplo publicado por AWS.
+
+**3. Una interfaz, varios guardados.** `Storage { put, remove }` con tres versiones: S3 (producción), disco (desarrollo) y memoria (pruebas). El resto del código no sabe cuál está usando: inyección de dependencias sin framework.
+
+**4. Nunca confíes en el Content-Type.** Cualquiera manda `image/jpeg` con un script adentro. Se miran los primeros bytes ("número mágico": `FF D8 FF` = JPEG, `89 50 4E 47` = PNG). Y límite de tamaño en el servidor (413), aunque la web ya achique.
+
+**5. Nombres únicos en vez de sobrescribir.** `luis-a3f9c1.jpg` y luego `luis-77b2e0.jpg`: como la URL cambia, se puede cachear "para siempre" (`immutable`) sin que nadie vea la foto vieja. Orden seguro: subir la nueva → guardar la URL → borrar la vieja. Si algo falla en el medio, queda un archivo huérfano, nunca una barbería sin foto.
+
+**6. Trabajo en el cliente.** Achicar en el navegador (canvas) ahorra datos al usuario y evita librerías nativas en el servidor (`sharp`).
+
+**Ejercicio.** Escribe un script que liste los archivos del bucket que ninguna fila de la base usa (huérfanos) y los borre.
+
+**Pregunta de entrevista.** *"¿Cómo implementarías la subida de fotos de perfil?"* → Almacenamiento de objetos con URL pública (o URLs firmadas si son privadas), validación de tipo por contenido y de tamaño en el servidor, nombres únicos para la caché, borrar la anterior, y redimensionar antes (cliente o un worker).
+
+**Para leer más:** [AWS: Signature Version 4](https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html) · [Lista de firmas de archivos](https://en.wikipedia.org/wiki/List_of_file_signatures).
