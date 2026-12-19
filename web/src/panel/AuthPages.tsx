@@ -3,19 +3,14 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { RegisterBody } from "@contract";
-import { ApiError } from "../api/client";
+import { describeError } from "../feedback";
 import { panelApi } from "../api/panel";
 import { useLogin, useRegister } from "./hooks";
 import { AuthLayout, Button, Field, FormError } from "./ui";
 
 /** Texto para el usuario a partir de un error de la API (los mensajes ya vienen en español). */
 export function errorText(err: unknown): string | undefined {
-  if (!err) return undefined;
-  if (err instanceof ApiError) {
-    if (err.code === "invalid_arguments") return "Revisa los datos del formulario.";
-    return err.message;
-  }
-  return "No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo.";
+  return err ? describeError(err) : undefined;
 }
 
 const linkClass = "font-semibold text-accent underline-offset-2 hover:underline";
@@ -58,7 +53,7 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <FormError message={errorText(login.error)} />
-        <Button type="submit" loading={login.isPending}>
+        <Button type="submit" loading={login.isPending} loadingText="Entrando…">
           Entrar
         </Button>
       </form>
@@ -109,7 +104,7 @@ export function RegisterPage() {
           onChange={set("password")}
         />
         <FormError message={error ?? errorText(register.error)} />
-        <Button type="submit" loading={register.isPending}>
+        <Button type="submit" loading={register.isPending} loadingText="Creando tu cuenta…">
           Crear cuenta
         </Button>
       </form>
@@ -152,7 +147,7 @@ export function ForgotPage() {
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Correo" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <FormError message={errorText(error)} />
-          <Button type="submit" loading={loading}>
+          <Button type="submit" loading={loading} loadingText="Enviando…">
             Enviar enlace
           </Button>
         </form>
@@ -209,7 +204,7 @@ export function ResetPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
           <FormError message={errorText(error)} />
-          <Button type="submit" loading={loading}>
+          <Button type="submit" loading={loading} loadingText="Guardando…">
             Guardar contraseña
           </Button>
         </form>

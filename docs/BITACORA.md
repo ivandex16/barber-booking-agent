@@ -949,6 +949,18 @@ Antes el nombre, la dirección y el horario de la barbería vivían en el códig
 
 ---
 
+## Panel: avisos al guardar (rama `feat/panel-feedback`)
+
+Antes cada pantalla mostraba (o no) su propio "guardado" en línea, y los errores del servidor salían en rojo dentro del formulario. Ahora todo el panel avisa igual.
+
+- **Avisos flotantes** (`web/src/toast.tsx`): verde para "guardado", amarillo para "guardado pero ojo" (ej. "Horario guardado, con 2 citas por fuera del horario"), rojo para errores con el motivo que da la API. Abajo a la derecha en computador, arriba en el celular (abajo están las pestañas). Se cierran solos (4 s; los errores 7 s), con una barra que muestra cuánto falta; con el mouse encima se pausan. `role="status"` / `role="alert"` para lectores de pantalla.
+- **Conectados una sola vez** (`web/src/feedback.ts`): cada acción del panel declara en su `meta` qué avisar y la caché de TanStack Query (`MutationCache`) lo muestra. Ninguna pantalla tiene que acordarse de avisar.
+- **Botones con estado de carga**: spinner y texto ("Guardando…", "Agendando…", "Entrando…") mientras la API responde; no se puede tocar dos veces.
+- Los errores de validación del formulario (antes de ir al servidor) siguen en línea, junto al campo. Los del servidor van en el aviso.
+- Mensaje claro si la respuesta de la API no tiene la forma esperada (web y API de versiones distintas) en vez de "revisa tu internet".
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
