@@ -76,7 +76,7 @@ export async function crearSesion(
  * la barbería (la dice la sesión). La hace el dueño de las tablas, que no está sujeto a RLS. El token es
  * secreto (32 bytes al azar), así que conocerlo ya es la autorización.
  */
-async function sessionShop(token: string): Promise<string | undefined> {
+export async function sessionShop(token: string): Promise<string | undefined> {
   const { rows } = await pool.query<{ shopId: string }>(`SELECT shop_id AS "shopId" FROM booking_sessions WHERE token = $1`, [
     token,
   ]);

@@ -1060,3 +1060,21 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cómo implementarías la subida de fotos de perfil?"* → Almacenamiento de objetos con URL pública (o URLs firmadas si son privadas), validación de tipo por contenido y de tamaño en el servidor, nombres únicos para la caché, borrar la anterior, y redimensionar antes (cliente o un worker).
 
 **Para leer más:** [AWS: Signature Version 4](https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html) · [Lista de firmas de archivos](https://en.wikipedia.org/wiki/List_of_file_signatures).
+
+## 40. Multi-tenant en integraciones externas: enrutar por identificador y guardar secretos de clientes ⭐
+
+**1. Un webhook, muchos clientes.** Meta manda todos los mensajes a la misma URL. Lo que dice de quién es cada uno es un dato del mensaje (`phone_number_id`). La primera tarea del webhook es resolver el tenant con ese dato y, desde ahí, todo corre "como" esa barbería.
+
+**2. Cuándo NO usar RLS.** La tabla de números se consulta antes de saber la barbería, así que RLS (que filtra por la barbería actual) no aplica. La protección es otra: ningún permiso para el rol de la app y un solo módulo que la lee.
+
+**3. Secretos de los clientes: cifrado en la aplicación.** Un token de Meta en texto plano en la base es un riesgo si se filtra un respaldo. AES-256-GCM cifra y además autentica: si cambian un byte, descifrar falla. La llave vive fuera de la base (variable de entorno). IV aleatorio por cada cifrado.
+
+**4. Validar contra el proveedor antes de guardar.** Un token mal copiado se descubre al guardarlo (GET al número en la Graph API), no cuando un cliente escribe y nadie le responde.
+
+**5. Instancias por tenant, creadas al vuelo.** Un bot por número, en caché por (barbería, número, huella del token): si cambia el token, la clave cambia y se arma uno nuevo. Al cambiar números se vacía la caché.
+
+**Ejercicio.** Agrega un endpoint "enviar mensaje de prueba" que mande un texto al celular del dueño desde el número conectado.
+
+**Pregunta de entrevista.** *"¿Cómo guardarías credenciales de terceros que te dan tus clientes?"* → Cifradas en la aplicación con una llave fuera de la base (o un gestor de secretos / KMS), nunca devueltas al cliente, validadas al guardarlas, con rotación posible y registro de quién las cambió.
+
+**Para leer más:** [Node.js crypto: AES-GCM](https://nodejs.org/api/crypto.html#class-cipher) · [Meta: webhooks de WhatsApp](https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks).

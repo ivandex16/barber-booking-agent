@@ -4,6 +4,8 @@
 import {
   AgendaResponse,
   ImageResponse,
+  WhatsAppStatus,
+  type ConnectWhatsAppBody,
   OwnerResponse,
   PanelAppointment,
   PanelBarber,
@@ -75,6 +77,11 @@ export const panelApi = {
   uploadImage: (slug: string, path: ImagePath, image: Blob) =>
     request(ImageResponse, `${shop(slug)}${path}`, { method: "PUT", body: image, headers: { "Content-Type": image.type } }),
   removeImage: (slug: string, path: ImagePath) => request(ImageResponse, `${shop(slug)}${path}`, send("DELETE")),
+
+  // WhatsApp de la barbería (fase 6a). El token va de ida, nunca de vuelta.
+  whatsapp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`),
+  connectWhatsApp: (slug: string, body: ConnectWhatsAppBody) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("PUT", body)),
+  disconnectWhatsApp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("DELETE")),
 };
 
 /** Dónde va cada imagen: foto de un barbero, imagen de un servicio o logo de la barbería. */

@@ -10,6 +10,7 @@ import { errorText } from "./AuthPages";
 import { imagePath } from "../api/panel";
 import { useProfile, useUpdateProfile } from "./hooks";
 import { ImagePicker } from "./ImagePicker";
+import { WhatsAppCard } from "./WhatsAppCard";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
 
@@ -234,6 +235,13 @@ export function SettingsPage() {
                 )}
               </div>
             </form>
+
+            {/* Fuera del formulario de arriba: tiene su propio botón y se guarda aparte. */}
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <WhatsAppCard slug={slug} canEdit={canEdit} />
+              </div>
+            </div>
           </PageBody>
         );
       }}

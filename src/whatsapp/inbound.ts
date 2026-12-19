@@ -19,6 +19,8 @@ export interface InboundMessage {
   wamid: string;
   /** Quién escribe: número internacional sin + (ej. 573001234567). */
   from: string;
+  /** A qué número le escribió (metadata.phone_number_id): dice de qué barbería es el mensaje (fase 6a). */
+  phoneNumberId?: string | null;
   /** Nombre del perfil de WhatsApp, si Meta lo manda. */
   profileName: string | null;
   sentAt: Date;
@@ -49,6 +51,7 @@ const Message = z.object({
 const Change = z.object({
   field: z.string(),
   value: z.object({
+    metadata: z.object({ phone_number_id: z.string() }).optional(),
     contacts: z.array(z.object({ wa_id: z.string(), profile: z.object({ name: z.string() }).optional() })).optional(),
     messages: z.array(Message).optional(),
   }),
@@ -67,7 +70,13 @@ export function extractMessages(payload: WebhookPayload): InboundMessage[] {
       if (change.field !== "messages") continue;
       const names = new Map(change.value.contacts?.map((c) => [c.wa_id, c.profile?.name ?? null]));
       for (const m of change.value.messages ?? []) {
-        const base = { wamid: m.id, from: m.from, profileName: names.get(m.from) ?? null, sentAt: new Date(Number(m.timestamp) * 1000) };
+        const base = {
+          wamid: m.id,
+          from: m.from,
+          phoneNumberId: change.value.metadata?.phone_number_id ?? null,
+          profileName: names.get(m.from) ?? null,
+          sentAt: new Date(Number(m.timestamp) * 1000),
+        };
         if (m.type === "text" && m.text) {
           out.push({ ...base, kind: "text", text: m.text.body });
         } else if (m.type === "interactive" && m.interactive?.button_reply) {

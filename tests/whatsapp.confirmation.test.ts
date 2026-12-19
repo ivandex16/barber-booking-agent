@@ -183,6 +183,7 @@ describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
     const s1 = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
     const s2 = await crearSesion(SHOP, { clientPhone: "3009998877", clientName: "Ana" });
     await request(app).post(`/sessions/${s1.token}/appointments`).send(cuerpo).expect(201);
+    await new Promise((r) => setTimeout(r, 50)); // el aviso de la primera reserva llega un poco después
     hook.mockClear();
     await request(app).post(`/sessions/${s2.token}/appointments`).send(cuerpo).expect(409);
     await new Promise((r) => setTimeout(r, 50));

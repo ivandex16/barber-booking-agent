@@ -414,6 +414,33 @@ export type UpdateShopProfileBody = z.infer<typeof UpdateShopProfileBody>;
 // Fotos y logo (fase 5c): PUT con la imagen cruda en el body (Content-Type image/jpeg, png o webp)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// WhatsApp de cada barbería (fase 6a). El token nunca vuelve al navegador.
+// ---------------------------------------------------------------------------
+
+export const WhatsAppStatus = z.object({
+  connected: z.boolean(),
+  /** "panel": lo pegó el dueño. "platform": el número de la demo, configurado en el servidor. */
+  source: z.enum(["panel", "platform"]).nullable(),
+  phoneNumberId: z.string().nullable(),
+  displayPhone: z.string().nullable(),
+  verifiedName: z.string().nullable(),
+  updatedAt: BogotaDateTime.nullable(),
+  /** false si el servidor no tiene la llave para cifrar tokens (WHATSAPP_TOKEN_KEY). */
+  canConnect: z.boolean(),
+});
+export type WhatsAppStatus = z.infer<typeof WhatsAppStatus>;
+
+/** PUT …/whatsapp: datos de Meta → WhatsApp → Configuración de la API. */
+export const ConnectWhatsAppBody = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{6,25}$/, "El Phone number ID son solo números (lo ves en Meta, en WhatsApp → Configuración de la API)."),
+  token: z.string().trim().min(20, "El token parece incompleto: cópialo entero.").max(1000).regex(/^\S+$/, "El token no lleva espacios."),
+});
+export type ConnectWhatsAppBody = z.infer<typeof ConnectWhatsAppBody>;
+
 /** Respuesta de subir o quitar una imagen: la URL nueva (null si se quitó). */
 export const ImageResponse = z.object({ url: z.string().nullable() });
 export type ImageResponse = z.infer<typeof ImageResponse>;

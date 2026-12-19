@@ -36,7 +36,9 @@ export type ErrorCode =
   | "ALREADY_CANCELLED"
   | "NOT_STARTED"
   | "HAS_UPCOMING"
-  | "NOT_OFFERED";
+  | "NOT_OFFERED"
+  /** Falta configurar algo en el servidor o un servicio externo (Meta) no responde. */
+  | "UNAVAILABLE";
 
 export type Result<T> =
   | { ok: true; data: T }
