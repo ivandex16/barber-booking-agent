@@ -1041,6 +1041,16 @@ Auditoría de seguridad (dic 2026). Hallazgo **crítico**: `POST /appointments`,
 
 ---
 
+## Incidente: el SaaS llegó a `main` y rompió la demo (20 dic 2026)
+
+El PR de SEC-01 se abrió con base `main` en vez de `develop` (los links `pull/new/...` y `compare/...` de GitHub usan `main` por defecto) y se mergeó. Como la rama salía de `develop`, **todo el SaaS entró a `main`**. La API de la demo (`filo-barber-api-f5ml`, autodeploy desde `main`) desplegó ese código sobre Neon `production`, que no tiene las tablas nuevas (migraciones 04 a 14): `/catalog` y `/shop` respondían 500. Además `web/vercel.json` apuntó la web de la demo a la API del SaaS.
+
+- **Arreglo:** PR #52 (`fix/demo-restaurar-main`): revierte el merge #50 en `main` y aplica SEC-01 a la demo. Verificado con GET: `/catalog` 200, `/appointments` y `/barbers` 404, la web y el simulador 200.
+- **Cómo evitarlo:** al abrir un PR del SaaS, elegir base `develop` en el desplegable. Un PR a `main` solo para la demo o cuando el SaaS esté listo para reemplazarla.
+- **Cuando se pase `develop` a `main`:** Git recuerda que el merge #50 ya se revirtió y **no volverá a traer esos cambios** al mergear `develop`. Antes hay que "revertir el revert" en `main` (`git revert <commit del revert 4c080a7>`) y recién ahí mergear `develop`. Además hay que aplicar las migraciones 04 a 14 a Neon `production` (con copia de seguridad) antes del deploy.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
