@@ -22,16 +22,11 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
     case "OUTSIDE_HOURS":
       return 422;
     case "IN_PAST":
-    case "NOT_STARTED":
-    case "NOT_OFFERED":
       return 422;
     case "CONFLICT":
       return 409;
     case "ALREADY_CANCELLED":
-    case "HAS_UPCOMING":
       return 409;
-    case "UNAVAILABLE":
-      return 503;
     case "SESSION_NOT_FOUND":
       return 404;
     case "SESSION_EXPIRED":

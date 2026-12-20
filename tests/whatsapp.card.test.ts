@@ -2,13 +2,12 @@
 
 import type { AppointmentView } from "../src/api/booking.service";
 import { FALLBACK_CLIENT_NAME } from "../src/api/sessions.service";
-import { bookingCardTree, CARD_HEIGHT, CARD_WIDTH, loadBarberPhoto, renderBookingCard } from "../src/whatsapp/card";
+import { bookingCardTree, CARD_HEIGHT, CARD_WIDTH, renderBookingCard } from "../src/whatsapp/card";
 
 const shop = { name: "Filo Barber Club", address: "Calle 30 # 8-15, Cartagena", hours: "" };
 const cita: AppointmentView = {
   id: "A005",
   barber: "Luis",
-  barberPhotoUrl: "/img/barbers/luis.webp",
   service: "Corte + barba",
   priceCOP: 35000,
   clientName: "Mateo Pérez",
@@ -62,23 +61,4 @@ describe("renderBookingCard", () => {
     expect(pngSize(png)).toEqual({ width: CARD_WIDTH, height: CARD_HEIGHT });
     expect(png.length).toBeLessThan(1024 * 1024);
   }, 30_000);
-});
-
-describe("foto del barbero (fase 5c)", () => {
-  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-  const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 ")]);
-  const fakeFetch = (body: Buffer, status = 200) => (async () => new Response(new Uint8Array(body), { status })) as unknown as typeof fetch;
-  const demoPhoto = () => loadBarberPhoto({ barber: "Luis", barberPhotoUrl: null });
-
-  test("usa la foto subida (https) si es JPEG", async () => {
-    const photo = await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "https://media.test/s/barbers/luis-1.jpg" }, fakeFetch(JPEG));
-    expect(photo).toBe(`data:image/jpeg;base64,${JPEG.toString("base64")}`);
-  });
-
-  test("WebP, error o URL de la demo → la foto de assets por nombre", async () => {
-    const porNombre = await demoPhoto();
-    expect(await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "https://media.test/x.webp" }, fakeFetch(WEBP))).toBe(porNombre);
-    expect(await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "https://media.test/x.jpg" }, fakeFetch(JPEG, 404))).toBe(porNombre);
-    expect(await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "/img/barbers/luis.webp" })).toBe(porNombre);
-  });
 });

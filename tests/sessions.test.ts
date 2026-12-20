@@ -6,12 +6,6 @@ import { AppointmentResponse, SessionResponse } from "../src/api/contract";
 import { countAppointments, pool, resetDb } from "../src/api/db";
 import { crearSesion, FALLBACK_CLIENT_NAME, leerSesion, SESSION_TTL_MIN } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
-import { filoShopId } from "./setup/shop";
-
-let SHOP: string; // la barbería de la demo ('filo')
-beforeAll(async () => {
-  SHOP = await filoShopId();
-});
 
 const app = createApp();
 
@@ -26,17 +20,17 @@ const PHONE = "3001234567";
 const NO_EXISTE = "z".repeat(43);
 
 const cuerpo = (hora = "10:00") => ({ barberId: "carlos", serviceId: "corte", start: `${MARTES}T${hora}:00-05:00` });
-const sesion = (clientName: string | null = "Andrés") => crearSesion(SHOP, { clientPhone: PHONE, clientName });
+const sesion = (clientName: string | null = "Andrés") => crearSesion({ clientPhone: PHONE, clientName });
 /** Una sesión creada hace 31 min: ya venció. */
 const sesionVencida = () =>
-  crearSesion(SHOP, { clientPhone: PHONE, clientName: "Andrés" }, new Date(Date.now() - (SESSION_TTL_MIN + 1) * 60_000));
+  crearSesion({ clientPhone: PHONE, clientName: "Andrés" }, new Date(Date.now() - (SESSION_TTL_MIN + 1) * 60_000));
 
 beforeEach(() => resetDb());
 
 describe("crearSesion", () => {
   test("token de 43 caracteres base64url que vence en 30 min", async () => {
     const now = new Date();
-    const { token, expiresAt } = await crearSesion(SHOP, { clientPhone: PHONE }, now);
+    const { token, expiresAt } = await crearSesion({ clientPhone: PHONE }, now);
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(expiresAt.getTime() - now.getTime()).toBe(SESSION_TTL_MIN * 60_000);
   });
@@ -119,7 +113,7 @@ describe("POST /sessions/:token/appointments", () => {
   });
 
   test("hora ocupada -> 409 y la sesión NO se gasta: puede elegir otra hora", async () => {
-    const otro = await crearSesion(SHOP, { clientPhone: "3007654321", clientName: "Otro" });
+    const otro = await crearSesion({ clientPhone: "3007654321", clientName: "Otro" });
     await request(app).post(`/sessions/${otro.token}/appointments`).send(cuerpo("10:00"));
 
     const { token } = await sesion();

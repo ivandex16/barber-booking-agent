@@ -14,7 +14,6 @@ const server = createApp({
   whatsappWebhook: whatsapp.webhook,
   whatsappSimulator: whatsapp.simulator,
   onSessionBooked: whatsapp.onSessionBooked,
-  auth: { webUrl: process.env.PUBLIC_WEB_URL },
 }).listen(port, (error?: Error) => {
   // Express 5 llama este callback también cuando falla (p. ej. puerto ocupado): hay que revisarlo.
   if (error) {

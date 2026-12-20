@@ -32,13 +32,7 @@ export interface SimEntry {
   direction: "in" | "out";
   /** El JSON tal cual: el que se enviaría a Meta ("out") o el resumen de lo escrito ("in"). */
   message: Record<string, unknown>;
-  /** El número "de la barbería" de la conversación (fase 6a): SIMULATOR o SIM-<slug>. */
-  line: string;
 }
-
-/** Número simulado de cada barbería: sin ?shop es la barbería por defecto (como siempre). */
-export const simulatorLine = (shop?: string | null) => (shop ? `SIM-${shop}` : "SIMULATOR");
-const ShopSlug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40);
 
 export interface SimulatorOptions {
   appSecret: string;
@@ -79,8 +73,6 @@ const SendBody = z
     button: z.object({ id: z.string().min(1), title: z.string().min(1) }).optional(),
     /** Tipo no soportado para probar el aviso del bot (ej. "image", "audio"). */
     other: z.enum(["image", "audio", "sticker"]).optional(),
-    /** Barbería a la que se le escribe (slug). Sin esto, la barbería por defecto. */
-    shop: ShopSlug.optional(),
   })
   .refine((b) => [b.text, b.button, b.other].filter(Boolean).length === 1, "Manda text, button u other (solo uno)");
 
@@ -91,20 +83,14 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
   const demo = options.demo;
   let log: SimEntry[] = [];
   let seq = 0;
-  const push = (direction: SimEntry["direction"], message: Record<string, unknown>, line: string) => {
-    const entry = { id: ++seq, at: new Date().toISOString(), direction, message, line };
+  const push = (direction: SimEntry["direction"], message: Record<string, unknown>) => {
+    const entry = { id: ++seq, at: new Date().toISOString(), direction, message };
     log.push(entry);
     if (demo && log.length > DEMO_MAX_ENTRIES) log.splice(0, log.length - DEMO_MAX_ENTRIES);
     return entry;
   };
   /** ¿El mensaje es de la conversación con este wa_id? (lo que escribió o lo que le respondieron) */
-  const belongsTo = (e: SimEntry, wa: string, line?: string) =>
-    (!line || e.line === line) && (e.direction === "out" ? e.message.to === wa : e.message.from === wa);
-  /** La barbería pedida en ?shop= (o ninguna: la de siempre). */
-  const lineOf = (req: Request) => {
-    const shop = ShopSlug.safeParse(req.query.shop);
-    return simulatorLine(shop.success ? shop.data : null);
-  };
+  const belongsTo = (e: SimEntry, wa: string) => (e.direction === "out" ? e.message.to === wa : e.message.from === wa);
 
   /** Archivos "subidos a Meta" (A6: la tarjeta PNG). Se sirven en GET /media/:id para el chat. */
   const media = new Map<string, { type: string; data: Buffer }>();
@@ -151,9 +137,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     }
 
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
-    // .../v27.0/<phone_number_id>/messages: desde qué "número" respondió el bot.
-    const line = /\/v[\d.]+\/([^/]+)\/messages$/.exec(String(url))?.[1] ?? "SIMULATOR";
-    const entry = push("out", body, line);
+    const entry = push("out", body);
     return new Response(
       JSON.stringify({ messaging_product: "whatsapp", contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.sim.out.${entry.id}` }] }),
       { status: 200, headers: { "Content-Type": "application/json" } },
@@ -196,7 +180,6 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
   /** Conversación con un número (o todas), desde el id `after` en adelante. En la demo, solo la propia. */
   router.get("/messages", (req, res) => {
     const after = Number(req.query.after ?? 0);
-    const line = lineOf(req);
     let wa: string | null;
     if (demo) {
       const phone = requireVisitor(req, res);
@@ -205,7 +188,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
     } else {
       wa = typeof req.query.phone === "string" && /^3\d{9}$/.test(req.query.phone) ? toWhatsAppId(req.query.phone) : null;
     }
-    res.json(log.filter((e) => e.id > after && e.line === line && (!wa || belongsTo(e, wa))));
+    res.json(log.filter((e) => e.id > after && (!wa || belongsTo(e, wa))));
   });
 
   /** El "cliente" escribe o toca un botón: se arma el webhook de Meta, se firma y se entrega. */
@@ -234,8 +217,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
       res.status(400).json({ error: "invalid_arguments", details: z.flattenError(parsed.error) });
       return;
     }
-    const { phone, name, text, button, other, shop } = parsed.data;
-    const line = simulatorLine(shop);
+    const { phone, name, text, button, other } = parsed.data;
     const from = toWhatsAppId(phone);
     const wamid = `wamid.sim.in.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -256,7 +238,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
               field: "messages",
               value: {
                 messaging_product: "whatsapp",
-                metadata: { display_phone_number: options.businessNumber ?? "SIMULADOR", phone_number_id: line },
+                metadata: { display_phone_number: options.businessNumber ?? "SIMULADOR", phone_number_id: "SIMULATOR" },
                 contacts: [{ wa_id: from, profile: { name: name || "Cliente" } }],
                 messages: [message],
               },
@@ -266,7 +248,7 @@ export function createWhatsAppSimulator(options: SimulatorOptions) {
       ],
     };
 
-    push("in", { from, name: name || null, text, button, other }, line);
+    push("in", { from, name: name || null, text, button, other });
     const raw = JSON.stringify(payload);
     const status = await deliver(raw, signPayload(raw, options.appSecret));
     res.json({ ok: status === 200, webhookStatus: status });

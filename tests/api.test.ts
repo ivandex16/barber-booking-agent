@@ -4,7 +4,6 @@
 import request from "supertest";
 import { createApp } from "../src/api/app";
 import { reservarCita } from "../src/api/booking.service";
-import { filoShopId } from "./setup/shop";
 import { pool, resetDb } from "../src/api/db";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 
@@ -56,10 +55,10 @@ describe("lectura", () => {
 });
 
 // SEC-01: estas rutas eran públicas y sin sesión (cualquiera cancelaba A001 o listaba las citas de un celular).
-// Ya no existen: reservar solo se hace con el enlace de sesión o desde el panel (con login).
+// Ya no existen: reservar solo se hace con el enlace de sesión.
 describe("rutas públicas de citas (SEC-01): ya no existen", () => {
   const crear = async () => {
-    const r = await reservarCita(await filoShopId(), reserva() as Parameters<typeof reservarCita>[1]);
+    const r = await reservarCita(reserva() as Parameters<typeof reservarCita>[0]);
     if (!r.ok) throw new Error(r.message);
     return r.data;
   };
@@ -67,9 +66,8 @@ describe("rutas públicas de citas (SEC-01): ya no existen", () => {
   test("POST /appointments anónimo -> 404 y no crea ninguna cita", async () => {
     const res = await request(app).post("/appointments").send(reserva());
     expect(res.status).toBe(404);
-    const lista = await request(app).get("/appointments").query({ clientPhone: "3001234567" });
-    expect(lista.status).toBe(404);
-    expect(JSON.stringify(lista.body)).not.toContain("Cliente Demo");
+    const { rows } = await pool.query(`SELECT count(*)::int AS n FROM appointments`);
+    expect(rows[0].n).toBe(0);
   });
 
   test("GET /appointments?clientPhone=... anónimo -> 404 sin datos del cliente", async () => {
@@ -81,9 +79,7 @@ describe("rutas públicas de citas (SEC-01): ya no existen", () => {
 
   test("POST /appointments/A001/cancel anónimo -> 404 y la cita sigue activa", async () => {
     const cita = await crear();
-    for (const url of ["/appointments/A001/cancel", `/appointments/${cita.id}/cancel?shop=filo`]) {
-      expect((await request(app).post(url)).status).toBe(404);
-    }
+    expect((await request(app).post("/appointments/A001/cancel")).status).toBe(404);
     const { rows } = await pool.query(`SELECT status FROM appointments WHERE id = $1`, [cita.id]);
     expect(rows[0].status).toBe("booked");
   });

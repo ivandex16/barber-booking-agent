@@ -4,8 +4,6 @@ import { useEffect, useReducer, useState } from "react";
 import { SessionBookingBody, type AppointmentResponse } from "@contract";
 import { ApiError } from "../api/client";
 import { useBookWithSession, useCatalog, useSession } from "../api/hooks";
-import { ShopProvider } from "../shop";
-import { applyTheme } from "../theme/themes";
 import { SessionProblem } from "./SessionProblem";
 import { Splash } from "./Splash";
 import { canShow, initialWizard, wizardReducer } from "./state";
@@ -28,22 +26,10 @@ function useMinDelay(ms: number) {
   return done;
 }
 
-/** La barbería de la sesión queda disponible para todos los pasos (barra de arriba, horas libres…). */
 export function Wizard() {
   const token = new URLSearchParams(window.location.search).get("t");
   const session = useSession(token);
-  return (
-    <ShopProvider shop={session.data?.shop}>
-      <WizardFlow />
-    </ShopProvider>
-  );
-}
-
-function WizardFlow() {
-  const token = new URLSearchParams(window.location.search).get("t");
-  const session = useSession(token);
-  const shop = session.data?.shop;
-  const catalog = useCatalog(shop?.slug);
+  const catalog = useCatalog();
   const splashDone = useMinDelay(SPLASH_MIN_MS);
   const [state, dispatch] = useReducer(wizardReducer, initialWizard);
   const booking = useBookWithSession(token ?? "");
@@ -65,11 +51,6 @@ function WizardFlow() {
     window.scrollTo({ top: 0 });
   }, [state.step]);
 
-  // El tema de colores es el que eligió la barbería en Ajustes (salvo ?theme=… en la URL, para vistas previas).
-  useEffect(() => {
-    if (shop && !new URLSearchParams(window.location.search).has("theme")) applyTheme(shop.theme);
-  }, [shop]);
-
   if (!token) return <SessionProblem error="NO_TOKEN" />;
   if (sessionLost) return <SessionProblem error={sessionLost} />;
   if (session.error) return <SessionProblem error={session.error} onRetry={() => void session.refetch()} />;
@@ -78,9 +59,7 @@ function WizardFlow() {
 
   const { barbers, services } = catalog.data;
   const barber = barbers.find((b) => b.id === state.barberId);
-  // Solo los servicios que hace el barbero elegido (fase 5a); si cambió de barbero, el anterior puede no aplicar.
-  const offered = barber ? services.filter((s) => barber.serviceIds.includes(s.id)) : services;
-  const service = offered.find((s) => s.id === state.serviceId);
+  const service = services.find((s) => s.id === state.serviceId);
   const backToBarber = () => dispatch({ type: "goTo", step: "barber" });
   const backToService = () => dispatch({ type: "goTo", step: "service" });
 
@@ -113,18 +92,6 @@ function WizardFlow() {
     return <BarberStep barbers={barbers} onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })} />;
   }
 
-  // Si el barbero elegido no hace el servicio que estaba elegido (cambió de barbero), se vuelve a elegir servicio.
-  if ((state.step === "time" || state.step === "review") && !service) {
-    return (
-      <ServiceStep
-        barber={barber!}
-        services={offered}
-        onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
-        onChangeBarber={backToBarber}
-      />
-    );
-  }
-
   switch (state.step) {
     case "barber":
       return (
@@ -139,7 +106,7 @@ function WizardFlow() {
       return (
         <ServiceStep
           barber={barber!}
-          services={offered}
+          services={services}
           initialServiceId={state.serviceId}
           editing={state.returnToReview}
           onChoose={(serviceId) => dispatch({ type: "chooseService", serviceId })}
