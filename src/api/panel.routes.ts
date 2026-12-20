@@ -29,6 +29,11 @@
 //   PUT|DELETE …/barbers/:barberId/photo
 //   PUT|DELETE …/services/:serviceId/image
 //   PUT|DELETE …/profile/logo
+//
+// WhatsApp de la barbería (fase 6a; ver todos, cambiar solo el owner). El token nunca se devuelve:
+//   GET    …/whatsapp
+//   PUT    …/whatsapp     { phoneNumberId, token } → se verifica con Meta y se guarda cifrado
+//   DELETE …/whatsapp
 
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -41,6 +46,8 @@ import { actualizarServicio, crearServicio, listarServiciosPanel } from "./servi
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
 import { MAX_IMAGE_BYTES } from "./images";
+import { conectarWhatsApp, desconectarWhatsApp, estadoWhatsApp } from "./whatsapp.service";
+import { ConnectWhatsAppBody } from "./contract";
 import { UpdateShopProfileBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
@@ -201,6 +208,18 @@ export function createPanelRouter(): Router {
     return p && { kind: "service", id: p.serviceId };
   });
   media("/profile/logo", () => ({ kind: "logo" }));
+
+  // --- WhatsApp de la barbería (fase 6a) -----------------------------------------------------
+  router.get(`${base}/whatsapp`, ...guard, async (_req, res) => {
+    res.json(await estadoWhatsApp(shopIdOf(res)));
+  });
+  router.put(`${base}/whatsapp`, ...ownerOnly, async (req, res) => {
+    const body = parse(ConnectWhatsAppBody, req.body, res);
+    if (body) send(res, await conectarWhatsApp(shopIdOf(res), body));
+  });
+  router.delete(`${base}/whatsapp`, ...ownerOnly, async (_req, res) => {
+    send(res, await desconectarWhatsApp(shopIdOf(res)));
+  });
 
   return router;
 }

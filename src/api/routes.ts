@@ -19,7 +19,7 @@ import { pool } from "./db";
 import { catalogo } from "./catalog.service";
 import { perfilPublico } from "./profile.service";
 import { httpStatusFor } from "./http-errors";
-import { leerSesion, reservarConSesion, type SessionResult } from "./sessions.service";
+import { leerSesion, reservarConSesion, sessionShop, type SessionResult } from "./sessions.service";
 import { findShopBySlug, getDefaultShop } from "./shops";
 import {
   CancelarCitaArgs,
@@ -68,7 +68,7 @@ export interface RouterOptions {
    * Se llama DESPUÉS de responder 201 a una reserva hecha con un enlace de WhatsApp (A5):
    * ahí se manda la confirmación al chat. Si falla, la reserva no se ve afectada.
    */
-  onSessionBooked?: (appointment: AppointmentView) => void | Promise<void>;
+  onSessionBooked?: (appointment: AppointmentView, shopId: string) => void | Promise<void>;
 }
 
 export function createRouter(options: RouterOptions = {}): Router {
@@ -161,8 +161,9 @@ export function createRouter(options: RouterOptions = {}): Router {
     // La respuesta ya salió: la web no espera a WhatsApp. Un error aquí solo va al log.
     if (result.ok && options.onSessionBooked) {
       const appointment = result.data;
-      void Promise.resolve()
-        .then(() => options.onSessionBooked!(appointment))
+      // Fase 6a: la barbería del enlace decide desde qué número de WhatsApp se confirma.
+      void sessionShop(params.token)
+        .then((shopId) => shopId && options.onSessionBooked!(appointment, shopId))
         .catch((err) => console.error("[api] onSessionBooked falló:", err));
     }
   });

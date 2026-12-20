@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  ConnectWhatsAppBody,
   HoursRange,
   LoginBody,
   NewBarberBody,
@@ -205,4 +206,31 @@ export function useImage(slug: string, path: ImagePath, what: string) {
     onSettled: refresh,
   });
   return { upload, remove };
+}
+
+// --- WhatsApp de la barbería (fase 6a) -------------------------------------------------------
+
+export function useWhatsApp(slug: string) {
+  return useQuery({ queryKey: ["whatsapp", slug], queryFn: () => panelApi.whatsapp(slug), retry });
+}
+
+export function useConnectWhatsApp(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ConnectWhatsAppBody) => panelApi.connectWhatsApp(slug, body),
+    meta: {
+      success: (s) => ({ title: "WhatsApp conectado", description: (s as { displayPhone: string | null }).displayPhone ?? "Tus clientes ya pueden escribirte." }),
+      error: "No se pudo conectar WhatsApp",
+    },
+    onSuccess: (status) => qc.setQueryData(["whatsapp", slug], status),
+  });
+}
+
+export function useDisconnectWhatsApp(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => panelApi.disconnectWhatsApp(slug),
+    meta: { success: "WhatsApp desconectado", error: "No se pudo desconectar WhatsApp" },
+    onSuccess: (status) => qc.setQueryData(["whatsapp", slug], status),
+  });
 }

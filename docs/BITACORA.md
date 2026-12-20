@@ -977,6 +977,23 @@ El dueño sube la foto de cada barbero, la imagen de cada servicio y el logo de 
 
 ---
 
+## Fase 6a: WhatsApp por barbería (rama `feat/saas-whatsapp-shops`)
+
+Antes, todo mensaje de WhatsApp se atendía como si fuera de la barbería por defecto. Ahora cada barbería tiene su número y su bot.
+
+- **Tabla `shop_whatsapp`** (`db/13-shop-whatsapp.sql`): barbería, Phone number ID (único: un número no puede estar en dos barberías), número visible, nombre verificado y el **token cifrado**. Sin RLS a propósito (el webhook busca el número antes de saber la barbería) y sin permisos para `app_user`.
+- **Token cifrado** (`src/api/secrets.ts`): AES-256-GCM con la llave `WHATSAPP_TOKEN_KEY`. Si alguien altera lo guardado, no se puede leer. El token nunca vuelve al navegador.
+- **Panel → Ajustes → WhatsApp**: el dueño pega Phone number ID y token; la API le pregunta a Meta si sirven antes de guardar ("Verificando con Meta…") y muestra el número y el nombre verificado. Cambiar o desconectar con confirmación.
+- **Un bot por número** (`src/whatsapp/setup.ts`): cada mensaje trae `metadata.phone_number_id`; con eso se busca la barbería y se usa su bot (sus barberos, sus datos, su memoria de conversaciones, su agente con su `shopId`). Número desconocido → se ignora (log).
+- **Confirmación de reservas web**: sale del número de la barbería del enlace. Si esa barbería no tiene WhatsApp, no se envía (log).
+- **La demo sigue igual**: el número de las variables (`WHATSAPP_PHONE_NUMBER_ID` + `WHATSAPP_TOKEN`) atiende a la barbería por defecto.
+- **Simulador**: `/dev/whatsapp?shop=norte` le escribe al "número" de otra barbería.
+- Pruebas: `tests/whatsapp.shops.test.ts` (12).
+
+**Neon `develop`:** migración 13 aplicada.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

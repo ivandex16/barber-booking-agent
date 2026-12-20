@@ -91,6 +91,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - La web pública lee todo esto de la API según el slug (adiós `config.ts` fijo).
 
 ### Fase 6 — WhatsApp por barbería y login con código
+> 🟡 6a hecha en `feat/saas-whatsapp-shops`: cada barbería con su número (se pega en Ajustes, token cifrado), el webhook atiende por `phone_number_id` y el simulador acepta `?shop=`. Faltan 6b (Embedded Signup) y 6c (login con código), que dependen de Meta.
+
 - Tabla `shop_whatsapp` (phone_number_id, token cifrado, estado). El webhook resuelve la barbería por `phone_number_id`.
 - Conectar el número de cada barbería: **Embedded Signup** de Meta (requiere ser *Tech Provider*; trámite de verificación de negocio).
 - Login del dueño con **código por WhatsApp** (plantilla de autenticación, que es de pago por mensaje).

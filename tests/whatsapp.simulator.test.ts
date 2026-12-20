@@ -38,7 +38,7 @@ function setup(webhookSecret = SECRET) {
     deliver: async (raw, signature) =>
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
-  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
+  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
   const bot = createBot({ wa, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
   const webhook = createWhatsAppWebhook({ verifyToken: "v", appSecret: webhookSecret, onMessage: bot, log: () => {} });
   app = createApp({
@@ -114,7 +114,7 @@ test("A6: con tarjeta, la confirmación llega como imagen y el chat puede mostra
     deliver: async (raw, signature) =>
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
-  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
+  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
   const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   app = createApp({
     whatsappSimulator: sim.router,
