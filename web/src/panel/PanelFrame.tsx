@@ -65,6 +65,8 @@ export function PanelFrame({
       </AuthLayout>
     );
   }
+  // Barbería recién creada (fase 7a): el dueño pasa primero por el asistente de bienvenida.
+  if (shop.role === "owner" && !shop.setupDone) return <Navigate to="/panel/$slug/bienvenida" params={{ slug }} replace />;
 
   const exit = () => logout.mutate(undefined, { onSuccess: () => void navigate({ to: "/panel/entrar" }) });
   const switchShop = (to: string) => void navigate({ to: "/panel/$slug/inicio", params: { slug: to } });

@@ -6,6 +6,7 @@ import {
   ImageResponse,
   WhatsAppStatus,
   type ConnectWhatsAppBody,
+  type SetupBody,
   OwnerResponse,
   PanelAppointment,
   PanelBarber,
@@ -28,6 +29,7 @@ import { z } from "zod";
 import { request } from "./client";
 
 const Ok = z.object({ ok: z.literal(true), message: z.string() });
+const SetupDone = z.object({ setupDone: z.literal(true) });
 const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 const send = (method: "PUT" | "PATCH" | "DELETE", body?: unknown): RequestInit => ({
   method,
@@ -82,6 +84,10 @@ export const panelApi = {
   whatsapp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`),
   connectWhatsApp: (slug: string, body: ConnectWhatsAppBody) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("PUT", body)),
   disconnectWhatsApp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("DELETE")),
+
+  // Alta guiada de una barbería nueva (fase 7a).
+  setup: (slug: string, body: SetupBody) => request(SetupDone, `${shop(slug)}/setup`, post(body)),
+  skipSetup: (slug: string) => request(SetupDone, `${shop(slug)}/setup/skip`, post()),
 };
 
 /** Dónde va cada imagen: foto de un barbero, imagen de un servicio o logo de la barbería. */

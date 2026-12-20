@@ -2,15 +2,15 @@
 // horario en palabras y tema de colores. Lo ven los clientes en la web de reservas y en WhatsApp.
 
 import { useParams } from "@tanstack/react-router";
-import { AtSign, Check, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
+import { AtSign, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
-import { THEMES } from "../theme/themes";
 import { errorText } from "./AuthPages";
 import { imagePath } from "../api/panel";
 import { useProfile, useUpdateProfile } from "./hooks";
 import { ImagePicker } from "./ImagePicker";
 import { WhatsAppCard } from "./WhatsAppCard";
+import { ThemePicker } from "./ThemePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
 
@@ -178,37 +178,7 @@ export function SettingsPage() {
 
               <div className="flex flex-col gap-6 lg:sticky lg:top-8 lg:col-span-5">
                 <Section icon={Palette} title="Colores de tu web" hint="El tema de la web de reservas. El panel siempre se ve en negro y dorado.">
-                  <div role="radiogroup" aria-label="Tema" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                    {THEMES.map((t) => {
-                      const on = form.theme === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          disabled={!canEdit}
-                          onClick={() => {
-                            setForm({ ...form, theme: t.id });
-                          }}
-                          className={`relative cursor-pointer overflow-hidden rounded-[var(--radius-md)] border-2 text-left transition-colors disabled:cursor-default ${on ? "border-accent" : "border-border hover:border-muted"}`}
-                        >
-                          {/* Vista previa con los colores reales del tema (data-theme en este bloque). */}
-                          <div data-theme={t.id} className="flex flex-col gap-2 bg-bg p-3 text-text">
-                            <div className="h-8 rounded-[6px]" style={{ background: "var(--hero-gradient)" }} />
-                            <div className="flex items-center gap-2">
-                              <span className="h-6 flex-1 rounded-[6px] border border-border bg-surface" />
-                              <span className="rounded-[6px] bg-accent px-2 py-1 text-[11px] font-bold text-on-accent">Reservar</span>
-                            </div>
-                          </div>
-                          <span className="flex items-center justify-between gap-2 bg-surface px-3 py-2 text-sm">
-                            {t.label}
-                            {on && <Check className="size-4 text-accent" aria-hidden="true" />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ThemePicker value={form.theme} onChange={(theme) => setForm({ ...form, theme })} disabled={!canEdit} className="lg:grid-cols-1 xl:grid-cols-2" />
                 </Section>
 
                 <Card className="flex flex-col gap-2">

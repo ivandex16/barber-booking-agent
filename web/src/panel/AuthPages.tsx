@@ -75,7 +75,8 @@ export function RegisterPage() {
     if (!parsed.success) return setError(parsed.error.issues[0]?.message);
     setError(undefined);
     register.mutate(parsed.data, {
-      onSuccess: (me) => void navigate({ to: "/panel/$slug/inicio", params: { slug: me.shops[0]!.slug } }),
+      // Barbería nueva: directo al asistente de bienvenida (fase 7a).
+      onSuccess: (me) => void navigate({ to: "/panel/$slug/bienvenida", params: { slug: me.shops[0]!.slug } }),
     });
   };
 

@@ -12,6 +12,8 @@ export function PanelHome() {
   if (me.error) return <AuthLayout title="Panel"><FormError message={errorText(me.error)} /></AuthLayout>;
   const first = me.data.shops[0];
   if (!first) return <AuthLayout title="Sin barberías" subtitle="Tu cuenta todavía no administra ninguna barbería." />;
+  // Barbería recién creada (fase 7a): primero el asistente de bienvenida.
+  if (first.role === "owner" && !first.setupDone) return <Navigate to="/panel/$slug/bienvenida" params={{ slug: first.slug }} replace />;
   return <Navigate to="/panel/$slug/inicio" params={{ slug: first.slug }} replace />;
 }
 
