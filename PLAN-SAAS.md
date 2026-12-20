@@ -125,8 +125,8 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 
 | ID | Gravedad | Tema | Estado |
 |---|---|---|---|
-| SEC-01 | Crítico | Rutas públicas de citas (cancelar, listar por celular, crear) | ✅ `fix/security-public-routes` (pendiente de merge) |
-| SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | Pendiente |
+| SEC-01 | Crítico | Rutas públicas de citas (cancelar, listar por celular, crear) | ✅ PR #50 (llegó a `main` por error, ver BITACORA); a `develop` por `fix/sec01-develop` |
+| SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | ✅ `fix/sec02-develop` (pendiente de merge) |
 | SEC-03 | Alto | Bloqueo de login por correo (DoS de cuenta) y MFA del dueño | Pendiente |
 | SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
 | SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | Pendiente |

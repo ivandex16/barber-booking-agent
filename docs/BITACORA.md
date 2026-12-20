@@ -1048,6 +1048,17 @@ El PR de SEC-01 se abrió con base `main` en vez de `develop` (los links `pull/n
 - **Arreglo:** PR #52 (`fix/demo-restaurar-main`): revierte el merge #50 en `main` y aplica SEC-01 a la demo. Verificado con GET: `/catalog` 200, `/appointments` y `/barbers` 404, la web y el simulador 200.
 - **Cómo evitarlo:** al abrir un PR del SaaS, elegir base `develop` en el desplegable. Un PR a `main` solo para la demo o cuando el SaaS esté listo para reemplazarla.
 - **Cuando se pase `develop` a `main`:** Git recuerda que el merge #50 ya se revirtió y **no volverá a traer esos cambios** al mergear `develop`. Antes hay que "revertir el revert" en `main` (`git revert <commit del revert 4c080a7>`) y recién ahí mergear `develop`. Además hay que aplicar las migraciones 04 a 14 a Neon `production` (con copia de seguridad) antes del deploy.
+## Seguridad · SEC-02: límite de peticiones (rama `fix/security-rate-limit`)
+
+Hallazgo **alto** de la auditoría: no había límite de peticiones por IP. Cada `register`, `login` y `reset` gasta ~32 MB y ~100 ms de CPU en scrypt, y el plan gratis de Render tiene 512 MB: unas decenas de peticiones simultáneas podían tumbar la API. `/auth/register` y `/auth/password/forgot` no tenían ningún freno, y `login_failures` crecía con correos inventados.
+
+- **`src/api/rate-limit.ts`** (nuevo, sin dependencias): ventana deslizante en memoria con dos capas. Por IP: login 10 cada 15 min, register 5 por hora, forgot 5 por hora, reset 10 por hora, `/slots` 120 por minuto y `/sessions/*` 60 por minuto. Global: un techo de 60 por minuto para login + register + reset juntos (grupo `auth-cpu`), que sirve aunque el atacante rote IPs. Responde 429 `RATE_LIMITED` con `Retry-After`. `/health`, el panel y el webhook no se limitan.
+- **`app.ts`**: `trust proxy` (variable `TRUST_PROXY`, por defecto 1) para que `req.ip` salga del `X-Forwarded-For` contando desde la derecha; se apaga `x-powered-by`. Con `NODE_ENV=test` el límite va apagado salvo que la prueba pase su propia configuración.
+- **`passwords.ts`**: máximo 2 scrypt a la vez; el resto espera en fila. Con 2 son 64 MB como mucho.
+- **`auth.service.ts`**: al fallar un login se borran (como máximo una vez por minuto) los fallos viejos de todos los correos, no solo del que falló.
+- **Pruebas** (`tests/ratelimit.test.ts`, 9): 429 con `Retry-After`, otra IP no se bloquea, `register` bloqueado no crea cuenta, techo global rotando IPs, IP inventada a la izquierda del `X-Forwarded-For` no sirve, nunca más de 2 scrypt a la vez, limpieza de `login_failures`.
+- **Límites que quedan**: los contadores viven en memoria (se reinician con Render y no se comparten entre instancias). Si alguien le pega directo a Render con un `X-Forwarded-For` falso puede esquivar el límite por IP, pero no el techo global. Detrás de Vercel + Render el número correcto de proxies puede ser 2: verificarlo tras el deploy (ver `docs/DESPLIEGUE.md`).
+- Sigue pendiente SEC-03: el bloqueo por correo (5 fallos) todavía permite bloquear a un dueño desde fuera.
 
 ---
 

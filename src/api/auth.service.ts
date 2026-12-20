@@ -36,6 +36,10 @@ export interface OwnerView {
   shops: OwnerShop[];
 }
 
+/** Cada cuánto (como máximo) se borran los fallos viejos de TODOS los correos, incluidos los inventados que no vuelven. */
+const PURGE_EVERY_MS = 60_000;
+let lastPurge = 0;
+
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 /** "Barbería Los Ángeles" → "barberia-los-angeles" (máx. 40, como el CHECK de shops.slug). */
@@ -127,6 +131,11 @@ export async function login(emailInput: string, password: string, now: Date = ne
   if (!owner || !ok) {
     await pool.query(`INSERT INTO login_failures (email, at) VALUES ($1, $2)`, [email, now]);
     await pool.query(`DELETE FROM login_failures WHERE email = $1 AND at < $2`, [email, since]); // se limpia sola
+    // Un atacante puede mandar correos inventados que nunca vuelven: sin esto la tabla crece sin fin (SEC-02).
+    if (now.getTime() - lastPurge >= PURGE_EVERY_MS) {
+      lastPurge = now.getTime();
+      await pool.query(`DELETE FROM login_failures WHERE at < $1`, [since]);
+    }
     return fail("INVALID_CREDENTIALS", "Correo o contraseña incorrectos.");
   }
   await pool.query(`DELETE FROM login_failures WHERE email = $1`, [email]);
