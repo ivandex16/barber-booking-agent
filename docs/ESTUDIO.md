@@ -1118,3 +1118,24 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Qué es un IDOR y cómo lo previenes?"* → Acceso a un recurso por su id sin verificar que pertenece al usuario; se previene autorizando en el servidor cada acceso (dueño del recurso o tenant), no confiando en que el id sea difícil de adivinar, y con pruebas negativas.
 
 **Para leer más:** [OWASP API1:2023 Broken Object Level Authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/).
+## 43. Límite de peticiones: proteger los recursos que se gastan ⭐
+
+**1. No es solo contra "hackers": es contra tu propia factura y tu memoria.** Cada login hace scrypt: 32 MB y 100 ms a propósito. Es lo que lo hace seguro contra contraseñas robadas, y a la vez lo que permite tumbar el servidor con pocas peticiones. Una función cara necesita un freno.
+
+**2. Dos capas.** Por IP frena al cliente que repite. Pero la IP se puede falsear (cabecera `X-Forwarded-For`) o rotar. Por eso hay también un techo global por grupo de rutas: aunque llegue de mil IP, el total no pasa del límite.
+
+**3. Ventana deslizante.** Guardas la hora de cada intento y cuentas los de los últimos N minutos. Es más justa que "cada hora en punto" y es corta de escribir.
+
+**4. Confiar solo en tus proxies.** `req.ip` sale del `X-Forwarded-For` contando desde la derecha; cada proxy tuyo agrega una IP al final. Lo que un cliente escriba a la izquierda no debe creerse. `trust proxy = N` es "confío en los N de la derecha".
+
+**5. Concurrencia acotada.** El límite por minuto no basta si 20 peticiones llegan al mismo segundo. Un semáforo (máximo 2 scrypt a la vez, el resto en fila) acota la memoria pico sin rechazar a nadie.
+
+**6. Limpiar lo que se acumula.** Cada contador y cada fila de fallos que nunca se borra es una fuga de memoria con permiso: barre los vencidos.
+
+**7. Honestidad sobre los límites.** En memoria se pierde al reiniciar y no se comparte entre instancias. Para una sola instancia está bien; si escalas, va a la base o a Redis.
+
+**Ejercicio.** Con 6 `curl` en paralelo contra `/auth/login` en tu entorno local (límite bajado a 3), comprueba que los últimos reciben 429 y que `Retry-After` baja con el tiempo.
+
+**Pregunta de entrevista.** *"¿Cómo evitarías que alguien tumbe tu API con peticiones de login?"* → Límite por IP y por cuenta, techo global en las rutas caras, tope de concurrencia en el hash, respuestas 429 con `Retry-After`, y ojo con confiar en `X-Forwarded-For`.
+
+**Para leer más:** [OWASP API4:2023 Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/).
