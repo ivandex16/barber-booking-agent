@@ -1019,6 +1019,16 @@ Antes, al registrarse quedaba una barbería vacía (sin barberos, servicios ni h
 
 ---
 
+## Panel: revisión de funcionalidad (rama `fix/panel-polish`)
+
+Se revisó que todo lo que aparece en el panel haga algo (todos los botones tienen acción). Ajustes:
+
+- **Inicio**: los 4 indicadores llevan a la agenda (los del día al día de hoy; "No vinieron esta semana" a la vista de semana). Las barras de "Citas de la semana" se ven tocables (cambian al pasar el mouse y el subtítulo lo dice).
+- **"Nueva cita"** abre en el próximo día con horario (antes abría hoy aunque nadie trabajara, ej. un domingo).
+- **Menú "Más" (celular)**: se quitó el texto "La lista de clientes llega en una próxima versión" (no tenía función).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

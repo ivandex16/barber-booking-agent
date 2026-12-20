@@ -199,7 +199,6 @@ export function PanelFrame({
             ))}
           </nav>
           {shopSwitcher}
-          <p className="text-sm text-muted">La lista de clientes llega en una próxima versión.</p>
           <Button variant="danger" loading={logout.isPending} onClick={exit}>
             <LogOut className="size-4" aria-hidden="true" />
             Salir

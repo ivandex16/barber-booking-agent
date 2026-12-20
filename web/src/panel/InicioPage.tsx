@@ -4,8 +4,8 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowRight, Banknote, CalendarCheck, Gauge, Plus, UserX, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { PanelAppointment } from "@contract";
-import { addDays, clockLabelWithPeriod, longDateLabel, minutesOf, nowMinutesInBogota, todayInBogota, weekdayLabel, weekdayOf } from "../dates";
+import type { AgendaResponse, PanelAppointment } from "@contract";
+import { addDays, clockLabelWithPeriod, longDateLabel, minutesOf, nowMinutesInBogota, todayInBogota, toMinutes, weekdayLabel, weekdayOf } from "../dates";
 import { cop, duration } from "../format";
 import { AppointmentSheet } from "./AppointmentSheet";
 import { errorText } from "./AuthPages";
@@ -17,19 +17,61 @@ import { Avatar, Button, Card, Empty, FormError, Skeleton } from "./ui";
 
 const mondayOf = (date: string) => addDays(date, -((weekdayOf(date) + 6) % 7));
 
-function Kpi({ label, icon: Icon, value, note, gold }: { label: string; icon: LucideIcon; value: ReactNode; note?: ReactNode; gold?: boolean }) {
+/** Indicador que lleva a la agenda donde están esas citas (día o semana). */
+function Kpi({
+  label,
+  icon: Icon,
+  value,
+  note,
+  gold,
+  slug,
+  search,
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: ReactNode;
+  note?: ReactNode;
+  gold?: boolean;
+  slug: string;
+  search: { dia?: string; vista?: "dia" | "semana" };
+}) {
   return (
-    <article className="flex flex-col justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-surface p-4 lg:p-5">
+    <Link
+      to="/panel/$slug/agenda"
+      params={{ slug }}
+      search={search}
+      className="group flex flex-col justify-between gap-3 rounded-[var(--radius-md)] border border-border bg-surface p-4 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent lg:p-5"
+    >
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-medium text-muted">{label}</h2>
         <Icon className="size-4 text-accent" aria-hidden="true" />
       </header>
       <div>
         <p className={`font-heading text-[28px] leading-8 tabular-nums lg:text-[32px] lg:leading-9 ${gold ? "text-accent" : ""}`}>{value}</p>
-        {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+        {note && (
+          <p className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
+            <span>{note}</span>
+            <ArrowRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+          </p>
+        )}
       </div>
-    </article>
+    </Link>
   );
+}
+
+/**
+ * Día para "Nueva cita": hoy si alguien atiende y aún queda turno; si no, el próximo día con horario
+ * (así no se abre en un domingo en que nadie trabaja).
+ */
+function nextWorkingDay(agenda: AgendaResponse, today: string, nowMin: number): string {
+  const team = agenda.barbers.filter((b) => b.active);
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(today, i);
+    const hours = team.flatMap((b) => b.hours.filter((h) => h.weekday === weekdayOf(date)));
+    if (hours.length === 0) continue;
+    if (i > 0 || hours.some((h) => toMinutes(h.end) > nowMin + 10)) return date;
+  }
+  return today;
 }
 
 export function InicioPage() {
@@ -74,8 +116,17 @@ export function InicioPage() {
                 Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28" />)
               ) : (
                 <>
-                  <Kpi label="Citas de hoy" icon={CalendarCheck} value={stats.booked} note={upcoming.length ? `${upcoming.length} por atender` : "Ninguna pendiente"} />
                   <Kpi
+                    slug={slug}
+                    search={{ dia: today }}
+                    label="Citas de hoy"
+                    icon={CalendarCheck}
+                    value={stats.booked}
+                    note={upcoming.length ? `${upcoming.length} por atender` : "Ninguna pendiente"}
+                  />
+                  <Kpi
+                    slug={slug}
+                    search={{ dia: today }}
                     label="Ingresos esperados hoy"
                     icon={Banknote}
                     value={cop(stats.expectedCOP)}
@@ -83,12 +134,14 @@ export function InicioPage() {
                     note={stats.booked ? `Promedio ${cop(Math.round(stats.expectedCOP / stats.booked))} por cita` : "COP"}
                   />
                   <Kpi
+                    slug={slug}
+                    search={{ dia: today }}
                     label="Ocupación"
                     icon={Gauge}
                     value={stats.occupancy === undefined ? "—" : `${stats.occupancy}%`}
                     note={stats.occupancy === undefined ? "Hoy no trabaja nadie" : `${duration(stats.freeMinutes)} libres en total`}
                   />
-                  <Kpi label="No vinieron esta semana" icon={UserX} value={noShowsBetween(data)} note="Lunes a domingo" />
+                  <Kpi slug={slug} search={{ dia: today, vista: "semana" }} label="No vinieron esta semana" icon={UserX} value={noShowsBetween(data)} note="Lunes a domingo" />
                 </>
               )}
             </section>
@@ -143,7 +196,9 @@ export function InicioPage() {
                 <Card className="flex flex-col gap-4">
                   <header>
                     <h2 className="text-lg font-semibold">Citas de la semana</h2>
-                    <p className="text-xs text-muted">{data ? `${weekTotal} ${weekTotal === 1 ? "cita" : "citas"} de lunes a domingo` : "Cargando…"}</p>
+                    <p className="text-xs text-muted">
+                      {data ? `${weekTotal} ${weekTotal === 1 ? "cita" : "citas"} de lunes a domingo · toca un día para verlo` : "Cargando…"}
+                    </p>
                   </header>
                   <div className="grid h-40 grid-cols-7 items-end gap-2 border-b border-border pb-3">
                     {week.map(({ date, count }) => {
@@ -153,12 +208,12 @@ export function InicioPage() {
                           key={date}
                           type="button"
                           onClick={() => void navigate({ to: "/panel/$slug/agenda", params: { slug }, search: { dia: date } })}
-                          className="flex h-full cursor-pointer flex-col items-center justify-end gap-2"
+                          className="group flex h-full cursor-pointer flex-col items-center justify-end gap-2 rounded-[8px] focus-visible:outline-2 focus-visible:outline-accent"
                           aria-label={`${weekdayLabel(date)}: ${count} citas`}
                         >
                           <span className={`text-xs tabular-nums ${isToday ? "font-semibold text-accent" : "text-muted"}`}>{count}</span>
                           <span
-                            className={`w-full rounded-[6px] ${isToday ? "bg-accent" : "border border-border bg-surface-raised"}`}
+                            className={`w-full rounded-[6px] transition-colors ${isToday ? "bg-accent group-hover:bg-accent-strong" : "border border-border bg-surface-raised group-hover:border-accent/60"}`}
                             style={{ height: `${Math.max(6, (count / max) * 100)}%` }}
                           />
                           <span className={`text-xs capitalize ${isToday ? "font-semibold text-accent" : "text-muted"}`}>{isToday ? "Hoy" : weekdayLabel(date)}</span>
@@ -217,7 +272,7 @@ export function InicioPage() {
               <NewAppointmentSheet
                 slug={slug}
                 agenda={data}
-                initialDate={today}
+                initialDate={nextWorkingDay(data, today, nowMinutesInBogota())}
                 onClose={() => setCreating(false)}
                 onCreated={(appt) => {
                   setCreating(false);
