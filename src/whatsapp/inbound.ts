@@ -35,9 +35,11 @@ export interface InboundMessage {
 }
 
 // Esquema tolerante: Meta agrega campos con el tiempo; solo se exige lo que se usa.
+// Desde 2026 algunos avisos traen contactos sin wa_id (solo user_id) y mensajes sin "from":
+// se aceptan y luego se ignoran, en vez de rechazar el webhook entero.
 const Message = z.object({
   id: z.string(),
-  from: z.string(),
+  from: z.string().optional(),
   timestamp: z.string(),
   type: z.string(),
   text: z.object({ body: z.string() }).optional(),
@@ -52,24 +54,40 @@ const Change = z.object({
   field: z.string(),
   value: z.object({
     metadata: z.object({ phone_number_id: z.string() }).optional(),
-    contacts: z.array(z.object({ wa_id: z.string(), profile: z.object({ name: z.string() }).optional() })).optional(),
+    contacts: z.array(z.object({ wa_id: z.string().optional(), profile: z.object({ name: z.string() }).optional() })).optional(),
     messages: z.array(Message).optional(),
   }),
 });
+type Change = z.infer<typeof Change>;
+/**
+ * Cada cambio se valida por separado: uno con forma rara (un aviso de estado, una alerta de la cuenta)
+ * no tumba a los demás. Los que no se entienden quedan fuera y se avisan con `onSkip` (extractMessages).
+ */
 export const WebhookPayload = z.object({
   object: z.literal("whatsapp_business_account"),
-  entry: z.array(z.object({ changes: z.array(Change) })),
+  entry: z.array(z.object({ changes: z.array(z.unknown()) })),
 });
 export type WebhookPayload = z.infer<typeof WebhookPayload>;
 
 /** Extrae los mensajes de un webhook. Un mismo POST puede traer varios (o ninguno: solo estados). */
-export function extractMessages(payload: WebhookPayload): InboundMessage[] {
+export function extractMessages(payload: WebhookPayload, onSkip?: (reason: string) => void): InboundMessage[] {
   const out: InboundMessage[] = [];
   for (const entry of payload.entry) {
-    for (const change of entry.changes) {
+    for (const raw of entry.changes) {
+      const parsed = Change.safeParse(raw);
+      if (!parsed.success) {
+        // Solo los nombres de los campos (nunca los valores: pueden traer teléfonos).
+        onSkip?.(parsed.error.issues.map((i) => `${i.path.join(".") || "(raíz)"}: ${i.code}`).join(", "));
+        continue;
+      }
+      const change: Change = parsed.data;
       if (change.field !== "messages") continue;
-      const names = new Map(change.value.contacts?.map((c) => [c.wa_id, c.profile?.name ?? null]));
+      const names = new Map(change.value.contacts?.filter((c) => c.wa_id).map((c) => [c.wa_id!, c.profile?.name ?? null]));
       for (const m of change.value.messages ?? []) {
+        if (!m.from) {
+          onSkip?.(`mensaje ${m.type} sin "from"`);
+          continue;
+        }
         const base = {
           wamid: m.id,
           from: m.from,
