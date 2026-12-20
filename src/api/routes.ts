@@ -6,14 +6,7 @@
 
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import {
-  type AppointmentView,
-  cancelarCita,
-  listarBarberosYServicios,
-  listarHorarios,
-  misCitas,
-  reservarCita,
-} from "./booking.service";
+import { type AppointmentView, listarHorarios } from "./booking.service";
 import { SessionBookingBody, SessionParams } from "./contract";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
@@ -21,12 +14,7 @@ import { perfilPublico } from "./profile.service";
 import { httpStatusFor } from "./http-errors";
 import { leerSesion, reservarConSesion, sessionShop, type SessionResult } from "./sessions.service";
 import { findShopBySlug, getDefaultShop } from "./shops";
-import {
-  CancelarCitaArgs,
-  ListarHorariosArgs,
-  MisCitasArgs,
-  ReservarCitaArgs,
-} from "./schemas";
+import { ListarHorariosArgs } from "./schemas";
 
 
 /** Valida con Zod. Si falla, responde 400 y devuelve null. */
@@ -80,13 +68,13 @@ export function createRouter(options: RouterOptions = {}): Router {
     res.json({ status: "ok" });
   });
 
-  // Todas aceptan ?shop=<slug> (sin él, la barbería por defecto).
-  router.get("/barbers", async (req, res) => {
-    const shopId = await shopFor(req, res);
-    if (!shopId) return;
-    const result = await listarBarberosYServicios(shopId);
-    res.json(result.data);
-  });
+  // Rutas PÚBLICAS (sin sesión): solo lectura de lo que la web de reservas muestra a cualquiera.
+  // Aceptan ?shop=<slug> (sin él, la barbería por defecto).
+  //
+  // Seguridad (SEC-01): aquí NO hay rutas para crear, listar por celular ni cancelar citas. Eran públicas y sin
+  // autenticación (cualquiera podía cancelar la cita A001 o listar las citas de un celular). Reservar solo se
+  // hace con el enlace de sesión (/sessions/:token/appointments) o desde el panel del dueño (/panel/api/...).
+  // El agente de WhatsApp y el MCP llaman a booking.service directo, no por estas rutas.
 
   // Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
   router.get("/catalog", async (req, res) => {
@@ -109,33 +97,6 @@ export function createRouter(options: RouterOptions = {}): Router {
     const shopId = await shopFor(req, res);
     if (!shopId) return;
     send(res, await listarHorarios(shopId, args));
-  });
-
-  // POST /appointments  { barberId, serviceId, start, clientName, clientPhone }
-  router.post("/appointments", async (req, res) => {
-    const args = parse(ReservarCitaArgs, req.body, res);
-    if (!args) return;
-    const shopId = await shopFor(req, res);
-    if (!shopId) return;
-    send(res, await reservarCita(shopId, args), 201);
-  });
-
-  // GET /appointments?clientPhone=3001234567
-  router.get("/appointments", async (req, res) => {
-    const args = parse(MisCitasArgs, req.query, res);
-    if (!args) return;
-    const shopId = await shopFor(req, res);
-    if (!shopId) return;
-    send(res, await misCitas(shopId, args));
-  });
-
-  // POST /appointments/A001/cancel  (no es DELETE: la cita no se borra, queda como 'cancelled')
-  router.post("/appointments/:appointmentId/cancel", async (req, res) => {
-    const args = parse(CancelarCitaArgs, req.params, res);
-    if (!args) return;
-    const shopId = await shopFor(req, res);
-    if (!shopId) return;
-    send(res, await cancelarCita(shopId, args));
   });
 
   // ---------------------------------------------------------------------------

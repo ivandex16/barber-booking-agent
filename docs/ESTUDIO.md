@@ -1098,3 +1098,23 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cómo diseñarías el onboarding de un SaaS?"* → Identificar el primer momento de valor, pedir solo lo necesario para llegar ahí, valores por defecto editables, guardar de forma atómica, permitir saltarlo, y medir cuántos lo terminan.
 
 **Para leer más:** [Nielsen Norman Group: Onboarding](https://www.nngroup.com/articles/mobile-app-onboarding/).
+
+---
+
+## 42. Autorización por ruta: la superficie expuesta es la que cuenta ⭐
+
+**1. Rutas viejas que nadie usa siguen abiertas.** `POST /appointments/:id/cancel` nació para probar la API con `curl`. Al pasar a producción nadie la llamaba, pero seguía ahí, sin sesión: quien adivinara `A001` cancelaba la cita de otro. Una ruta que ya no se usa no es "inofensiva": es superficie de ataque sin dueño.
+
+**2. IDOR / BOLA.** Es cuando el servidor acepta un identificador (`A001`, un celular) y actúa sin comprobar que quien pregunta tiene derecho a ese recurso. Es el riesgo n.º 1 de la lista OWASP API Security Top 10. Ids consecutivos lo hacen trivial de explotar; ids aleatorios ayudan, pero **no sustituyen** la comprobación.
+
+**3. Cómo se decide quién puede qué.** Cada ruta debe caer en una de tres: pública de solo lectura (catálogo, horarios), autorizada por un secreto de un solo uso (el enlace de sesión) o autorizada por una sesión de usuario (`requireOwner` + `requireShop`). Si no encaja en ninguna, se borra.
+
+**4. Pruebas negativas.** No basta probar que el dueño puede cancelar; hay que probar que un anónimo **no** puede y que la cita queda intacta (`tests/api.test.ts`). Esa prueba es la que avisa si alguien reabre la ruta por error.
+
+**5. Reducir antes que proteger.** Lo más barato y seguro fue borrar código. Antes de añadir autenticación a algo, pregunta si hace falta que exista.
+
+**Ejercicio.** Lista todas las rutas de tu API y marca, para cada una, quién puede llamarla (nadie, cualquiera, quien tiene un token, un usuario con sesión). Busca las que no sabes explicar.
+
+**Pregunta de entrevista.** *"¿Qué es un IDOR y cómo lo previenes?"* → Acceso a un recurso por su id sin verificar que pertenece al usuario; se previene autorizando en el servidor cada acceso (dueño del recurso o tenant), no confiando en que el id sea difícil de adivinar, y con pruebas negativas.
+
+**Para leer más:** [OWASP API1:2023 Broken Object Level Authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/).

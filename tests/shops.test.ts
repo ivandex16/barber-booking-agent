@@ -133,9 +133,9 @@ describe("API: ?shop=<slug>", () => {
   const app = createApp();
 
   test("sin ?shop responde la barbería por defecto (filo)", async () => {
-    const res = await request(app).get("/barbers");
+    const res = await request(app).get("/catalog");
     expect(res.status).toBe(200);
-    expect(res.body.barberos).toHaveLength(3);
+    expect(res.body.barbers).toHaveLength(3);
   });
 
   test("?shop=norte responde la de Norte", async () => {
@@ -145,21 +145,21 @@ describe("API: ?shop=<slug>", () => {
   });
 
   test("una barbería que no existe: 404 SHOP_NOT_FOUND", async () => {
-    const res = await request(app).get("/barbers?shop=no-existe");
+    const res = await request(app).get("/catalog?shop=no-existe");
     expect(res.status).toBe(404);
     expect(res.body.error).toBe("SHOP_NOT_FOUND");
-    expect((await request(app).get("/barbers?shop=Mal%20Slug")).status).toBe(404);
+    expect((await request(app).get("/catalog?shop=Mal%20Slug")).status).toBe(404);
   });
 
-  test("reservar con ?shop=norte guarda la cita en Norte", async () => {
-    // La API usa la hora real: un martes futuro (Norte abre de lunes a viernes).
+  test("/slots con ?shop=norte usa los barberos de Norte (y no los de Filo)", async () => {
+    // La API usa la hora real: un martes futuro (los barberos de prueba trabajan de martes a sábado).
     let d = new Date(`${todayInBogota()}T12:00:00Z`);
     do d = new Date(d.getTime() + 86_400_000);
     while (weekdayOf(d.toISOString().slice(0, 10)) !== 2);
-    const start = `${d.toISOString().slice(0, 10)}T10:00:00-05:00`;
+    const date = d.toISOString().slice(0, 10);
 
-    const res = await request(app).post("/appointments?shop=norte").send({ ...reserva(), start });
-    expect(res.status).toBe(201);
+    const res = await request(app).get("/slots").query({ shop: "norte", barberId: "carlos", serviceId: "corte", date });
+    expect(res.status).toBe(200);
     expect(res.body.barber).toBe("Carlos Norte");
     expect(await findAppointment(FILO, "A001")).toBeUndefined();
     expect(await findShopBySlug("norte")).toMatchObject({ name: "Barbería Norte" });

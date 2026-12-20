@@ -184,11 +184,8 @@ The `Dockerfile` has two stages. The build stage installs all dependencies and b
 | Method and path | What it does | Success |
 | --- | --- | --- |
 | `GET /health` | Checks that Postgres answers | 200 |
-| `GET /barbers` | Barbers, services and opening hours | 200 |
 | `GET /slots?barberId=&serviceId=&date=` | Free start times for a day | 200 |
-| `POST /appointments` | Books an appointment (JSON body) | 201 |
-| `GET /appointments?clientPhone=` | A client's appointments | 200 |
-| `POST /appointments/:id/cancel` | Cancels an appointment (it is kept as `cancelled`) | 200 |
+| `GET /shop` | Public shop profile (name, address, hours, theme) | 200 |
 | `GET /catalog` | Barbers and services with photos and descriptions (booking page) | 200 |
 | `GET /sessions/:token` | Who the one-time link belongs to (404 unknown, 410 expired or used) | 200 |
 | `POST /sessions/:token/appointments` | Books with a one-time link; the phone comes from the session | 201 |
