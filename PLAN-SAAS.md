@@ -118,3 +118,20 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 ## 5. Siguiente paso
 
 Fase 1, primera rama: `feat/saas-shops` desde `develop` → tabla `shops`, `shop_id` en las tablas, migración de la demo y pruebas. RLS va en una segunda rama (`feat/saas-rls`) para revisarla aparte.
+
+## 5. Seguridad (auditoría de dic 2026)
+
+Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle de cada arreglo en `docs/BITACORA.md`.
+
+| ID | Gravedad | Tema | Estado |
+|---|---|---|---|
+| SEC-01 | Crítico | Rutas públicas de citas (cancelar, listar por celular, crear) | ✅ `fix/security-public-routes` (pendiente de merge) |
+| SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | Pendiente |
+| SEC-03 | Alto | Bloqueo de login por correo (DoS de cuenta) y MFA del dueño | Pendiente |
+| SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
+| SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | Pendiente |
+| SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | Pendiente |
+| SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | Pendiente |
+| SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | Pendiente (parte legal: validar con especialista) |
+| SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | Pendiente |
+| SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | Pendiente |
