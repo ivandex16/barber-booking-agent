@@ -1078,3 +1078,23 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cómo guardarías credenciales de terceros que te dan tus clientes?"* → Cifradas en la aplicación con una llave fuera de la base (o un gestor de secretos / KMS), nunca devueltas al cliente, validadas al guardarlas, con rotación posible y registro de quién las cambió.
 
 **Para leer más:** [Node.js crypto: AES-GCM](https://nodejs.org/api/crypto.html#class-cipher) · [Meta: webhooks de WhatsApp](https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks).
+
+## 41. Onboarding: llevar a un usuario nuevo al "momento de valor" ⭐
+
+**1. El problema del lienzo vacío.** Un producto que arranca vacío pide demasiadas decisiones a alguien que aún no sabe usarlo. El asistente pide lo mínimo para el primer resultado útil (recibir una cita) y deja el resto para después.
+
+**2. Buenos valores por defecto.** Servicios comunes ya escritos con precios típicos, el dueño ya puesto como primer barbero, martes a sábado de 9 a 7. Editar es más fácil que inventar.
+
+**3. Un solo envío, todo o nada.** Si el asistente guardara paso por paso, cerrar la pestaña a la mitad dejaría barberos sin servicios. Se junta todo en el navegador y la API lo guarda en una transacción: o queda la barbería completa, o nada.
+
+**4. Validar con el mismo esquema en los dos lados.** `SetupBody` (Zod) se usa en la web para mostrar el error en el paso correcto, y en la API para no confiar en el navegador.
+
+**5. Una bandera de estado, no adivinar.** `setup_done_at` dice si falta el asistente. Mejor que deducirlo ("¿tiene barberos?"): una barbería puede borrar todos sus barberos y no por eso es nueva.
+
+**6. Siempre una salida.** "Lo configuro después" respeta a quien prefiere explorar solo.
+
+**Ejercicio.** Mide en cuántos minutos llega un usuario nuevo a su primera cita agendada (guarda la hora del registro y la de la primera cita) y muéstralo en un panel interno.
+
+**Pregunta de entrevista.** *"¿Cómo diseñarías el onboarding de un SaaS?"* → Identificar el primer momento de valor, pedir solo lo necesario para llegar ahí, valores por defecto editables, guardar de forma atómica, permitir saltarlo, y medir cuántos lo terminan.
+
+**Para leer más:** [Nielsen Norman Group: Onboarding](https://www.nngroup.com/articles/mobile-app-onboarding/).

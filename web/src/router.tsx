@@ -14,6 +14,7 @@ import { BarbersPage } from "./panel/BarbersPage";
 import { InicioPage } from "./panel/InicioPage";
 import { ServicesPage } from "./panel/ServicesPage";
 import { SettingsPage } from "./panel/SettingsPage";
+import { SetupPage } from "./panel/SetupPage";
 import { PanelHome } from "./panel/PanelHome";
 import { Wizard } from "./wizard/Wizard";
 
@@ -73,6 +74,8 @@ const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
+// Fase 7a: asistente de bienvenida de una barbería recién creada.
+const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/bienvenida", component: SetupPage });
 const barberRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/panel/$slug/barberos/$barberId",
@@ -95,6 +98,7 @@ const routeTree = rootRoute.addChildren([
   barberRoute,
   servicesRoute,
   settingsRoute,
+  setupRoute,
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

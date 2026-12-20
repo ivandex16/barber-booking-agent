@@ -99,6 +99,8 @@ Cada fase termina con: pruebas, BITACORA y ESTUDIO actualizados, PR a `develop` 
 - La demo pública sigue funcionando por barbería (simulador con `shop_id`).
 
 ### Fase 7 — Alta de barberías y cobro
+> 🟡 7a hecha en `feat/saas-onboarding`: asistente de bienvenida (datos → barberos → servicios → horario) en un solo envío. Faltan 7b (página del producto, términos) y 7c (cobro).
+
 - Registro de una barbería nueva en pasos (datos → barberos → servicios → horario → listo), con datos de ejemplo.
 - Plan de pago (Wompi o Mercado Pago para Colombia; Stripe si es internacional): prueba gratis, suscripción mensual, bloqueo suave al vencer.
 - Página de inicio del producto (landing) y términos/privacidad.

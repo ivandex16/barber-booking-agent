@@ -190,6 +190,8 @@ export const OwnerShopResponse = z.object({
   slug: z.string(),
   name: z.string(),
   role: z.enum(["owner", "staff"]),
+  /** false = barbería recién creada que aún no pasa por el alta guiada (fase 7a). */
+  setupDone: z.boolean(),
 });
 
 /** GET /auth/me → 200 · 401 UNAUTHENTICATED */
@@ -389,8 +391,7 @@ const optionalText = (max: number) =>
     .nullable();
 
 /** PATCH …/profile: solo lo que cambia. Teléfonos en 10 dígitos; redes sin @ (se quita si viene). */
-export const UpdateShopProfileBody = z
-  .object({
+const ProfileFields = {
     name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
     address: optionalText(160),
     mapsUrl: optionalText(500).refine((v) => v === null || /^https:\/\/\S+$/.test(v), "El enlace del mapa debe empezar por https://"),
@@ -405,10 +406,38 @@ export const UpdateShopProfileBody = z
     about: optionalText(280),
     hoursNote: optionalText(120),
     theme: ThemeId,
-  })
+};
+export const UpdateShopProfileBody = z
+  .object(ProfileFields)
   .partial()
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateShopProfileBody = z.infer<typeof UpdateShopProfileBody>;
+
+// ---------------------------------------------------------------------------
+// Alta guiada de una barbería nueva (fase 7a): todo en un solo envío, todo o nada.
+// ---------------------------------------------------------------------------
+
+/** POST …/setup: lo mínimo para recibir citas. Los barberos hacen todos los servicios y tienen el mismo horario. */
+export const SetupBody = z
+  .object({
+    profile: z.object({ address: ProfileFields.address, whatsapp: ProfileFields.whatsapp, theme: ThemeId }),
+    barbers: z
+      .array(z.object({ name: z.string().trim().min(2, "Cada barbero necesita un nombre de al menos 2 letras.").max(60), specialty: z.string().trim().max(80).optional() }))
+      .min(1, "Agrega al menos un barbero.")
+      .max(15, "Máximo 15 barberos (luego puedes agregar más desde el panel)."),
+    services: z
+      .array(z.object({ name: ServiceFields.name, durationMin: ServiceFields.durationMin, priceCOP: ServiceFields.priceCOP }))
+      .min(1, "Elige al menos un servicio.")
+      .max(20),
+    hours: z.object({
+      days: z.array(z.number().int().min(0).max(6)).min(1, "Elige al menos un día de atención.").max(7),
+      start: HHMM,
+      end: HHMM,
+    }),
+  })
+  .refine((b) => toMin(b.hours.start) < toMin(b.hours.end), { message: "La hora de cierre debe ser después de la de apertura.", path: ["hours", "end"] })
+  .refine((b) => toMin(b.hours.start) % 5 === 0 && toMin(b.hours.end) % 5 === 0, { message: "Usa horas en múltiplos de 5 minutos.", path: ["hours"] });
+export type SetupBody = z.infer<typeof SetupBody>;
 
 // ---------------------------------------------------------------------------
 // Fotos y logo (fase 5c): PUT con la imagen cruda en el body (Content-Type image/jpeg, png o webp)

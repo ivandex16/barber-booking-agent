@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ConnectWhatsAppBody,
+  SetupBody,
   HoursRange,
   LoginBody,
   NewBarberBody,
@@ -232,5 +233,26 @@ export function useDisconnectWhatsApp(slug: string) {
     mutationFn: () => panelApi.disconnectWhatsApp(slug),
     meta: { success: "WhatsApp desconectado", error: "No se pudo desconectar WhatsApp" },
     onSuccess: (status) => qc.setQueryData(["whatsapp", slug], status),
+  });
+}
+
+// --- Alta guiada (fase 7a) -----------------------------------------------------------------
+
+/** Al terminar, /auth/me trae setupDone = true y el panel deja de mandar al asistente. */
+export function useSetup(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetupBody) => panelApi.setup(slug, body),
+    meta: { success: { title: "¡Tu barbería está lista!", description: "Ya puede recibir citas." }, error: "No se pudo crear tu barbería" },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
+export function useSkipSetup(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => panelApi.skipSetup(slug),
+    meta: { error: "No se pudo continuar" },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
   });
 }

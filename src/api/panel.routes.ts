@@ -34,6 +34,10 @@
 //   GET    …/whatsapp
 //   PUT    …/whatsapp     { phoneNumberId, token } → se verifica con Meta y se guarda cifrado
 //   DELETE …/whatsapp
+//
+// Alta guiada (fase 7a, solo el owner):
+//   POST   …/setup        datos, barberos, servicios y horario en un envío (todo o nada)
+//   POST   …/setup/skip   "lo configuro después"
 
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -47,7 +51,8 @@ import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
 import { MAX_IMAGE_BYTES } from "./images";
 import { conectarWhatsApp, desconectarWhatsApp, estadoWhatsApp } from "./whatsapp.service";
-import { ConnectWhatsAppBody } from "./contract";
+import { ConnectWhatsAppBody, SetupBody } from "./contract";
+import { completarAlta, saltarAlta } from "./setup.service";
 import { UpdateShopProfileBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
@@ -219,6 +224,16 @@ export function createPanelRouter(): Router {
   });
   router.delete(`${base}/whatsapp`, ...ownerOnly, async (_req, res) => {
     send(res, await desconectarWhatsApp(shopIdOf(res)));
+  });
+
+  // --- Alta guiada (fase 7a) -------------------------------------------------------------------
+  router.post(`${base}/setup`, ...ownerOnly, async (req, res) => {
+    const body = parse(SetupBody, req.body, res);
+    if (body) send(res, await completarAlta(shopIdOf(res), body));
+  });
+  router.post(`${base}/setup/skip`, ...ownerOnly, async (_req, res) => {
+    await saltarAlta(shopIdOf(res));
+    res.json({ setupDone: true });
   });
 
   return router;

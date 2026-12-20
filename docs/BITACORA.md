@@ -1004,6 +1004,21 @@ En Render, después de cada respuesta del bot salían líneas `[webhook] cuerpo 
 
 ---
 
+## Fase 7a: alta guiada de una barbería nueva (rama `feat/saas-onboarding`)
+
+Antes, al registrarse quedaba una barbería vacía (sin barberos, servicios ni horario) y había que ir pantalla por pantalla. Ahora el registro lleva a un asistente de bienvenida.
+
+- **`/panel/:slug/bienvenida`** (`web/src/panel/SetupPage.tsx`): 4 pasos cortos — tu barbería (dirección, WhatsApp, colores), tu equipo (arranca con el nombre del dueño), servicios (5 plantillas comunes con duración y precio editables, más "otro servicio") y horario (días + apertura/cierre). Resumen al final y pantalla de "¡lista!" con los siguientes pasos (conectar WhatsApp, ver la agenda). "Lo configuro después" lo salta.
+- **Un solo envío, todo o nada** (`src/api/setup.service.ts`, `POST …/setup`): barberos (ids únicos aunque se repita el nombre), servicios, todos los barberos hacen todos los servicios y el mismo horario, en una transacción. Si algo falla, no queda nada a medias. Dos envíos → 409.
+- **`shops.setup_done_at`** (`db/14-shop-setup.sql`): vacío = recién creada. `/auth/me` trae `setupDone` y el panel lleva al asistente mientras falte. Las barberías que ya existían se marcan listas.
+- Validación con el mismo esquema (`SetupBody`) en la web y la API: el error aparece en el paso que toca.
+- `ThemePicker` sale de Ajustes a su propio componente (lo usan Ajustes y el asistente).
+- Pruebas: `tests/setup.test.ts` (5).
+
+**Neon `develop`:** migración 14 aplicada.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
