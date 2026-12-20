@@ -3,7 +3,8 @@
 
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { resetDb } from "../src/api/db";
+import { reservarCita } from "../src/api/booking.service";
+import { pool, resetDb } from "../src/api/db";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 
 const app = createApp();
@@ -38,13 +39,6 @@ describe("lectura", () => {
     expect(res.body).toEqual({ status: "ok" });
   });
 
-  test("GET /barbers -> 200 con 3 barberos y 3 servicios", async () => {
-    const res = await request(app).get("/barbers");
-    expect(res.status).toBe(200);
-    expect(res.body.barberos).toHaveLength(3);
-    expect(res.body.servicios).toHaveLength(3);
-  });
-
   test("GET /slots con fecha inválida -> 400 sin llegar al servicio", async () => {
     const res = await request(app)
       .get("/slots")
@@ -60,94 +54,37 @@ describe("lectura", () => {
   });
 });
 
-describe("reservar", () => {
-  test("POST /appointments válido -> 201 con la cita A001", async () => {
+// SEC-01: estas rutas eran públicas y sin sesión (cualquiera cancelaba A001 o listaba las citas de un celular).
+// Ya no existen: reservar solo se hace con el enlace de sesión.
+describe("rutas públicas de citas (SEC-01): ya no existen", () => {
+  const crear = async () => {
+    const r = await reservarCita(reserva() as Parameters<typeof reservarCita>[0]);
+    if (!r.ok) throw new Error(r.message);
+    return r.data;
+  };
+
+  test("POST /appointments anónimo -> 404 y no crea ninguna cita", async () => {
     const res = await request(app).post("/appointments").send(reserva());
-    expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ id: "A001", barber: "Carlos", status: "booked" });
-  });
-
-  test("POST /appointments con celular 12345 -> 400", async () => {
-    const res = await request(app).post("/appointments").send(reserva({ clientPhone: "12345" }));
-    expect(res.status).toBe(400);
-    expect(res.body.details.fieldErrors.clientPhone).toBeDefined();
-  });
-
-  test("POST /appointments con JSON roto -> 400 INVALID_JSON", async () => {
-    const res = await request(app)
-      .post("/appointments")
-      .set("Content-Type", "application/json")
-      .send("{ esto no es json");
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("INVALID_JSON");
-  });
-
-  // Estas dependen de httpStatusFor (src/api/http-errors.ts).
-  test("misma hora con el mismo barbero dos veces -> la segunda da 409 CONFLICT", async () => {
-    const first = await request(app).post("/appointments").send(reserva());
-    const second = await request(app).post("/appointments").send(reserva({ clientName: "Otra Persona" }));
-
-    expect(first.status).toBe(201);
-    expect(second.status).toBe(409);
-    expect(second.body.error).toBe("CONFLICT");
-  });
-
-  test("reservar a las 8:00 (cerrado) -> 422 OUTSIDE_HOURS", async () => {
-    const res = await request(app)
-      .post("/appointments")
-      .send(reserva({ start: `${MARTES}T08:00:00-05:00` }));
-
-    expect(res.status).toBe(422);
-    expect(res.body.error).toBe("OUTSIDE_HOURS");
-  });
-
-  test("reservar en el pasado -> 422 IN_PAST", async () => {
-    const res = await request(app)
-      .post("/appointments")
-      .send(reserva({ start: "2020-01-07T10:00:00-05:00" }));
-
-    expect(res.status).toBe(422);
-    expect(res.body.error).toBe("IN_PAST");
-  });
-});
-
-describe("cancelar y consultar", () => {
-  test("GET /appointments?clientPhone=... -> lista las citas de ese celular", async () => {
-    await request(app).post("/appointments").send(reserva());
-    const res = await request(app).get("/appointments").query({ clientPhone: "3001234567" });
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(1);
-  });
-
-  test("cancelar A001 recién creada -> 200 y status cancelled", async () => {
-    await request(app).post("/appointments").send(reserva());
-    const res = await request(app).post("/appointments/A001/cancel");
-
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: "A001", status: "cancelled" });
-  });
-
-  test("cancelar A999 (no existe) -> 404 NOT_FOUND", async () => {
-    const res = await request(app).post("/appointments/A999/cancel");
-
     expect(res.status).toBe(404);
-    expect(res.body.error).toBe("NOT_FOUND");
+    const { rows } = await pool.query(`SELECT count(*)::int AS n FROM appointments`);
+    expect(rows[0].n).toBe(0);
   });
 
-  test("cancelar dos veces la misma cita -> la segunda da 409 ALREADY_CANCELLED", async () => {
-    await request(app).post("/appointments").send(reserva());
-    const first = await request(app).post("/appointments/A001/cancel");
-    const second = await request(app).post("/appointments/A001/cancel");
-
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(409);
-    expect(second.body.error).toBe("ALREADY_CANCELLED");
+  test("GET /appointments?clientPhone=... anónimo -> 404 sin datos del cliente", async () => {
+    await crear();
+    const res = await request(app).get("/appointments").query({ clientPhone: "3001234567" });
+    expect(res.status).toBe(404);
+    expect(JSON.stringify(res.body)).not.toMatch(/Cliente Demo|3001234567/);
   });
 
-  test("cancelar con un id mal formado -> 400 sin llegar al servicio", async () => {
-    const res = await request(app).post("/appointments/hola/cancel");
+  test("POST /appointments/A001/cancel anónimo -> 404 y la cita sigue activa", async () => {
+    const cita = await crear();
+    expect((await request(app).post("/appointments/A001/cancel")).status).toBe(404);
+    const { rows } = await pool.query(`SELECT status FROM appointments WHERE id = $1`, [cita.id]);
+    expect(rows[0].status).toBe("booked");
+  });
 
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("invalid_arguments");
+  test("GET /barbers (vista del agente) ya no es pública", async () => {
+    expect((await request(app).get("/barbers")).status).toBe(404);
   });
 });
