@@ -6,6 +6,32 @@ Guía de todo lo que se configuró en Meta para que el bot de la barbería recib
 
 ---
 
+## 0. Chuleta: cada llave, de dónde sale y dónde va
+
+Si solo vas a leer una parte, que sea esta. **Ninguno de estos valores va en el chat, en capturas ni en GitHub.**
+
+| Valor | Qué es (en una línea) | De dónde lo sacas | Dónde lo pegas | ¿Vence? / cómo se renueva |
+|---|---|---|---|---|
+| **Phone number ID** | El "ID" del número de WhatsApp (solo números, no es secreto) | Meta → caso de uso WhatsApp → **Paso 1. Pruébalo** | Panel de la app → **Ajustes → WhatsApp** | No vence |
+| **Token de acceso temporal** | Llave para enviar mensajes. Solo para probar | Meta → **Paso 1** → *Generar token* (se ve una sola vez) | Panel → Ajustes → WhatsApp | **Vence en pocas horas.** No usarlo en producción |
+| **Token permanente** (usuario del sistema `filo-bot`) | La misma llave, pero que no vence | business.facebook.com → **Configuración → Usuarios del sistema → filo-bot → Generar token** (caducidad *Nunca*, permisos `whatsapp_business_messaging` y `whatsapp_business_management`) | Panel → Ajustes → WhatsApp → *Cambiar número o token* | No vence. Si se pierde o se filtra: generar otro y pegarlo en el panel |
+| **App Secret** (clave secreta de la app) | Con ella Meta firma cada mensaje; la API comprueba la firma | Meta → **Configuración de la app → Básica → Clave secreta → Mostrar** | `WHATSAPP_APP_SECRET` en el `.env` local **y** en Render | No vence. Si se cambia en Meta, actualizarla en los dos sitios |
+| **Verify token** | Un texto que **tú inventas**; Meta lo usa una vez para comprobar que el webhook es tuyo | Lo inventas (ej. `filo-webhook-2026-algo`) | `WHATSAPP_VERIFY_TOKEN` en `.env` y Render **y** en Meta → Paso 2 → *Token de verificación* | No vence. Tiene que ser **idéntico** en los tres sitios |
+| **WHATSAPP_TOKEN_KEY** | Llave del servidor para cifrar los tokens que se pegan en el panel | La genera el servidor: en Render, botón **Generate**; en local ya está en el `.env` | `.env` local y Render (cada uno con la suya) | **Nunca la cambies:** si se pierde, hay que volver a pegar el token en el panel |
+| **DATABASE_URL** (connection string) | Dirección de la base de datos con usuario y contraseña | Neon → rama **develop** → **Connect** → pestaña Postgres → formato *Connection string* | Render (servicio del SaaS). En local queda la de Docker | Empieza por `postgresql://` y termina en `?sslmode=require`. **Sin comillas, sin `psql`** |
+| **AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY** | Llaves del almacenamiento de fotos (Neon Object Storage) | Neon → rama **develop** → **Connect → Storage → .env** | `.env` local y Render | No vencen. Se pueden rotar desde Neon |
+
+### ¿Qué hago si…?
+
+| Situación | Qué hacer |
+|---|---|
+| El bot dejó de responder de un día para otro | Casi siempre es el token: si era temporal, venció. Pon el **permanente** (fila de arriba) |
+| Cambio la URL del webhook y no se activa "Verificar y guardar" | Borra los puntitos del **token de verificación** y escríbelo otra vez. Meta pide los dos campos de nuevo |
+| Meta dice que no pudo validar el webhook | La API está dormida (Render gratis) o apagada. Abre `https://filo-barber-saas-api.onrender.com/health`, espera que responda y vuelve a intentar |
+| Cambié de base de datos (Docker → Neon) | El número se conecta **por base de datos**: hay que volver a pegarlo en Ajustes → WhatsApp de esa versión |
+
+---
+
 ## 1. Las piezas (qué es cada cosa)
 
 | Pieza | Qué es | Dónde se ve | ¿Secreto? |
@@ -59,6 +85,12 @@ Atajos directos (cambia el ID si es otra app):
 2. Copia el **Phone number ID** (debajo del número de prueba).
 3. **Generar token** → cópialo de una vez (Meta no lo vuelve a mostrar; si lo pierdes, generas otro).
 4. En **"Para"**, agrega tu celular (+57…) y confírmalo con el código que llega por WhatsApp. El número de prueba **solo puede escribirle a máximo 5 celulares** de esa lista.
+5. **Suscribir la cuenta de WhatsApp a la app** (una sola vez). Con el panel nuevo, Meta a veces no lo hace solo: el botón "Probar" del webhook funciona, pero los mensajes reales no llegan. En PowerShell, con un token válido:
+   ```powershell
+   $t = "PEGA_AQUI_EL_TOKEN"
+   Invoke-RestMethod -Method Post -Uri "https://graph.facebook.com/v27.0/2034775957204042/subscribed_apps" -Headers @{ Authorization = "Bearer $t" }
+   ```
+   Debe responder `success : True`. (`2034775957204042` es el identificador de la cuenta de mensajes, en el Paso 1.) Para revisar si ya está suscrita, el mismo comando sin `-Method Post`: si sale vacío, falta.
 
 ### 3.2 Conectar el número en el panel de la barbería
 
@@ -107,7 +139,7 @@ Para probar hacen falta **tres terminales**: API (`npm run api`), web (`npm run 
 
 1. Caso de uso → **Paso 2: Configuración de producción** → **Configurar webhooks**.
 2. **URL de devolución de llamada:** `https://algo.trycloudflare.com/webhook/whatsapp`
-3. **Token de verificación:** el `WHATSAPP_VERIFY_TOKEN` del `.env`.
+3. **Token de verificación:** el `WHATSAPP_VERIFY_TOKEN` del `.env`. Si ya había uno guardado (se ve como ●●●●), **bórralo y escríbelo otra vez**: Meta no activa el botón si solo cambias la URL.
 4. **Verificar y guardar** → en la terminal de la API aparece `[webhook] verificado por Meta`.
 5. **Campos del webhook** → **`messages`** → **Suscritos** (sin esto no llega ningún mensaje).
 6. Botón **Probar** de `messages`: manda un mensaje de ejemplo. En la terminal sale una línea nueva y luego "número que no es de ninguna barbería (123456123): ignorado" — **eso es correcto** (el número de prueba de Meta es inventado). Confirma que el camino Meta → túnel → API funciona.
@@ -148,18 +180,49 @@ En la terminal de la API: `[webhook] text de 57321…` y en el celular, el salud
 
 ---
 
-## 5. Pendiente para producción
+## 5. Producción: el SaaS publicado
 
-1. **Token que no vence (usuario del sistema):**
-   1. business.facebook.com → **Configuración del negocio** → **Usuarios → Usuarios del sistema** → **Agregar** (rol Administrador).
-   2. **Asignar activos:** la app "Filo barber" y la cuenta de WhatsApp, con control total.
-   3. **Generar token** → app "Filo barber" → vencimiento **Nunca** → permisos `whatsapp_business_messaging` y `whatsapp_business_management`.
-   4. Pégalo en el panel (Ajustes → WhatsApp → Cambiar número o token).
-2. **Webhook en Render** (en vez del túnel): URL `https://filo-barber-api-f5ml.onrender.com/webhook/whatsapp`, con el código de la fase 6a ya desplegado. Variables en Render: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY`, `WHATSAPP_SIMULATOR` sin `demo` (si hay Meta configurado, gana Meta) y `PUBLIC_WEB_URL` = la URL de Vercel.
-3. **Migración** `db/13-shop-whatsapp.sql` en la base de producción.
-4. **Número real de una barbería** (no el de prueba): Paso 2 → agregar número (no puede estar usándose en la app de WhatsApp del celular) → verificación del negocio (Paso 3).
-5. **Fase 6b:** registro con un botón (Embedded Signup) para que cada barbería conecte su número sin copiar IDs ni tokens. Requiere ser *Tech Provider* en Meta.
-6. **Fase 6c:** login del dueño con código por WhatsApp (plantilla de autenticación, cobrada por mensaje).
+### 5.1 Dónde vive cada cosa
+
+| | Demo (`main`) | SaaS (`develop`) |
+|---|---|---|
+| Web | https://filo-barber-psi.vercel.app | https://filo-barber-saas.vercel.app (panel en `/panel/entrar`) |
+| API | Render `filo-barber-api-f5ml` | Render `filo-barber-saas-api` → https://filo-barber-saas-api.onrender.com |
+| Base de datos | Neon `production` | Neon `develop` |
+| WhatsApp | simulador público | número de Meta, webhook `https://filo-barber-saas-api.onrender.com/webhook/whatsapp` |
+
+Detalles del despliegue en `docs/DESPLIEGUE.md`, sección 7.
+
+### 5.2 Variables del servicio de Render del SaaS
+
+En https://dashboard.render.com → `filo-barber-saas-api` → **Environment** (los secretos se pegan ahí, nunca en el chat):
+
+`NODE_ENV=production`, `WHATSAPP_SIMULATOR=false`, `WHATSAPP_API_VERSION=v27.0`, `GEMINI_MODEL`, `PUBLIC_WEB_URL=https://filo-barber-saas.vercel.app`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`, `MEDIA_BUCKET=media` y los secretos de la chuleta (sección 0): `DATABASE_URL`, `GEMINI_API_KEY`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+
+Después de cambiar una variable: **Save, rebuild and deploy**. En los logs debe salir `WhatsApp: webhook de Meta en POST /webhook/whatsapp`. Si sale `ECONNREFUSED 127.0.0.1:5432`, el `DATABASE_URL` está mal copiado (comillas, `psql`, espacios).
+
+### 5.3 Crear el usuario dueño en una base nueva
+
+Una base nueva (como Neon `develop`) no tiene dueños; las barberías que vienen de antes (Filo) no se pueden "reclamar" desde la web, a propósito. Se crea desde tu PC, apuntando un momento a esa base (PowerShell, una línea a la vez):
+
+```powershell
+$env:DATABASE_URL="PEGA_AQUI_LA_CONNECTION_STRING"
+$env:OWNER_PASSWORD="una-clave-de-10-o-mas"
+npx tsx --env-file-if-exists=.env scripts/create-owner.ts --shop filo --email tu@correo.com --name "Tu Nombre"
+Remove-Item Env:DATABASE_URL; Remove-Item Env:OWNER_PASSWORD
+```
+
+### 5.4 Pasar de pruebas a producción (checklist)
+
+1. [x] Token permanente del usuario del sistema `filo-bot`.
+2. [x] Servicio del SaaS en Render + web en Vercel.
+3. [ ] Conectar el número en el panel del SaaS (Ajustes → WhatsApp) con el token permanente.
+4. [ ] Webhook de Meta apuntando a Render (no al túnel).
+5. [ ] **Número real de una barbería** (no el de prueba): Paso 2 → agregar número (no puede estar en uso en la app de WhatsApp del celular) → verificación del negocio (Paso 3).
+6. [ ] **Fase 6b:** registro con un botón (Embedded Signup) para que cada barbería conecte su número sin copiar IDs ni tokens. Requiere ser *Tech Provider* en Meta.
+7. [ ] **Fase 6c:** login del dueño con código por WhatsApp (plantilla de autenticación, cobrada por mensaje).
+
+> **Render gratis duerme** tras 15 minutos sin uso. El primer mensaje después de un rato tarda ~1 minuto: Meta lo reintenta y llega. Para que nunca duerma, el plan *Starter* de Render (de pago).
 
 ---
 
