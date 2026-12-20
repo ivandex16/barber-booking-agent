@@ -15,12 +15,6 @@ import { createWhatsAppClient } from "../src/whatsapp/client";
 import { createBookingNotifier } from "../src/whatsapp/confirmation";
 import { createWhatsAppSimulator, type SimEntry } from "../src/whatsapp/simulator";
 import { createWhatsAppWebhook } from "../src/whatsapp/webhook";
-import { filoShopId } from "./setup/shop";
-
-let SHOP: string; // la barbería de la demo ('filo')
-beforeAll(async () => {
-  SHOP = await filoShopId();
-});
 
 const SECRET = "secreto-e2e";
 const shop = { name: "Filo Barber Club", address: "Calle 30 # 8-15", hours: "Martes a sábado" };
@@ -55,13 +49,13 @@ function setup(ai: GoogleGenAI) {
   const notify = createBookingNotifier({ wa, shop, log: () => {} });
   const assistant = createWhatsAppAssistant({
     wa,
-    findAppointment: (id) => findAppointment(SHOP, id),
+    findAppointment,
     onBooked: notify,
-    sendBookingLink: createBookingLinkSender({ wa, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} }),
+    sendBookingLink: createBookingLinkSender({ wa, createSession: crearSesion, webUrl: "http://web.test", shop, log: () => {} }),
     createAgent: ({ confirm, ...options }) => new BookingAgent(ai, "fake", confirm, () => {}, undefined, options),
     log: () => {},
   });
-  const bot = createBot({ wa, assistant, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
+  const bot = createBot({ wa, assistant, createSession: crearSesion, webUrl: "http://web.test", shop, log: () => {} });
   app = createApp({ whatsappWebhook: createWhatsAppWebhook({ verifyToken: "v", appSecret: SECRET, onMessage: bot, log: () => {} }), whatsappSimulator: sim.router });
   return { app, sim };
 }
@@ -101,7 +95,7 @@ test("texto libre → botones Sí/No → ✅ → cita con el celular de quien es
   // 3) Respuesta del agente (en formato WhatsApp) + la confirmación de A5
   await waitForOut(sim, (e) => json(e).includes("¡Listo, *Mateo*! Te esperamos."));
   await waitForOut(sim, (e) => json(e).includes("Tu cita quedó agendada"));
-  const cita = await findAppointment(SHOP, "A001");
+  const cita = await findAppointment("A001");
   expect(cita).toMatchObject({ clientPhone: "3001234567", barberId: "carlos" });
 
   // El system prompt llevaba las reglas del canal

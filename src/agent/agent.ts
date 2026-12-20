@@ -9,7 +9,6 @@
 
 import { ApiError, GoogleGenAI, type Content, type FunctionCall, type GenerateContentResponse, type Part } from '@google/genai';
 import { findAppointment, findBarber, findService } from '../api/db';
-import { defaultShopId } from '../api/shops';
 import { TIME_ZONE, todayInBogota } from '../api/time';
 import { functionDeclarations, REQUIRES_CONFIRMATION, runTool, validateArgs, type ToolName } from './tools';
 
@@ -39,8 +38,6 @@ export interface ExtraTool {
  * Extensiones opcionales del agente. El CLI no usa ninguna; WhatsApp (A7) las usa todas.
  */
 export interface AgentOptions {
-  /** Barbería de la conversación (plan SaaS). Sin él, la barbería por defecto (DEFAULT_SHOP_SLUG). */
-  shopId?: string;
   /** Herramientas que solo existen en este canal. */
   extraTools?: ExtraTool[];
   /** Texto que se agrega al final del system prompt (ej. "el cliente escribe desde el celular 300…"). */
@@ -76,14 +73,12 @@ export function buildSystemPrompt(now: Date = new Date()): string {
     'Eres el asistente de reservas de una barbería ficticia. Respondes en español, de forma breve y amable.',
     `Hoy es ${fechaLarga} (${todayInBogota(now)}) y son las ${hora}. Zona horaria: ${TIME_ZONE} (UTC-05:00).`,
     'Interpreta "hoy", "mañana", "el viernes", etc. a partir de esa fecha.',
-    'Cada barbero tiene su propio horario (puede ser distinto cada día y tener pausas): está en listarBarberosYServicios.',
+    'La barbería abre de martes a sábado, de 9:00 a 19:00.',
     'Reglas:',
     '- Nunca inventes horarios, IDs ni precios: consúltalos con las herramientas.',
     '- Usa listarBarberosYServicios para conocer los IDs antes de consultar horarios o reservar.',
     '- Para reservar necesitas barbero, servicio, hora (de listarHorarios), nombre y celular del cliente. Pide lo que falte.',
     '- Nunca asumas el servicio ni el barbero: si el cliente no lo dijo, pregúntale antes de consultar horarios.',
-    '- Si dos barberos se llaman igual (ej. carlos y carlos-2) y el cliente solo dice el nombre, pregúntale cuál (por su especialidad u horario).',
-    '- Cada barbero hace solo los servicios de su lista "servicios": no ofrezcas ni reserves otro con él; sugiere un barbero que sí lo haga.',
     '- Las fechas van como YYYY-MM-DD y las horas como ISO con offset, ej. 2026-11-25T15:30:00-05:00.',
     '- Si una herramienta devuelve un error, explícalo con palabras simples y propone una alternativa.',
     '- Si el resultado es cancelled_by_user, el cliente no confirmó: no insistas, pregunta qué quiere cambiar.',
@@ -104,14 +99,10 @@ function formatFechaHora(iso: string): string {
   }).format(new Date(iso));
 }
 
-export async function buildConfirmationSummary(
-  shopId: string,
-  name: ToolName,
-  args: Record<string, unknown>,
-): Promise<string> {
+export async function buildConfirmationSummary(name: ToolName, args: Record<string, unknown>): Promise<string> {
   if (name === 'reservarCita') {
-    const barber = await findBarber(shopId, String(args.barberId));
-    const service = await findService(shopId, String(args.serviceId));
+    const barber = await findBarber(String(args.barberId));
+    const service = await findService(String(args.serviceId));
     return [
       'Vas a RESERVAR esta cita:',
       `  Barbero:  ${barber?.name ?? String(args.barberId)}`,
@@ -122,7 +113,7 @@ export async function buildConfirmationSummary(
     ].join('\n');
   }
   if (name === 'cancelarCita') {
-    const a = await findAppointment(shopId, String(args.appointmentId));
+    const a = await findAppointment(String(args.appointmentId));
     if (!a) return `Vas a CANCELAR la cita ${String(args.appointmentId)}.`;
     return [
       `Vas a CANCELAR la cita ${a.id}:`,
@@ -291,9 +282,8 @@ export class BookingAgent {
       args = g.args;
     }
 
-    const shopId = this.options.shopId ?? (await defaultShopId());
     if (REQUIRES_CONFIRMATION.has(v.name)) {
-      const ok = await this.confirm(await buildConfirmationSummary(shopId, v.name, args));
+      const ok = await this.confirm(await buildConfirmationSummary(v.name, args));
       if (!ok) {
         this.log(`${v.name} -> cancelada por el usuario`);
         return { cancelled_by_user: true };
@@ -301,7 +291,7 @@ export class BookingAgent {
     }
 
     const t0 = Date.now();
-    const output = await runTool(shopId, v.name, args);
+    const output = await runTool(v.name, args);
     this.log(`${v.name}(${JSON.stringify(args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
     if (this.options.onToolResult) {
       try {

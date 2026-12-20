@@ -99,9 +99,6 @@ const PAGE = /* html */ `<!doctype html>
   const $ = (id) => document.getElementById(id);
   // La página vive en /dev/whatsapp: las llamadas van a /dev/whatsapp/messages, /send, /reset.
   const base = location.pathname.replace(/\\/$/, "") + "/";
-  // Fase 6a: ?shop=<slug> le escribe al "número" de otra barbería. Sin esto, la barbería por defecto.
-  const shop = new URLSearchParams(location.search).get("shop");
-  const shopQuery = shop ? "&shop=" + encodeURIComponent(shop) : "";
   const chat = $("chat");
   let lastId = 0;
   let loading = false;
@@ -176,7 +173,7 @@ const PAGE = /* html */ `<!doctype html>
     if (loading) return;
     loading = true;
     try {
-      const res = await fetch(base + "messages?after=" + lastId + "&phone=" + encodeURIComponent($("phone").value) + shopQuery);
+      const res = await fetch(base + "messages?after=" + lastId + "&phone=" + encodeURIComponent($("phone").value));
       if (res.status === 401) return reloadOnce();
       sessionStorage.removeItem("sim-reloaded");
       const items = await res.json();
@@ -195,7 +192,7 @@ const PAGE = /* html */ `<!doctype html>
 
   async function send(body) {
     $("error").textContent = "";
-    const res = await fetch(base + "send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: $("phone").value, name: $("name").value, ...(shop ? { shop } : {}), ...body }) });
+    const res = await fetch(base + "send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: $("phone").value, name: $("name").value, ...body }) });
     const json = await res.json().catch(() => ({}));
     if (res.status === 401) return reloadOnce();
     if (res.status === 429 || json.error === "TEXT_TOO_LONG") $("error").textContent = json.message;

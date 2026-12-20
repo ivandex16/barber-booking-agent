@@ -39,8 +39,20 @@ export function createVisitorCookies(secret: string = randomBytes(32).toString("
 }
 export type VisitorCookies = ReturnType<typeof createVisitorCookies>;
 
-/** Lee una cookie del encabezado Cookie (ahora vive en src/api/cookies.ts; la usa también el panel). */
-export { readCookie } from "../api/cookies";
+/** Lee una cookie del encabezado Cookie (sin instalar cookie-parser para una sola cookie). */
+export function readCookie(header: string | undefined, name: string): string | undefined {
+  for (const part of (header ?? "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0 && part.slice(0, eq).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
 
 /** Ventana deslizante: máximo `limit` acciones cada `windowMs` por clave. */
 export function createRateLimiter({ limit, windowMs, now = Date.now }: { limit: number; windowMs: number; now?: () => number }) {

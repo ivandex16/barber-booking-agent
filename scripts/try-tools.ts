@@ -3,7 +3,6 @@
 // OJO: los casos válidos sí llegan al servicio, así que borra y crea citas en la base local (datos ficticios).
 import { executeTool, functionDeclarations } from '../src/agent/tools';
 import { closeDb, resetDb } from '../src/api/db';
-import { defaultShopId } from '../src/api/shops';
 import { todayInBogota, weekdayOf } from '../src/api/time';
 
 // Próximo martes (la barbería abre ese día y trabajan Carlos y Andrés).
@@ -21,7 +20,7 @@ const cases: [string, string, unknown, 'valid' | 'invalid'][] = [
   ['listar catálogo', 'listarBarberosYServicios', {}, 'valid'],
   ['horarios válidos', 'listarHorarios', { barberId: 'carlos', serviceId: 'corte', date: tuesday }, 'valid'],
   ['fecha "mañana"', 'listarHorarios', { barberId: 'carlos', serviceId: 'corte', date: 'mañana' }, 'invalid'],
-  ['id de barbero mal escrito', 'listarHorarios', { barberId: 'Pedro!', serviceId: 'corte', date: tuesday }, 'invalid'],
+  ['barbero inventado', 'listarHorarios', { barberId: 'pedro', serviceId: 'corte', date: tuesday }, 'invalid'],
   ['falta serviceId', 'listarHorarios', { barberId: 'carlos', date: tuesday }, 'invalid'],
   ['reserva válida', 'reservarCita', { barberId: 'carlos', serviceId: 'corte', start: `${tuesday}T10:00:00-05:00`, clientName: 'Cliente Demo', clientPhone: '3001234567' }, 'valid'],
   ['hora sin offset', 'reservarCita', { barberId: 'carlos', serviceId: 'corte', start: `${tuesday}T10:00:00`, clientName: 'Cliente Demo', clientPhone: '3001234567' }, 'invalid'],
@@ -35,7 +34,7 @@ const cases: [string, string, unknown, 'valid' | 'invalid'][] = [
 
 console.log('\n--- Validación ---');
 for (const [label, name, args, expected] of cases) {
-  const out = await executeTool(await defaultShopId(), name, args) as { error?: string };
+  const out = await executeTool(name, args) as { error?: string };
   const got = out && typeof out === 'object' && 'error' in out && (out.error === 'invalid_arguments' || out.error === 'unknown_tool') ? 'invalid' : 'valid';
   console.log(`${got === expected ? 'OK  ' : 'FAIL'} ${label} -> ${got} (esperado ${expected})`);
   if (got !== expected) console.log('     ', JSON.stringify(out));

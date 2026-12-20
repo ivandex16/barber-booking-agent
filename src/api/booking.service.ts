@@ -1,29 +1,21 @@
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
-// Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
-import type { AgendaResponse, PanelAppointment } from "./contract";
 import {
-  appointmentsBetween,
   appointmentsByPhone,
   bookedForBarber,
-  DEFAULT_HOURS,
+  BUSINESS_HOURS,
   findAppointment,
   findBarber,
   findService,
   insertAppointment,
   listBarbers,
-  listHours,
   listServices,
+  pool,
   setAppointmentStatus,
-  SLOT_STEP_MIN,
-  timeOffBetween,
-  withShop,
   type Appointment,
-  type Barber,
-  type HoursRange,
-  type Service,
+  type Weekday,
 } from "./db";
 import { bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
 
@@ -33,12 +25,7 @@ export type ErrorCode =
   | "OUTSIDE_HOURS"
   | "IN_PAST"
   | "CONFLICT"
-  | "ALREADY_CANCELLED"
-  | "NOT_STARTED"
-  | "HAS_UPCOMING"
-  | "NOT_OFFERED"
-  /** Falta configurar algo en el servidor o un servicio externo (Meta) no responde. */
-  | "UNAVAILABLE";
+  | "ALREADY_CANCELLED";
 
 export type Result<T> =
   | { ok: true; data: T }
@@ -57,8 +44,6 @@ const fail = (
 export interface AppointmentView {
   id: string;
   barber: string;
-  /** Foto del barbero: la usa la tarjeta de WhatsApp (card.ts). */
-  barberPhotoUrl: string | null;
   service: string;
   priceCOP: number;
   clientName: string;
@@ -72,7 +57,6 @@ function toView(a: Appointment): AppointmentView {
   return {
     id: a.id,
     barber: a.barberName,
-    barberPhotoUrl: a.barberPhotoUrl,
     service: a.serviceName,
     priceCOP: a.priceCOP,
     clientName: a.clientName,
@@ -94,7 +78,6 @@ function toView(a: Appointment): AppointmentView {
  * Es la misma lógica de tu versión en memoria, pero ahora la pregunta se la hacemos a Postgres.
  */
 export async function hayCruce(
-  shopId: string,
   barberId: string,
   start: Date,
   end: Date,
@@ -104,15 +87,17 @@ export async function hayCruce(
   const sql = `
     SELECT EXISTS (
       SELECT 1 FROM appointments
-        WHERE status = 'booked' and shop_id = $1 and
-        barber_id=$2 and $3 < end_at and $4 > start_at
+        WHERE status = 'booked' and
+        barber_id=$1 and $2 < end_at and $3 > start_at
     )AS cruce
   
   `;
 
-  const { rows } = await withShop(shopId, (db) =>
-    db.query<{ cruce: boolean }>(sql, [shopId, barberId, start, end]),
-  );
+  const { rows } = await pool.query<{ cruce: boolean }>(sql, [
+    barberId,
+    start,
+    end,
+  ]);
   return rows[0]!.cruce;
 }
 
@@ -130,104 +115,48 @@ function seCruzan(start: Date, end: Date, citas: Appointment[]): boolean {
 // Reglas 1, 3 y 4 (horario, pasado, hora de fin)
 // ---------------------------------------------------------------------------
 
-/**
- * Regla 1 (fase 4): la cita completa cae dentro de UN tramo del horario del barbero ese día
- * y no toca ninguna de sus ausencias. `ranges` son los tramos de ese día; `timeOff`, las ausencias.
- */
+/** Regla 1: la cita completa cae dentro del horario de la barbería y del día del barbero. */
 function dentroDeHorario(
-  ranges: Array<Pick<HoursRange, "startMin" | "endMin">>,
-  timeOff: Array<{ start: Date; end: Date }>,
+  barberWorkDays: Weekday[],
   start: Date,
   end: Date,
 ): string | null {
   const s = toBogotaParts(start);
   const e = toBogotaParts(end);
+  const day = weekdayOf(s.date) as Weekday;
+
+  if (!BUSINESS_HOURS.days.includes(day))
+    return "La barbería abre de martes a sábado.";
+  if (!barberWorkDays.includes(day)) return "Ese barbero no trabaja ese día.";
   if (s.date !== e.date) return "La cita debe empezar y terminar el mismo día.";
-  if (ranges.length === 0) return "Ese barbero no trabaja ese día.";
-  if (!ranges.some((r) => s.minutes >= r.startMin && e.minutes <= r.endMin)) {
-    return `Ese día el barbero atiende ${describirTramos(ranges)}: la cita debe quedar completa dentro de ese horario.`;
+  if (
+    s.minutes < BUSINESS_HOURS.openMin ||
+    e.minutes > BUSINESS_HOURS.closeMin
+  ) {
+    return "La cita debe quedar completa entre 9:00 y 19:00.";
   }
-  if (s.minutes % SLOT_STEP_MIN !== 0) return `La hora de inicio debe ir en bloques de ${SLOT_STEP_MIN} minutos.`;
-  if (timeOff.some((t) => start < t.end && end > t.start)) return "El barbero no está disponible a esa hora (ausencia).";
+  if (s.minutes % BUSINESS_HOURS.slotStepMin !== 0)
+    return "La hora de inicio debe ir en bloques de 10 minutos.";
   return null;
-}
-
-/** 570 → "9:30" */
-const hora = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
-
-/** [{540,720},{840,1140}] → "de 9:00 a 12:00 y de 14:00 a 19:00" */
-export function describirTramos(ranges: Array<Pick<HoursRange, "startMin" | "endMin">>): string {
-  return ranges.map((r) => `de ${hora(r.startMin)} a ${hora(r.endMin)}`).join(" y ");
-}
-
-const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-
-/** El horario de la semana en texto, juntando los días iguales: "martes a sábado de 9:00 a 19:00". */
-export function describirSemana(ranges: Array<Pick<HoursRange, "weekday" | "startMin" | "endMin">>): string {
-  if (ranges.length === 0) return "sin horario";
-  const porDia = new Map<number, string>();
-  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
-    const delDia = ranges.filter((r) => r.weekday === d);
-    if (delDia.length) porDia.set(d, describirTramos(delDia));
-  }
-  // Días seguidos (lunes → domingo) con el mismo horario se juntan: "martes a sábado".
-  const pos = (d: number) => (d + 6) % 7; // lunes = 0 ... domingo = 6
-  const orden = [1, 2, 3, 4, 5, 6, 0].filter((d) => porDia.has(d));
-  const partes: string[] = [];
-  for (let i = 0; i < orden.length; ) {
-    let j = i;
-    while (
-      j + 1 < orden.length &&
-      pos(orden[j + 1]!) === pos(orden[j]!) + 1 &&
-      porDia.get(orden[j + 1]!) === porDia.get(orden[i]!)
-    ) j++;
-    const dias = i === j ? DIAS[orden[i]!] : `${DIAS[orden[i]!]} a ${DIAS[orden[j]!]}`;
-    partes.push(`${dias} ${porDia.get(orden[i]!)}`);
-    i = j + 1;
-  }
-  return partes.join("; ");
-}
-
-/**
- * Horario "de la barbería" para la web y la agenda: se deriva de los barberos activos
- * (días en que alguien trabaja, la primera apertura y el último cierre). Sin horarios, el de antes.
- */
-export async function horarioDeLaBarberia(shopId: string, barbers?: Barber[]) {
-  const [hours, active] = await Promise.all([listHours(shopId), barbers ?? listBarbers(shopId)]);
-  const ids = new Set(active.map((b) => b.id));
-  const mine = hours.filter((h) => ids.has(h.barberId));
-  if (mine.length === 0) {
-    return { days: [...DEFAULT_HOURS.days], open: hhmm(DEFAULT_HOURS.startMin), close: hhmm(DEFAULT_HOURS.endMin), slotStepMin: SLOT_STEP_MIN };
-  }
-  return {
-    days: [...new Set(mine.map((h) => h.weekday))].sort((a, b) => a - b),
-    open: hhmm(Math.min(...mine.map((h) => h.startMin))),
-    close: hhmm(Math.max(...mine.map((h) => h.endMin))),
-    slotStepMin: SLOT_STEP_MIN,
-  };
 }
 
 // ---------------------------------------------------------------------------
 // Funciones públicas (las que usan las herramientas del agente)
 // ---------------------------------------------------------------------------
 
-export async function listarBarberosYServicios(shopId: string) {
-  const [barbers, services, hours] = await Promise.all([
-    listBarbers(shopId),
-    listServices(shopId),
-    listHours(shopId),
+export async function listarBarberosYServicios() {
+  const [barbers, services] = await Promise.all([
+    listBarbers(),
+    listServices(),
   ]);
   return {
     ok: true as const,
     data: {
-      horario: "Cada barbero tiene su horario (ver cada uno). Hora de Bogotá.",
+      horario: "Martes a sábado, 9:00 a 19:00 (America/Bogota)",
       barberos: barbers.map((b) => ({
         id: b.id,
         nombre: b.name,
         diasDeTrabajo: b.workDays,
-        horario: describirSemana(hours.filter((h) => h.barberId === b.id)),
-        // Desde la fase 5a no todos hacen todo: solo se le puede reservar lo que hace.
-        servicios: b.serviceIds,
       })),
       servicios: services.map((s) => ({
         id: s.id,
@@ -240,50 +169,39 @@ export async function listarBarberosYServicios(shopId: string) {
   };
 }
 
-/**
- * El barbero y el servicio de una consulta o reserva: los dos activos, y el barbero tiene que hacer
- * ese servicio (barber_services). Mismo chequeo para listar horas y para reservar.
- */
-async function barberYServicio(shopId: string, barberId: string, serviceId: string): Promise<Result<{ barber: Barber; service: Service }>> {
-  const [barber, service] = await Promise.all([findBarber(shopId, barberId), findService(shopId, serviceId)]);
-  if (!barber || !barber.active) return fail("NOT_FOUND", `No existe el barbero '${barberId}'.`);
-  if (!service || !service.active) return fail("NOT_FOUND", `No existe el servicio '${serviceId}'.`);
-  if (!barber.serviceIds.includes(service.id)) return fail("NOT_OFFERED", `${barber.name} no hace ${service.name}. Elige otro servicio u otro barbero.`);
-  return { ok: true, data: { barber, service } };
-}
-
 /** Horarios de inicio libres para un barbero, un servicio y una fecha 'YYYY-MM-DD'. */
 export async function listarHorarios(
-  shopId: string,
   input: { barberId: string; serviceId: string; date: string },
   now: Date = new Date(),
 ): Promise<
   Result<{ date: string; barber: string; service: string; slots: string[] }>
 > {
-  const found = await barberYServicio(shopId, input.barberId, input.serviceId);
-  if (!found.ok) return found;
-  const { barber, service } = found.data;
+  const barber = await findBarber(input.barberId);
+  if (!barber)
+    return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
+  const service = await findService(input.serviceId);
+  if (!service)
+    return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
 
-  // Tres consultas para todo el día (tramos, ausencias, citas), en vez de una por cada hora posible.
-  const dayStart = bogotaDateTime(input.date, 0);
-  const dayEnd = bogotaDateTime(input.date, 24 * 60);
-  const [ranges, timeOff, citasDelDia] = await Promise.all([
-    listHours(shopId, { barberId: barber.id, weekday: weekdayOf(input.date) }),
-    timeOffBetween(shopId, dayStart, dayEnd, barber.id),
-    bookedForBarber(shopId, barber.id, dayStart, dayEnd),
-  ]);
+  // Una sola consulta con las citas del día, en vez de preguntarle a Postgres por cada horario.
+  const citasDelDia = await bookedForBarber(
+    barber.id,
+    bogotaDateTime(input.date, BUSINESS_HOURS.openMin),
+    bogotaDateTime(input.date, BUSINESS_HOURS.closeMin),
+  );
 
   const slots: string[] = [];
-  for (const r of ranges) {
-    // Desde el primer bloque de 10 min dentro del tramo, mientras el servicio quepa antes de que termine.
-    for (let m = Math.ceil(r.startMin / SLOT_STEP_MIN) * SLOT_STEP_MIN; m + service.durationMin <= r.endMin; m += SLOT_STEP_MIN) {
-      const start = bogotaDateTime(input.date, m);
-      const end = new Date(start.getTime() + service.durationMin * 60_000);
-      if (start <= now) continue; // regla 3
-      if (dentroDeHorario(ranges, timeOff, start, end)) continue; // regla 1 (ausencias incluidas)
-      if (seCruzan(start, end, citasDelDia)) continue; // regla 2
-      slots.push(formatBogota(start));
-    }
+  for (
+    let m = BUSINESS_HOURS.openMin;
+    m + service.durationMin <= BUSINESS_HOURS.closeMin;
+    m += BUSINESS_HOURS.slotStepMin
+  ) {
+    const start = bogotaDateTime(input.date, m);
+    const end = new Date(start.getTime() + service.durationMin * 60_000);
+    if (start <= now) continue; // regla 3
+    if (dentroDeHorario(barber.workDays, start, end)) continue; // regla 1
+    if (seCruzan(start, end, citasDelDia)) continue; // regla 2
+    slots.push(formatBogota(start));
   }
   return {
     ok: true,
@@ -297,7 +215,6 @@ export async function listarHorarios(
 }
 
 export async function reservarCita(
-  shopId: string,
   input: {
     barberId: string;
     serviceId: string;
@@ -307,9 +224,12 @@ export async function reservarCita(
   },
   now: Date = new Date(),
 ): Promise<Result<AppointmentView>> {
-  const found = await barberYServicio(shopId, input.barberId, input.serviceId);
-  if (!found.ok) return found;
-  const { barber, service } = found.data;
+  const barber = await findBarber(input.barberId);
+  if (!barber)
+    return fail("NOT_FOUND", `No existe el barbero '${input.barberId}'.`);
+  const service = await findService(input.serviceId);
+  if (!service)
+    return fail("NOT_FOUND", `No existe el servicio '${input.serviceId}'.`);
 
   const start = new Date(input.start);
   if (Number.isNaN(start.getTime()))
@@ -319,13 +239,9 @@ export async function reservarCita(
 
   if (start <= now)
     return fail("IN_PAST", "No se puede reservar en el pasado."); // regla 3
-  const [ranges, timeOff] = await Promise.all([
-    listHours(shopId, { barberId: barber.id, weekday: weekdayOf(toBogotaParts(start).date) }),
-    timeOffBetween(shopId, start, end, barber.id),
-  ]);
-  const fueraDeHorario = dentroDeHorario(ranges, timeOff, start, end); // regla 1
+  const fueraDeHorario = dentroDeHorario(barber.workDays, start, end); // regla 1
   if (fueraDeHorario) return fail("OUTSIDE_HOURS", fueraDeHorario);
-  if (await hayCruce(shopId, barber.id, start, end)) {
+  if (await hayCruce(barber.id, start, end)) {
     return fail(
       "CONFLICT",
       "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
@@ -334,7 +250,6 @@ export async function reservarCita(
 
   try {
     const appointment = await insertAppointment({
-      shopId,
       barberId: barber.id,
       serviceId: service.id,
       clientName: input.clientName,
@@ -357,128 +272,21 @@ export async function reservarCita(
 }
 
 /** Regla 5: solo se cancela una cita que exista y esté activa. */
-export async function cancelarCita(
-  shopId: string,
-  input: { appointmentId: string },
-): Promise<Result<AppointmentView>> {
-  const appointment = await findAppointment(shopId, input.appointmentId);
+export async function cancelarCita(input: {
+  appointmentId: string;
+}): Promise<Result<AppointmentView>> {
+  const appointment = await findAppointment(input.appointmentId);
   if (!appointment)
     return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
   if (appointment.status !== "booked")
-    return fail(
-      "ALREADY_CANCELLED",
-      appointment.status === "no_show" ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.",
-    );
-  await setAppointmentStatus(shopId, appointment.id, "cancelled");
+    return fail("ALREADY_CANCELLED", "Esa cita ya estaba cancelada.");
+  await setAppointmentStatus(appointment.id, "cancelled");
   return { ok: true, data: toView({ ...appointment, status: "cancelled" }) };
 }
 
-// ---------------------------------------------------------------------------
-// Panel del dueño (fase 3 de PLAN-SAAS.md)
-// ---------------------------------------------------------------------------
-
-/** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
-export function toPanel(a: Appointment): PanelAppointment {
-  return {
-    id: a.id,
-    barberId: a.barberId,
-    barberName: a.barberName,
-    serviceId: a.serviceId,
-    serviceName: a.serviceName,
-    priceCOP: a.priceCOP,
-    clientName: a.clientName,
-    clientPhone: a.clientPhone,
-    start: formatBogota(a.start),
-    end: formatBogota(a.end),
-    status: a.status,
-  };
-}
-
-/** Agenda de una barbería entre dos fechas (ambas incluidas): barberos, servicios, horario y citas. */
-export async function agenda(shopId: string, from: string, to: string): Promise<AgendaResponse> {
-  const rangeStart = bogotaDateTime(from, 0);
-  const rangeEnd = bogotaDateTime(addDays(to, 1), 0);
-  const [all, services, appointments, hours, timeOff] = await Promise.all([
-    listBarbers(shopId, { includeInactive: true }),
-    listServices(shopId),
-    appointmentsBetween(shopId, rangeStart, rangeEnd),
-    listHours(shopId),
-    timeOffBetween(shopId, rangeStart, rangeEnd),
-  ]);
-  // Columnas: los activos, y un inactivo solo si tiene citas en el rango (para no esconder su historial).
-  const conCitas = new Set(appointments.map((a) => a.barberId));
-  const barbers = all.filter((b) => b.active || conCitas.has(b.id));
-  return {
-    from,
-    to,
-    businessHours: await horarioDeLaBarberia(shopId, all.filter((b) => b.active)),
-    barbers: barbers.map((b) => ({
-      id: b.id,
-      name: b.name,
-      active: b.active,
-      photoUrl: b.photoUrl,
-      workDays: b.workDays,
-      serviceIds: b.serviceIds,
-      hours: hours
-        .filter((h) => h.barberId === b.id)
-        .map((h) => ({ weekday: h.weekday, start: hhmm(h.startMin), end: hhmm(h.endMin) })),
-    })),
-    services: services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, priceCOP: s.priceCOP })),
-    appointments: appointments.map(toPanel),
-    timeOff: timeOff.map((t) => ({
-      id: t.id,
-      barberId: t.barberId,
-      start: formatBogota(t.start),
-      end: formatBogota(t.end),
-      reason: t.reason,
-    })),
-  };
-}
-
-/** Cita creada desde el panel (cliente que llama o llega): las MISMAS reglas que una reserva del cliente. */
-export async function reservarDesdePanel(
-  shopId: string,
-  input: Parameters<typeof reservarCita>[1],
-  now: Date = new Date(),
-): Promise<Result<PanelAppointment>> {
-  const result = await reservarCita(shopId, input, now);
-  if (!result.ok) return result;
-  return { ok: true, data: toPanel((await findAppointment(shopId, result.data.id))!) };
-}
-
-/** Cancelar desde el panel: igual que cancelarCita, pero devuelve la cita con ids. */
-export async function cancelarDesdePanel(shopId: string, appointmentId: string): Promise<Result<PanelAppointment>> {
-  const result = await cancelarCita(shopId, { appointmentId });
-  if (!result.ok) return result;
-  return { ok: true, data: toPanel((await findAppointment(shopId, appointmentId))!) };
-}
-
-/** "No vino": solo una cita activa que ya empezó (antes de la hora todavía puede llegar). */
-export async function marcarNoVino(shopId: string, appointmentId: string, now: Date = new Date()): Promise<Result<PanelAppointment>> {
-  const appointment = await findAppointment(shopId, appointmentId);
-  if (!appointment) return fail("NOT_FOUND", `No existe la cita '${appointmentId}'.`);
-  if (appointment.status !== "booked") return fail("ALREADY_CANCELLED", "Esa cita ya está cancelada o cerrada.");
-  if (appointment.start > now) return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
-  await setAppointmentStatus(shopId, appointmentId, "no_show");
-  return { ok: true, data: toPanel({ ...appointment, status: "no_show" }) };
-}
-
-/** 540 -> "09:00" */
-function hhmm(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
-/** "2026-12-31" + 1 → "2027-01-01" (al mediodía UTC para no cruzar de día por la zona horaria). */
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-export async function misCitas(
-  shopId: string,
-  input: { clientPhone: string },
-): Promise<Result<AppointmentView[]>> {
-  const list = await appointmentsByPhone(shopId, input.clientPhone);
+export async function misCitas(input: {
+  clientPhone: string;
+}): Promise<Result<AppointmentView[]>> {
+  const list = await appointmentsByPhone(input.clientPhone);
   return { ok: true, data: list.map(toView) };
 }

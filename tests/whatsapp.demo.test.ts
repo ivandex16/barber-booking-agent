@@ -111,7 +111,7 @@ function setup(demo: DemoOptions = {}) {
     demo: { cookies: createVisitorCookies("secreto-de-prueba"), ...demo },
     deliver: async (raw) => {
       const msg = JSON.parse(raw).entry[0].changes[0].value.messages[0];
-      await sim.fetch("https://graph.facebook.com/v27.0/SIMULATOR/messages", {
+      await sim.fetch("https://graph.facebook.com/v27.0/SIM/messages", {
         method: "POST",
         body: JSON.stringify({ to: msg.from, type: "text", text: { body: `eco: ${msg.text?.body ?? msg.type}` } }),
       });

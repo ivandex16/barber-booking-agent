@@ -105,22 +105,3 @@ Cada visitante recibe un celular inventado (`399…`) y solo ve su conversación
 | La web carga pero dice "Sin conexión" | La dirección de Render en `web/vercel.json`; Render dormido (espera 1 min y recarga) |
 | Vercel falla al construir con "Cannot find module 'zod'" | Que la *Root Directory* sea `web` y que `installCommand` venga de `web/vercel.json` |
 | `/reservar` da 404 en Vercel | El rewrite `/(.*)` → `/index.html` de `web/vercel.json` |
-
-## 7. El SaaS (rama `develop`) aparte de la demo
-
-Mientras el SaaS no reemplace la demo, hay dos versiones publicadas:
-
-| | Demo (`main`) | SaaS (`develop`) |
-|---|---|---|
-| Web | https://filo-barber-psi.vercel.app | https://filo-barber-saas.vercel.app |
-| API | Render `filo-barber-api-f5ml` | Render `filo-barber-saas-api` → https://filo-barber-saas-api.onrender.com |
-| Base de datos | Neon `production` | Neon `develop` |
-| WhatsApp | simulador público | número real de Meta (webhook `…/webhook/whatsapp`) |
-
-- **Vercel**: es el mismo proyecto `filo-barber`. El dominio `filo-barber-saas.vercel.app` está asignado a la rama `develop`, así que cada merge a `develop` lo actualiza.
-- **`web/vercel.json` en `develop`** apunta `/api` a la API del SaaS. Cuando `develop` pase a `main`, la demo pasará a usar esa API (es lo que se quiere cuando el SaaS reemplace la demo).
-- **Render `filo-barber-saas-api`**: Docker, rama `develop`, plan free (duerme tras 15 min sin uso; el primer mensaje tarda ~1 min en despertarla).
-- Variables del servicio (los secretos se pegan solo en el panel de Render):
-  - Ya puestas: `NODE_ENV`, `WHATSAPP_SIMULATOR=false`, `WHATSAPP_API_VERSION`, `GEMINI_MODEL`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`, `MEDIA_BUCKET`, `PUBLIC_WEB_URL`.
-  - Secretos: `DATABASE_URL` (Neon `develop`), `GEMINI_API_KEY`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY` (botón *Generate* de Render), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
-- El webhook de Meta apunta a `https://filo-barber-saas-api.onrender.com/webhook/whatsapp` (ver `docs/WHATSAPP-META.md`).

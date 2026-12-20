@@ -6,7 +6,6 @@
 
 import { closeDb } from "../src/api/db";
 import { crearSesion } from "../src/api/sessions.service";
-import { defaultShopId } from "../src/api/shops";
 
 const [phone, ...nameParts] = process.argv.slice(2);
 if (!phone || !/^3\d{9}$/.test(phone)) {
@@ -15,7 +14,7 @@ if (!phone || !/^3\d{9}$/.test(phone)) {
 }
 
 const webUrl = process.env.PUBLIC_WEB_URL ?? "http://localhost:5173";
-const { token, expiresAt } = await crearSesion(await defaultShopId(), { clientPhone: phone, clientName: nameParts.join(" ") || null });
+const { token, expiresAt } = await crearSesion({ clientPhone: phone, clientName: nameParts.join(" ") || null });
 console.log(`Enlace: ${webUrl}/reservar?t=${token}`);
 console.log(`Vence:  ${expiresAt.toLocaleString("es-CO", { timeZone: "America/Bogota" })}`);
 await closeDb();

@@ -160,43 +160,6 @@ describe("POST /webhook/whatsapp: mensajes", () => {
     expect(received).toHaveLength(0);
   });
 
-  test("estado con contactos sin wa_id (solo user_id, formato 2026) → se acepta sin quejarse", async () => {
-    const { app, received, logs, processed } = setup();
-    const p = textPayload("wamid.x", "x") as any;
-    delete p.entry[0].changes[0].value.messages;
-    p.entry[0].changes[0].value.contacts = [{ user_id: "US.123", profile: { name: "Mateo" } }];
-    p.entry[0].changes[0].value.statuses = [{ id: "wamid.mio", status: "sent", recipient_user_id: "US.123" }];
-    const done = processed();
-    expect((await postSigned(app, p)).status).toBe(200);
-    await done;
-    expect(received).toHaveLength(0);
-    expect(logs.join("\n")).not.toContain("no reconocido");
-  });
-
-  test("un cambio con forma rara no tumba a los demás del mismo aviso; el log dice qué campo, no los datos", async () => {
-    const { app, received, logs, processed } = setup();
-    const p = textPayload("wamid.ok", "hola") as any;
-    p.entry[0].changes.unshift({ field: "messages", value: { messages: [{ id: 123, from: "573009998877" }] } });
-    const done = processed();
-    await postSigned(app, p);
-    await done;
-    expect(received.map((m) => m.text)).toEqual(["hola"]);
-    const skip = logs.find((l) => l.includes("parte del aviso ignorada"))!;
-    expect(skip).toContain("value.messages.0.id");
-    expect(skip).not.toContain("573009998877");
-  });
-
-  test("mensaje sin 'from' (usuario con nombre de usuario, sin teléfono) → se ignora con un log", async () => {
-    const { app, received, logs, processed } = setup();
-    const p = textPayload("wamid.sinfrom", "hola") as any;
-    delete p.entry[0].changes[0].value.messages[0].from;
-    const done = processed();
-    await postSigned(app, p);
-    await done;
-    expect(received).toHaveLength(0);
-    expect(logs.some((l) => l.includes('sin "from"'))).toBe(true);
-  });
-
   test("Meta reenvía el mismo mensaje → se procesa UNA vez", async () => {
     const { app, received, logs, processed } = setup();
     let done = processed();
