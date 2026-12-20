@@ -124,3 +124,11 @@ Mientras el SaaS no reemplace la demo, hay dos versiones publicadas:
   - Ya puestas: `NODE_ENV`, `WHATSAPP_SIMULATOR=false`, `WHATSAPP_API_VERSION`, `GEMINI_MODEL`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`, `MEDIA_BUCKET`, `PUBLIC_WEB_URL`.
   - Secretos: `DATABASE_URL` (Neon `develop`), `GEMINI_API_KEY`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY` (botón *Generate* de Render), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
 - El webhook de Meta apunta a `https://filo-barber-saas-api.onrender.com/webhook/whatsapp` (ver `docs/WHATSAPP-META.md`).
+
+## 8. Límite de peticiones y `TRUST_PROXY`
+
+La API limita por IP y con un techo global las rutas caras (`/auth/*`, `/slots`, `/sessions/*`; ver `src/api/rate-limit.ts`). Para saber la IP del cliente cuenta los proxies desde la derecha del `X-Forwarded-For`: la variable **`TRUST_PROXY`** (por defecto `1`, el balanceador de Render).
+
+- Si la API se llama **directo** a Render, `1` es lo correcto.
+- Si pasa por los rewrites de Vercel (`/api/*`), puede haber **2** saltos (Vercel y Render): con `1` todos los visitantes parecerían tener la IP de Vercel y compartirían contador. Verifícalo después del deploy: desde dos redes distintas (por ejemplo wifi y datos del celular) pide 10 veces `https://filo-barber-saas.vercel.app/api/slots?...` y comprueba que la segunda red no recibe 429. Si pasa, pon `TRUST_PROXY=2` en Render (*Environment*) y guarda.
+- El límite vive en memoria: se reinicia cuando Render duerme o reinicia el servicio.

@@ -5,6 +5,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { LOCAL_UPLOADS_DIR } from "./storage";
 import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
 import { createPanelRouter } from "./panel.routes";
+import { rateLimit, type RateLimitConfig } from "./rate-limit";
 import { createRouter, type RouterOptions } from "./routes";
 
 export interface AppOptions extends RouterOptions {
@@ -14,13 +15,25 @@ export interface AppOptions extends RouterOptions {
   whatsappSimulator?: Router;
   /** Cuentas de dueño y panel (correo para "olvidé mi contraseña", dirección de la web). */
   auth?: AuthRouterOptions;
+  /**
+   * Límite de peticiones (SEC-02). Sin pasarlo usa los de producción, salvo con NODE_ENV=test (las pruebas
+   * hacen decenas de registros y logins desde la misma IP); las pruebas del límite pasan su propia configuración.
+   */
+  rateLimits?: RateLimitConfig | false;
+  /** Cuántos proxies hay delante (ver TRUST_PROXY en docs/DESPLIEGUE.md). Por defecto 1: el balanceador de Render. */
+  trustProxy?: number;
 }
 
 export function createApp(options: AppOptions = {}) {
   const app = express();
+  // req.ip sale del X-Forwarded-For contando desde la derecha: solo se confía en los N proxies propios.
+  app.set("trust proxy", options.trustProxy ?? (Number(process.env.TRUST_PROXY) || 1));
+  app.disable("x-powered-by");
   // El webhook va ANTES de express.json(): necesita el body crudo para verificar la firma de Meta.
   if (options.whatsappWebhook) app.use("/webhook/whatsapp", options.whatsappWebhook);
   if (options.whatsappSimulator) app.use("/dev/whatsapp", options.whatsappSimulator);
+  const limits = options.rateLimits ?? (process.env.NODE_ENV === "test" ? false : undefined);
+  if (limits !== false) app.use(rateLimit(limits));
   app.use(express.json()); // lee el body JSON de POST
 
   app.use(createRouter({ onSessionBooked: options.onSessionBooked }));

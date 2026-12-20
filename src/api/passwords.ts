@@ -11,9 +11,35 @@ const PARAMS = { N: 2 ** 15, r: 8, p: 1 };
 const KEY_LENGTH = 32;
 const MAX_MEMORY = 64 * 1024 * 1024; // el límite por defecto de Node (32 MB) se queda justo
 
+/**
+ * Máximo de scrypt a la vez (SEC-02): cada uno usa 32 MB. Sin tope, 20 logins simultáneos gastan 640 MB y tumban
+ * un servicio de 512 MB. Los demás esperan su turno en fila (unos 100 ms cada uno).
+ */
+export const MAX_CONCURRENT_SCRYPT = 2;
+let active = 0;
+const waiting: Array<() => void> = [];
+
+async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= MAX_CONCURRENT_SCRYPT) await new Promise<void>((resolve) => waiting.push(resolve)); // el turno se hereda: active no baja
+  else active++;
+  try {
+    return await fn();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else active--;
+  }
+}
+
+/** Para las pruebas: cuántos scrypt corren y cuántos esperan turno. */
+export const scryptLoad = () => ({ active, waiting: waiting.length });
+
 function scrypt(password: string, salt: Buffer, keyLength: number, options: ScryptOptions): Promise<Buffer> {
-  return new Promise((resolve, reject) =>
-    scryptCallback(password, salt, keyLength, options, (err, key) => (err ? reject(err) : resolve(key))),
+  return withSlot(
+    () =>
+      new Promise<Buffer>((resolve, reject) =>
+        scryptCallback(password, salt, keyLength, options, (err, key) => (err ? reject(err) : resolve(key))),
+      ),
   );
 }
 
