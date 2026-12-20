@@ -12,6 +12,12 @@ import { createWhatsAppClient } from "../src/whatsapp/client";
 import { createBookingNotifier } from "../src/whatsapp/confirmation";
 import { createWhatsAppSimulator, type SimEntry } from "../src/whatsapp/simulator";
 import { createWhatsAppWebhook } from "../src/whatsapp/webhook";
+import { filoShopId } from "./setup/shop";
+
+let SHOP: string; // la barbería de la demo ('filo')
+beforeAll(async () => {
+  SHOP = await filoShopId();
+});
 
 const SECRET = "secreto-del-simulador";
 const shop = { name: "Filo Barber Club", address: "Calle 30 # 8-15", hours: "Martes a sábado" };
@@ -32,8 +38,8 @@ function setup(webhookSecret = SECRET) {
     deliver: async (raw, signature) =>
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
-  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
-  const bot = createBot({ wa, createSession: crearSesion, webUrl: "http://web.test", shop, log: () => {} });
+  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
+  const bot = createBot({ wa, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
   const webhook = createWhatsAppWebhook({ verifyToken: "v", appSecret: webhookSecret, onMessage: bot, log: () => {} });
   app = createApp({
     whatsappWebhook: webhook,
@@ -108,14 +114,14 @@ test("A6: con tarjeta, la confirmación llega como imagen y el chat puede mostra
     deliver: async (raw, signature) =>
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
-  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIM", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
+  const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
   const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   app = createApp({
     whatsappSimulator: sim.router,
     onSessionBooked: createBookingNotifier({ wa, shop, renderCard: async () => fakePng, log: () => {} }),
   });
 
-  const { token } = await crearSesion({ clientPhone: "3001234567", clientName: "Mateo" });
+  const { token } = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
   await request(app)
     .post(`/sessions/${token}/appointments`)
     .send({ barberId: "carlos", serviceId: "corte", start: `${proximoMartes()}T10:00:00-05:00` })

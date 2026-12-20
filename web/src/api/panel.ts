@@ -1,0 +1,99 @@
+// API del panel del dueño: cuenta (/auth/*), agenda y barberos (/panel/api/shops/:slug/*).
+// Mismo cliente que la reserva: valida cada respuesta con el contrato compartido.
+
+import {
+  AgendaResponse,
+  ImageResponse,
+  WhatsAppStatus,
+  type ConnectWhatsAppBody,
+  type SetupBody,
+  OwnerResponse,
+  PanelAppointment,
+  PanelBarber,
+  PanelService,
+  ShopProfileResponse,
+  ScheduleChangeResponse,
+  SlotsResponse,
+  type HoursRange,
+  type LoginBody,
+  type NewBarberBody,
+  type NewServiceBody,
+  type PanelBookingBody,
+  type RegisterBody,
+  type TimeOffBody,
+  type UpdateBarberBody,
+  type UpdateServiceBody,
+  type UpdateShopProfileBody,
+} from "@contract";
+import { z } from "zod";
+import { request } from "./client";
+
+const Ok = z.object({ ok: z.literal(true), message: z.string() });
+const SetupDone = z.object({ setupDone: z.literal(true) });
+const post = (body?: unknown): RequestInit => ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const send = (method: "PUT" | "PATCH" | "DELETE", body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+const shop = (slug: string) => `/panel/api/shops/${encodeURIComponent(slug)}`;
+
+export const panelApi = {
+  me: () => request(OwnerResponse, "/auth/me"),
+  login: (body: LoginBody) => request(OwnerResponse, "/auth/login", post(body)),
+  register: (body: RegisterBody) => request(OwnerResponse, "/auth/register", post(body)),
+  logout: () => request(z.undefined(), "/auth/logout", post()),
+  forgot: (email: string) => request(Ok, "/auth/password/forgot", post({ email })),
+  reset: (token: string, password: string) => request(Ok, "/auth/password/reset", post({ token, password })),
+
+  agenda: (slug: string, from: string, to: string) =>
+    request(AgendaResponse, `${shop(slug)}/agenda?${new URLSearchParams({ from, to })}`),
+  slots: (slug: string, q: { barberId: string; serviceId: string; date: string }) =>
+    request(SlotsResponse, `${shop(slug)}/slots?${new URLSearchParams(q)}`),
+  create: (slug: string, body: PanelBookingBody) => request(PanelAppointment, `${shop(slug)}/appointments`, post(body)),
+  cancel: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/cancel`, post()),
+  noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
+
+  // Barberos (fase 4). Cambiar horario o agregar una ausencia devuelve las citas que quedan por fuera (conflicts).
+  barbers: (slug: string) => request(z.array(PanelBarber), `${shop(slug)}/barbers`),
+  createBarber: (slug: string, body: NewBarberBody) => request(PanelBarber, `${shop(slug)}/barbers`, post(body)),
+  updateBarber: (slug: string, id: string, body: UpdateBarberBody) =>
+    request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}`, send("PATCH", body)),
+  setHours: (slug: string, id: string, hours: HoursRange[]) =>
+    request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/hours`, send("PUT", { hours })),
+  addTimeOff: (slug: string, id: string, body: TimeOffBody) =>
+    request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off`, post(body)),
+  removeTimeOff: (slug: string, id: string, timeOffId: string) =>
+    request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off/${encodeURIComponent(timeOffId)}`, send("DELETE")),
+
+  // Servicios (fase 5a).
+  services: (slug: string) => request(z.array(PanelService), `${shop(slug)}/services`),
+  createService: (slug: string, body: NewServiceBody) => request(PanelService, `${shop(slug)}/services`, post(body)),
+  updateService: (slug: string, id: string, body: UpdateServiceBody) =>
+    request(PanelService, `${shop(slug)}/services/${encodeURIComponent(id)}`, send("PATCH", body)),
+
+  // Ajustes de la barbería (fase 5b).
+  profile: (slug: string) => request(ShopProfileResponse, `${shop(slug)}/profile`),
+  updateProfile: (slug: string, body: UpdateShopProfileBody) => request(ShopProfileResponse, `${shop(slug)}/profile`, send("PATCH", body)),
+
+  // Fotos y logo (fase 5c): la imagen va cruda en el body (ya achicada en el navegador, panel/image.ts).
+  uploadImage: (slug: string, path: ImagePath, image: Blob) =>
+    request(ImageResponse, `${shop(slug)}${path}`, { method: "PUT", body: image, headers: { "Content-Type": image.type } }),
+  removeImage: (slug: string, path: ImagePath) => request(ImageResponse, `${shop(slug)}${path}`, send("DELETE")),
+
+  // WhatsApp de la barbería (fase 6a). El token va de ida, nunca de vuelta.
+  whatsapp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`),
+  connectWhatsApp: (slug: string, body: ConnectWhatsAppBody) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("PUT", body)),
+  disconnectWhatsApp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("DELETE")),
+
+  // Alta guiada de una barbería nueva (fase 7a).
+  setup: (slug: string, body: SetupBody) => request(SetupDone, `${shop(slug)}/setup`, post(body)),
+  skipSetup: (slug: string) => request(SetupDone, `${shop(slug)}/setup/skip`, post()),
+};
+
+/** Dónde va cada imagen: foto de un barbero, imagen de un servicio o logo de la barbería. */
+export type ImagePath = `/barbers/${string}/photo` | `/services/${string}/image` | "/profile/logo";
+export const imagePath = {
+  barber: (id: string): ImagePath => `/barbers/${encodeURIComponent(id)}/photo`,
+  service: (id: string): ImagePath => `/services/${encodeURIComponent(id)}/image`,
+  logo: "/profile/logo" as ImagePath,
+};

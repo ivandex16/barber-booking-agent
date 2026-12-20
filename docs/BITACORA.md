@@ -701,10 +701,351 @@ Guía paso a paso en [`DESPLIEGUE.md`](./DESPLIEGUE.md). Neon (Postgres) + Rende
 
 ---
 
+## SaaS · Fase 1a: barberías (rama `feat/saas-shops`)
+
+Primera rama del plan SaaS ([`PLAN-SAAS.md`](../PLAN-SAAS.md)). Sale de `develop`; `main` (la demo) no cambia.
+
+**Qué se hizo**
+
+- `db/04-shops.sql`: tabla `shops` (slug, nombre, zona horaria, contador de citas). Todo lo existente pasa a la barbería `filo`.
+  - `shop_id` obligatorio en `barbers`, `services`, `appointments` y `booking_sessions`.
+  - Llaves compuestas `(shop_id, id)`: cada barbería puede tener su `carlos` y su `A001`. Las llaves foráneas incluyen `shop_id`, así una cita **no puede** apuntar al barbero de otra barbería (lo impide Postgres, error 23503).
+  - Id de cita por barbería: un trigger toma el siguiente número de `shops.appointment_seq` (adiós a la secuencia global). El `UPDATE` bloquea la fila de la barbería un instante, así dos reservas simultáneas no repiten número.
+  - El `EXCLUDE` anti-cruce ahora es `(shop_id, barber_id, horario)`.
+- Código: todas las funciones de `db.ts`, `booking.service.ts`, `catalog.service.ts` y `sessions.service.ts` reciben `shopId` y todas las consultas filtran por `shop_id`. Herramientas del agente, MCP y scripts igual.
+- `src/api/shops.ts`: buscar barbería por slug y la barbería por defecto (`DEFAULT_SHOP_SLUG`, `filo`), guardada en memoria.
+- API: `?shop=<slug>` en las rutas públicas (404 `SHOP_NOT_FOUND` si no existe). Las sesiones no lo necesitan: el enlace guarda su barbería y solo reserva en ella.
+- `schemas.ts`: `BarberId`/`ServiceId` dejaron de ser `z.enum([...])` fijos (era deuda técnica): ahora Zod revisa la **forma** (slug) y si existe en esa barbería lo decide el servicio (`NOT_FOUND`).
+- WhatsApp, agente y MCP atienden la barbería por defecto hasta la fase 6.
+- Neon: rama `develop` (copia de producción) con la migración 04 aplicada. La demo de `main` sigue con su base intacta.
+
+**Pruebas:** `tests/shops.test.ts` crea una segunda barbería ("Norte") con su propio `carlos` y `corte`: catálogo separado, mismo barbero y hora en las dos sin cruce, numeración A001 en cada una (también con reservas simultáneas), un barbero de Filo no sirve en Norte, mis citas/cancelar no cruzan de barbería, la llave foránea lo impide en la base, un enlace de Norte reserva en Norte, y la API con `?shop=`. Las pruebas existentes se adaptaron (reciben la barbería `filo`).
+
+**Para tu base local (Docker):** la migración 04 no corre sola en un volumen que ya existe. Lo más simple: `docker compose down -v && docker compose up -d` (borra las citas de prueba locales y crea todo de nuevo con 01–04).
+
+**Siguiente:** `feat/saas-rls` — Row Level Security para que, aunque una consulta olvide el `WHERE shop_id`, la base no devuelva filas de otra barbería.
+
+---
+
+## SaaS · Fase 1b: Row Level Security (rama `feat/saas-rls`)
+
+**Por qué hacía falta un rol nuevo.** En Neon, el usuario de la base (`neondb_owner`) tiene `BYPASSRLS`, y además es el dueño de las tablas: las políticas no le aplican. Si la API siguiera consultando con él, RLS no protegería nada.
+
+**Qué se hizo**
+
+- `db/05-rls.sql`:
+  - Rol `app_user` (`NOLOGIN`, sin `BYPASSRLS`, no es dueño de nada) con permisos solo sobre las tablas de datos. El usuario de la API puede cambiar a ese rol (`GRANT app_user TO CURRENT_USER`).
+  - `current_shop_id()`: lee `app.shop_id` de la transacción (NULL si no está).
+  - RLS activado en `barbers`, `services`, `appointments` y `booking_sessions` con la política `shop_isolation`: `USING` (qué filas se ven) y `WITH CHECK` (qué filas se pueden escribir).
+- `withShop(shopId, fn)` en `db.ts`: abre una transacción, `SET LOCAL ROLE app_user` y `set_config('app.shop_id', shopId, true)`, corre `fn`, y COMMIT (o ROLLBACK si algo lanza un error). Todas las funciones de datos de una barbería pasan por aquí.
+- Sesiones: la única consulta fuera de RLS es "¿de qué barbería es este token?" (`sessionShop`); el resto de leer y usar el enlace corre dentro de `withShop` con la barbería del enlace.
+- Neon (rama `develop`): migración 05 aplicada y probada (con `app_user` y sin barbería se ven 0 barberos; con Filo, 3).
+
+**Decisiones**
+
+- **Todo `LOCAL` a la transacción:** el pooler de Neon (PgBouncer en modo transacción) reparte cada transacción en una conexión distinta. Un `SET ROLE` de sesión se perdería o, peor, se le quedaría a la petición de otra barbería.
+- **Falla cerrado:** sin `app.shop_id`, las políticas comparan con NULL y no devuelven nada.
+- **Una sola ida a Postgres** para abrir la transacción: `BEGIN; SET LOCAL ROLE …; SELECT set_config(…)` va en un texto. Por eso el `shopId` se valida como uuid antes de meterlo.
+- **Las migraciones, la limpieza de la demo y las pruebas** siguen como dueño de las tablas (sin RLS), igual que cualquier tarea de administración.
+- **Límite honesto:** RLS protege de olvidos en el código, no de alguien que ya puede ejecutar SQL arbitrario con el usuario dueño (podría hacer `RESET ROLE`). Contra eso están las consultas parametrizadas y no exponer ese usuario.
+
+**Pruebas:** `tests/rls.test.ts` escribe a propósito consultas **sin** `WHERE shop_id`: SELECT, UPDATE y DELETE solo tocan la barbería de la transacción; escribir o mover filas a otra barbería da 42501; ROLLBACK si algo falla; falla cerrado sin barbería; `shopId` que no es uuid se rechaza; la conexión vuelve limpia al Pool; el flujo con enlace y reservas simultáneas funciona. Más una **prueba de arquitectura**: si alguien agrega un `pool.query` fuera de las funciones permitidas, falla.
+
+**Para tu base local (Docker):** igual que con la 04, `docker compose down -v && docker compose up -d`.
+
+---
+
+## SaaS · Fase 2: cuentas de dueño (rama `feat/saas-auth`)
+
+**Qué se hizo** (solo la API; las pantallas del panel llegan con la fase 3)
+
+- `db/06-auth.sql`: `owners` (correo en minúsculas y único, hash scrypt), `shop_members` (dueño ↔ barbería, rol `owner`/`staff`), `owner_sessions` y `password_resets` (solo el SHA-256 del token), `login_failures`. Sin RLS: un dueño puede tener varias barberías; solo las usa `auth.service.ts`.
+- `src/api/passwords.ts`: scrypt de Node (N=2^15, r=8 → 32 MB, cabe en Render gratis), sal por contraseña, parámetros guardados en el hash (se pueden subir después), comparación en tiempo constante.
+- `src/api/auth.service.ts` + `auth.routes.ts`:
+  - `POST /auth/register` crea dueño + barbería (slug libre: `barberia-norte`, `barberia-norte-2`…) en una transacción y abre sesión.
+  - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
+  - `POST /auth/password/forgot` y `/reset`: enlace de un solo uso (1 h); al usarlo se cierran **todas** las sesiones.
+  - Middlewares `requireOwner` (sesión) y `requireShop` (la barbería `:slug` debe ser del dueño). Ruta base del panel: `GET /panel/api/shops/:slug`.
+- `src/api/cookies.ts` (leer/escribir cookies, HTTPS detrás de proxy) y `src/api/mailer.ts` (sin proveedor todavía: en desarrollo el correo sale en la consola; en producción no, porque llevaría un enlace secreto a los logs).
+- `scripts/create-owner.ts` (`npm run owner:create`): hace dueño de una barbería que ya existe (ej. `filo`).
+- Contrato: `RegisterBody`, `LoginBody`, `ForgotPasswordBody`, `ResetPasswordBody`, `OwnerResponse` en `contract.ts` (la web del panel los importará).
+- Neon `develop`: migración 06 aplicada.
+
+**Decisiones de seguridad**
+
+| Riesgo | Cuidado |
+|---|---|
+| Robo de la base | Contraseñas con scrypt + sal; sesiones y enlaces guardados como SHA-256 (con la base no se pueden usar) |
+| Adivinar contraseñas | 5 fallos por correo cada 15 min → 429 con `Retry-After`; pasado el límite ni la correcta entra |
+| Saber qué correos tienen cuenta | Login: mismo error y mismo tiempo (scrypt contra un hash falso si el correo no existe). "Olvidé": misma respuesta siempre |
+| Robo de la cookie con JavaScript (XSS) | `HttpOnly` |
+| Otro sitio usando la sesión (CSRF) | `SameSite=Lax` + las rutas solo aceptan JSON |
+| Cookie copiada | Logout borra la sesión en la base: la copia deja de servir |
+| Ver otra barbería en el panel | La barbería sale de `shop_members` del dueño; si no es suya, 404 (no revela que existe) |
+
+**Límites conocidos:** el registro sí dice si el correo ya existe (409), como casi todos los sitios; el bloqueo por correo permite que alguien bloquee 15 min a un dueño a propósito (preferible a permitir adivinar). Límite por IP queda para cuando se configure `trust proxy` con los saltos exactos de Vercel → Render.
+
+**Pruebas:** `tests/auth.test.ts` (18): hash y sal, slug, registro y contrato, correo repetido con mayúsculas, validaciones, slugs repetidos, nada en claro en la base, login (mayúsculas, misma respuesta para correo inexistente, bloqueo tras 5 fallos y otro correo sin afectar, éxito borra fallos), sesión inventada/vencida/cerrada (cookie copiada), `Secure` tras HTTPS, panel solo de mis barberías, olvidé/restablecer (misma respuesta, un solo uso, cierra sesiones, vencido).
+
+**Para tu base local (Docker):** `docker compose down -v && docker compose up -d`, y luego, para quedar como dueño de Filo:
+`$env:OWNER_PASSWORD="…"`, luego `npx tsx --env-file-if-exists=.env scripts/create-owner.ts --shop filo --email tu@correo.com --name "Tu Nombre"` y al final `Remove-Item Env:OWNER_PASSWORD` (una línea a la vez; en PowerShell `npm run owner:create -- …` falla porque se come el `--`).
+
+---
+
+## SaaS · Fase 3: panel con la agenda (rama `feat/saas-panel-agenda`)
+
+Primera parte del SaaS que se ve en el navegador.
+
+**API** (`src/api/panel.routes.ts`, todas con `requireOwner` + `requireShop` y RLS debajo)
+
+- `GET /panel/api/shops/:slug/agenda?from&to`: barberos, servicios, horario y citas (todas, de cualquier estado) del rango; máximo 31 días.
+- `GET …/slots`: horas libres para crear una cita.
+- `POST …/appointments`: cita creada por el dueño (cliente que llama o llega). Las **mismas** reglas que una reserva del cliente (horario, pasado, cruces).
+- `POST …/appointments/:id/cancel` y `…/no-show`.
+- `db/07-panel.sql`: estado `no_show` ("no vino") e índice `(shop_id, start_at)` para leer la agenda por rango.
+- "No vino" solo si la cita está activa y **ya empezó** (antes, el cliente todavía puede llegar → 422 `NOT_STARTED`). Una cita "no vino" ya no se cancela.
+
+**Web** (`web/src/panel/`, `web/src/router.tsx`)
+
+- **TanStack Router** (rutas en código, con tipos): `/` y `/reservar` siguen siendo la reserva del cliente; el panel vive en `/panel/…`:
+  - `/panel/entrar` (con `?next=` para volver), `/panel/registro`, `/panel/olvide`, `/panel/restablecer?t=…`.
+  - `/panel` lleva a la agenda de tu primera barbería; `/panel/:slug/agenda?dia=…&vista=semana` (el día y la vista van en la URL: atrás del navegador y enlaces funcionan).
+- **Agenda del día:** una columna por barbero con línea de tiempo (1 min = 1,4 px), citas en su hora y duración, colores por estado, "No trabaja" si el barbero no trabaja ese día, línea roja de la hora actual. En el celular las columnas se deslizan de lado y la hora queda fija.
+- **Semana:** un bloque por día con sus citas; tocar el día abre su vista.
+- **Detalle de la cita:** llamar, WhatsApp, "No vino", cancelar (con confirmación).
+- **Nueva cita:** barbero, servicio, día, horas libres reales (de la API) y datos del cliente.
+- Resumen arriba: citas activas y lo que se espera cobrar. La agenda se refresca sola cada minuto (llegan reservas de WhatsApp y de la web).
+- Al salir se limpia toda la caché del navegador: otro dueño en el mismo equipo no ve nada del anterior.
+- Validación con el **mismo** contrato de la API (`RegisterBody`, `PanelBookingBody`): los errores salen antes de ir al servidor.
+
+**Pruebas:** `tests/panel.test.ts` (7): sin sesión 401 y barbería ajena 404; la agenda trae solo el rango y solo mi barbería (y cumple el contrato); rango inválido 400; crear (ocupa la hora, cruce 409, pasado 422); cancelar (y otra vez 409); "no vino" antes de la hora 422 y después OK; el dueño de Norte no puede cancelar la A001 de Filo. La web pasa `tsc` y `vite build`.
+
+**Neon `develop`:** migración 07 aplicada.
+
+---
+
+## SaaS · Fase 4a: horario por barbero y ausencias (rama `feat/saas-barber-hours`)
+
+Hasta aquí todos los barberos tenían el mismo horario fijo (9:00–19:00, escrito en el código) y solo cambiaban los días. Ahora cada barbero tiene el suyo.
+
+**Base de datos** (`db/08-schedules.sql`)
+
+- `barber_hours`: tramos por día de la semana (`weekday`, `start_min`, `end_min`). Varios por día: 9–12 y 14–19 deja el almuerzo libre. Un `EXCLUDE` con `int4range` impide que dos tramos del mismo día se pisen (9–12 y 12–15 sí se puede).
+- `barber_time_off`: ausencias con fecha y hora (vacaciones, médico, "salgo temprano"), con motivo opcional.
+- `barbers.active`: un barbero desactivado no se ofrece, pero conserva su historial.
+- `work_days` desaparece: se migró a tramos de 9:00–19:00 (la demo queda igual) y los días se calculan de `barber_hours`. El horario de la barbería (catálogo, agenda) también se calcula: el primer tramo y el último de todos los barberos activos.
+- Las dos tablas nuevas tienen RLS como el resto.
+
+**Disponibilidad nueva** (`booking.service.ts`): horas libres = tramos del barbero ese día − ausencias − citas. La misma regla para la web, WhatsApp, el MCP y el panel. Mensajes claros: "no trabaja ese día", "la cita debe quedar completa dentro de ese horario", "no está disponible a esa hora (ausencia)".
+
+**API del panel** (`src/api/barbers.service.ts`, en `panel.routes.ts`; cambiar algo exige rol `owner`, un `staff` solo ve):
+
+- `GET …/barbers`: todos (activos e inactivos), con horario, ausencias pendientes y cuántas citas tienen por delante.
+- `POST …/barbers {name, specialty?}`: el id sale del nombre (`carlos`, y si existe `carlos-2`). Arranca con martes a sábado 9–19.
+- `PATCH …/barbers/:id {name?, specialty?, active?}`: no deja desactivar con citas por delante (409 `HAS_UPCOMING`).
+- `PUT …/barbers/:id/hours {hours:[{weekday,start,end}]}`: reemplaza la semana completa; rechaza tramos pisados (400). Si quedan citas por fuera **no las cancela**: las devuelve en `conflicts` para que el dueño avise.
+- `POST …/barbers/:id/time-off` y `DELETE …/barbers/:id/time-off/:timeOffId`: igual, la ausencia devuelve las citas que caen dentro.
+- La agenda trae además `hours` y `active` de cada barbero y las ausencias del rango (`timeOff`), para pintarlas en la fase 4b.
+
+**Agente:** cada barbero llega al prompt con su horario en texto ("martes a sábado de 9:00 a 19:00"); si hay dos con el mismo nombre, pregunta cuál.
+
+**Pruebas:** `tests/schedules.test.ts` (12): día partido, día sin tramos, tramos pisados en la base, catálogo derivado, ausencias, barbero inactivo y la API (404 a otro dueño, `carlos-2`, staff 403, conflictos al cambiar horario y al agregar ausencia, 409 al desactivar, borrar ausencia). Las pruebas que creaban barberos con `work_days` usan ahora `seedBarber` (`tests/setup/shop.ts`).
+
+---
+
+## SaaS · Fase 4b: pantallas de barberos (rama `feat/saas-panel-barbers`)
+
+Lo de la 4a, ahora manejable desde el panel.
+
+- **Pestañas del panel:** Agenda / Barberos. La cabecera (barbería, cambiar de barbería, salir) y la revisión de sesión salieron a `PanelFrame.tsx`, compartido por las dos páginas.
+- **`/panel/:slug/barberos`:** tarjeta por barbero con su horario resumido ("Mar a sáb 9–19"), próxima ausencia, citas por delante y "Inactivo". Botón "+ Agregar barbero".
+- **Nuevo barbero:** nombre y especialidad. Si ya hay uno con el mismo nombre avisa (sin bloquear) que agregue apellido o apodo. Al crearlo se abre su horario.
+- **Hoja del barbero**, tres pestañas:
+  - *Horario:* lunes a domingo, casilla "trabaja", varios tramos por día (hasta 4), "Copiar a los demás días". Valida antes de enviar (tramos pisados, fin antes del inicio).
+  - *Ausencias:* lista de próximas, "Quitar", y nueva ausencia por días completos o por horas, con motivo.
+  - *Datos:* nombre, especialidad y activar/desactivar (deshabilitado si tiene citas por delante, con la explicación).
+  - Si un cambio deja citas por fuera, aparece la lista con "Llamar" en vez de cancelarlas.
+- **Agenda del día:** cada columna en gris donde el barbero no atiende (incluye el almuerzo) y con rayas "Ausente · motivo" en sus ausencias. Un barbero inactivo con citas viejas aparece marcado "Inactivo".
+- **Nueva cita:** solo ofrece barberos activos.
+- Un empleado (`staff`) ve todo en solo lectura.
+
+**Cómo se comprobó:** `tsc` y `vite build` de la web; las ayudas de `panel/schedule.ts` (resumen de la semana, validación, texto de ausencias) probadas a mano con casos de día partido, domingo y ausencias de varios días.
+
+**Deuda saldada:** el comando de PowerShell para `create-owner` (BITACORA y comentario del script) ahora usa `npx tsx …` en líneas separadas.
+
+---
+
+## Panel: rediseño con Stitch (rama `feat/panel-redesign`)
+
+El panel funcionaba pero se veía muy simple. Se diseñó en **Google Stitch** (22 pantallas: computador y celular) y se pasó a React + Tailwind sin tocar la API ni la lógica.
+
+- **Referencia:** `design/stitch/stitch_filo_barber_club_admin/` (un `code.html` por pantalla y `filo_barber_club_design_system.md`). El zip y las fotos de ejemplo no se suben (`.gitignore`).
+- **Tema del panel:** siempre negro y dorado (`data-theme="oro"` + clase `.panel`), sea cual sea el tema de la reserva. Tokens nuevos para fondos de estado: `accent-container`, `success-container`, `danger-container` (y su texto).
+- **Estructura:** en computador, menú lateral fijo (marca, barbería, Inicio/Agenda/Barberos, usuario y salir). En celular, barra arriba y pestañas abajo (Inicio, Agenda, Barberos, Más). Íconos: `lucide-react`.
+- **Inicio (nuevo, `/panel/:slug/inicio`):** citas de hoy, ingresos esperados, ocupación (minutos reservados ÷ minutos que atienden los barberos, sin ausencias), "no vino" de la semana, próximas citas, barras de la semana y el equipo de hoy. Todo se calcula en la web con la agenda de la semana (`panel/metrics.ts`), sin endpoint nuevo.
+- **Agenda:** cabecera con fecha (abre el calendario), resumen y Día/Semana; vista del día como tabla por barbero con "Pausa" y "No laboral", rayas en ausencias, colores por estado; semana en siete columnas.
+- **Detalle de cita:** panel a la derecha en computador, hoja desde abajo en el celular.
+- **Barberos:** tarjetas en cuadrícula; cada barbero tiene su **página** (`/panel/:slug/barberos/:id?tab=horario|ausencias|datos`) con interruptores por día, bloques, vista de la semana en barras y avisos de citas en conflicto.
+- **Cuenta:** entrar, registro, olvidé y restablecer en una tarjeta centrada con la marca.
+- Componentes base en `panel/ui.tsx`: `Button`, `Field`, `Select`, `Badge`, `Avatar` (iniciales hasta que haya fotos), `Toggle`, `Card`, `Segmented`, `Sheet`, `Empty`, `Skeleton`.
+
+**Cómo se comprobó:** `tsc` y `vite build`; capturas de todas las pantallas (computador 1440 px y celular 390 px) con datos de prueba.
+
+---
+
+## SaaS · Fase 5a: servicios desde el panel (rama `feat/saas-services`)
+
+**Base de datos** (`db/09-services.sql`)
+
+- `services.active`: un servicio desactivado no se ofrece, pero las citas que lo usaron se conservan. Límites en la base: nombre de 2 a 60, descripción hasta 200, duración en múltiplos de 5 y hasta 8 horas.
+- `barber_services`: qué barberos hacen cada servicio (antes todos hacían todo). La migración asigna todos a todos, así la demo queda igual. Con RLS.
+- `appointments.price_cop`: el precio se **guarda en la cita** al reservar (trigger `appointments_set_price`). Si el dueño sube el precio, las citas ya hechas siguen mostrando lo que se cobró. Antes el precio salía del servicio con un JOIN y cambiaba hacia atrás.
+
+**Reglas** (`booking.service.ts`): para listar horas o reservar, el barbero y el servicio tienen que estar activos y el barbero tiene que hacer ese servicio; si no, `NOT_OFFERED` (422): "Luis no hace Barba. Elige otro servicio u otro barbero." Misma regla para la web, WhatsApp, el MCP y el panel.
+
+**API del panel** (`src/api/services.service.ts`; cambiar solo con rol `owner`):
+
+- `GET …/services`: todos, con quién los hace y cuántas citas tienen por delante.
+- `POST …/services {name, description?, durationMin, priceCOP, barberIds?}`: id del nombre (`corte`, `corte-2`); sin `barberIds`, lo hacen todos los activos.
+- `PATCH …/services/:id`: nombre, descripción, duración, precio, activo y barberos. No toca citas ya agendadas.
+- `PATCH …/barbers/:id {serviceIds}`: los servicios de un barbero, desde su página. Un barbero nuevo hace todos los servicios activos.
+
+**Catálogo, agente y web**
+
+- El catálogo trae `serviceIds` por barbero y solo servicios activos; la web de reservas solo ofrece al barbero lo que hace (y si cambia de barbero, vuelve a pedir el servicio).
+- El agente recibe "hace: corte, barba" por barbero y la regla de no ofrecer otros.
+- **Panel:** sección **Servicios** (en el celular, dentro de "Más") con tarjetas y una hoja para crear o editar (duraciones rápidas, precio con vista en pesos, quién lo hace, se ofrece sí/no). En la página del barbero, pestaña Datos, "Servicios que hace". "Nueva cita" solo muestra los servicios del barbero elegido.
+
+**Pruebas:** `tests/services.test.ts` (9): NOT_OFFERED en horas y en reserva, catálogo y agente por barbero, servicio inactivo, precio guardado en la cita, API (404 a otro dueño, crear con id libre, validaciones, editar y desactivar sin perder citas, staff 403, servicios desde el barbero). Helper `seedService` en `tests/setup/shop.ts`. Suite completa en verde; web con `tsc`, `vite build` y capturas.
+
+**Combos** (`db/10-service-components.sql`): un servicio puede decir qué incluye ("Corte + barba" → Corte y Barba; un solo nivel, un combo no incluye otro combo). No cambia ninguna regla de reserva: sirve para avisar. Si en la página del barbero apagas "Barba" y él hace "Corte + barba", el panel pregunta "¿Se lo quitas también?". En la hoja del servicio se marca "¿Es un combo?" y, si le quitas un barbero a una parte, te recuerda el combo que sigue haciendo. Prueba nueva en `tests/services.test.ts` (combos válidos y prohibidos).
+
+**Neon `develop`:** migraciones 09 (9 asignaciones, ninguna cita sin precio) y 10 (Corte + barba = Corte + Barba) aplicadas.
+
+---
+
+## SaaS · Fase 5b: datos y marca de la barbería (rama `feat/saas-shop-profile`)
+
+Antes el nombre, la dirección y el horario de la barbería vivían en el código de la web (`config.ts`) y en variables del bot (`BARBERSHOP_*`). Ahora cada barbería los edita en **Ajustes**.
+
+**Base de datos** (`db/11-shop-profile.sql`): columnas nuevas en `shops` (dirección, enlace de Maps, teléfono, WhatsApp, Instagram, TikTok, "sobre nosotros", horario en palabras y tema), cada una con su CHECK. `shops` sigue sin RLS (son datos públicos); `app_user` solo puede hacer UPDATE de esas columnas, nunca del slug ni del contador.
+
+**API**
+
+- `GET /shop?shop=<slug>`: perfil público. El horario (`hoursText`) es el que escribió el dueño o, si está vacío, se arma con los barberos activos: por día, del primero que abre al último que cierra ("Martes a sábado de 9:00 a 19:00; domingo de 8:00 a 12:00").
+- `GET /sessions/:token` trae ahora `shop`: la web sabe de qué barbería es el enlace y pide **su** catálogo y **sus** horas (`/catalog?shop=…`, `/slots?shop=…`). Antes siempre pedía los de la barbería por defecto: con dos barberías, un enlace de Norte habría mostrado los barberos de Filo.
+- Panel: `GET/PATCH …/profile` (cambiar solo `owner`). Validación en el contrato: teléfonos de 10 dígitos, redes sin @ (se quita sola), Maps con https, texto vacío = borrar el dato.
+
+**Bot de WhatsApp**: lee el perfil de la barbería por defecto en cada mensaje (`shop` puede ser una función: `ShopSource`), así "Ver ubicación", el saludo y la confirmación usan lo de Ajustes sin reiniciar. Las variables `BARBERSHOP_*` quedan de respaldo si falta algún dato o no hay base de datos.
+
+**Web**
+
+- Panel: sección **Ajustes** (en el celular, dentro de "Más"): tu barbería, ubicación, contacto y redes, horario en palabras, **colores de tu web** (los cinco temas con vista previa real) y un resumen "Así te ven".
+- Reserva del cliente: la barra de arriba muestra el nombre de la barbería del enlace, se aplica su tema (salvo `?theme=` para vistas previas) y la pantalla final muestra la dirección con "Cómo llegar".
+
+**Pruebas:** `tests/profile.test.ts` (6): perfil público y horario armado, horario que sigue a los barberos, la sesión trae su barbería, el dueño edita (redes, borrar con vacío, nombre en `/auth/me`), validaciones, staff 403 y otro dueño 404. Suite completa en verde; web `tsc`, `vite build` y capturas.
+
+**Neon `develop`:** migración 11 aplicada.
+
+---
+
+## Panel: avisos al guardar (rama `feat/panel-feedback`)
+
+Antes cada pantalla mostraba (o no) su propio "guardado" en línea, y los errores del servidor salían en rojo dentro del formulario. Ahora todo el panel avisa igual.
+
+- **Avisos flotantes** (`web/src/toast.tsx`): verde para "guardado", amarillo para "guardado pero ojo" (ej. "Horario guardado, con 2 citas por fuera del horario"), rojo para errores con el motivo que da la API. Abajo a la derecha en computador, arriba en el celular (abajo están las pestañas). Se cierran solos (4 s; los errores 7 s), con una barra que muestra cuánto falta; con el mouse encima se pausan. `role="status"` / `role="alert"` para lectores de pantalla.
+- **Conectados una sola vez** (`web/src/feedback.ts`): cada acción del panel declara en su `meta` qué avisar y la caché de TanStack Query (`MutationCache`) lo muestra. Ninguna pantalla tiene que acordarse de avisar.
+- **Botones con estado de carga**: spinner y texto ("Guardando…", "Agendando…", "Entrando…") mientras la API responde; no se puede tocar dos veces.
+- Los errores de validación del formulario (antes de ir al servidor) siguen en línea, junto al campo. Los del servidor van en el aviso.
+- Mensaje claro si la respuesta de la API no tiene la forma esperada (web y API de versiones distintas) en vez de "revisa tu internet".
+
+---
+
+## Fase 5c: fotos y logo (rama `feat/saas-photos`)
+
+El dueño sube la foto de cada barbero, la imagen de cada servicio y el logo de la barbería desde el panel.
+
+- **Dónde viven** (`src/api/storage.ts`): en producción, **Neon Object Storage** (habla S3; bucket `media` de lectura pública en `develop`). En desarrollo, sin llaves, en la carpeta `uploads/` (ignorada por git) que la API sirve en `/uploads`. En las pruebas, en memoria.
+- **Sin el SDK de AWS**: la firma S3 (Signature V4) está en `src/api/s3sign.ts`, ~60 líneas, probada contra el ejemplo oficial de AWS. Nada nuevo que instalar.
+- **La web achica antes de subir** (`web/src/panel/image.ts`): fotos a JPEG de 800 px (~80 KB), logo a PNG de 512 px (conserva la transparencia). La API acepta hasta 1 MB y revisa los **bytes** del archivo (JPEG/PNG/WebP), no lo que dice el navegador.
+- **Rutas** (solo el dueño): `PUT|DELETE …/barbers/:id/photo`, `…/services/:id/image`, `…/profile/logo`. Cada foto nueva tiene otra URL (`<shop>/barbers/luis-<aleatorio>.jpg`) y la vieja se borra: nada de cachés mostrando la anterior.
+- **Panel**: tarjeta "Foto" en Datos del barbero, imagen en la ficha del servicio, logo en Ajustes. Se ve la foto al instante con "Subiendo…" encima, y el aviso verde o rojo al terminar. Las fotos salen en la lista de barberos, la agenda, Inicio y el logo junto al nombre de la barbería (panel y web de reservas).
+- **Tarjeta de WhatsApp**: usa la foto subida del barbero (`barberPhotoUrl` en la cita). Si no hay, o es de la demo, sigue la de `assets/card/barbers/` por nombre.
+- Migración `db/12-media.sql`: `shops.logo_url` y largo máximo de las URLs.
+
+**Neon `develop`:** migración 12 aplicada. Falta crear las llaves de storage y ponerlas en `.env` / Render (ver `.env.example`).
+
+---
+
+## Fase 6a: WhatsApp por barbería (rama `feat/saas-whatsapp-shops`)
+
+Antes, todo mensaje de WhatsApp se atendía como si fuera de la barbería por defecto. Ahora cada barbería tiene su número y su bot.
+
+- **Tabla `shop_whatsapp`** (`db/13-shop-whatsapp.sql`): barbería, Phone number ID (único: un número no puede estar en dos barberías), número visible, nombre verificado y el **token cifrado**. Sin RLS a propósito (el webhook busca el número antes de saber la barbería) y sin permisos para `app_user`.
+- **Token cifrado** (`src/api/secrets.ts`): AES-256-GCM con la llave `WHATSAPP_TOKEN_KEY`. Si alguien altera lo guardado, no se puede leer. El token nunca vuelve al navegador.
+- **Panel → Ajustes → WhatsApp**: el dueño pega Phone number ID y token; la API le pregunta a Meta si sirven antes de guardar ("Verificando con Meta…") y muestra el número y el nombre verificado. Cambiar o desconectar con confirmación.
+- **Un bot por número** (`src/whatsapp/setup.ts`): cada mensaje trae `metadata.phone_number_id`; con eso se busca la barbería y se usa su bot (sus barberos, sus datos, su memoria de conversaciones, su agente con su `shopId`). Número desconocido → se ignora (log).
+- **Confirmación de reservas web**: sale del número de la barbería del enlace. Si esa barbería no tiene WhatsApp, no se envía (log).
+- **La demo sigue igual**: el número de las variables (`WHATSAPP_PHONE_NUMBER_ID` + `WHATSAPP_TOKEN`) atiende a la barbería por defecto.
+- **Simulador**: `/dev/whatsapp?shop=norte` le escribe al "número" de otra barbería.
+- Pruebas: `tests/whatsapp.shops.test.ts` (12).
+
+**Neon `develop`:** migración 13 aplicada.
+
+---
+
+## Webhook: avisos de Meta que no se entendían (rama `fix/webhook-statuses`)
+
+En Render, después de cada respuesta del bot salían líneas `[webhook] cuerpo no reconocido: ignorado`: los avisos de estado ("enviado", "entregado") de Meta traen ahora contactos sin `wa_id` (solo `user_id`), y el esquema los rechazaba enteros.
+
+- `src/whatsapp/inbound.ts`: cada cambio del aviso se valida por separado (uno raro no tumba a los demás); `wa_id` y `from` son opcionales; un mensaje sin `from` se ignora con un log.
+- `src/whatsapp/webhook.ts`: cuando algo no se entiende, el log dice **qué campo** falló (nunca los valores, que pueden traer teléfonos).
+- 3 pruebas nuevas en `tests/whatsapp.webhook.test.ts`.
+
+---
+
+## Fase 7a: alta guiada de una barbería nueva (rama `feat/saas-onboarding`)
+
+Antes, al registrarse quedaba una barbería vacía (sin barberos, servicios ni horario) y había que ir pantalla por pantalla. Ahora el registro lleva a un asistente de bienvenida.
+
+- **`/panel/:slug/bienvenida`** (`web/src/panel/SetupPage.tsx`): 4 pasos cortos — tu barbería (dirección, WhatsApp, colores), tu equipo (arranca con el nombre del dueño), servicios (5 plantillas comunes con duración y precio editables, más "otro servicio") y horario (días + apertura/cierre). Resumen al final y pantalla de "¡lista!" con los siguientes pasos (conectar WhatsApp, ver la agenda). "Lo configuro después" lo salta.
+- **Un solo envío, todo o nada** (`src/api/setup.service.ts`, `POST …/setup`): barberos (ids únicos aunque se repita el nombre), servicios, todos los barberos hacen todos los servicios y el mismo horario, en una transacción. Si algo falla, no queda nada a medias. Dos envíos → 409.
+- **`shops.setup_done_at`** (`db/14-shop-setup.sql`): vacío = recién creada. `/auth/me` trae `setupDone` y el panel lleva al asistente mientras falte. Las barberías que ya existían se marcan listas.
+- Validación con el mismo esquema (`SetupBody`) en la web y la API: el error aparece en el paso que toca.
+- `ThemePicker` sale de Ajustes a su propio componente (lo usan Ajustes y el asistente).
+- Pruebas: `tests/setup.test.ts` (5).
+
+**Neon `develop`:** migración 14 aplicada.
+
+---
+
+## Panel: revisión de funcionalidad (rama `fix/panel-polish`)
+
+Se revisó que todo lo que aparece en el panel haga algo (todos los botones tienen acción). Ajustes:
+
+- **Inicio**: los 4 indicadores llevan a la agenda (los del día al día de hoy; "No vinieron esta semana" a la vista de semana). Las barras de "Citas de la semana" se ven tocables (cambian al pasar el mouse y el subtítulo lo dice).
+- **"Nueva cita"** abre en el próximo día con horario (antes abría hoy aunque nadie trabajara, ej. un domingo).
+- **Menú "Más" (celular)**: se quitó el texto "La lista de clientes llega en una próxima versión" (no tenía función).
+
+---
+
+## Seguridad · SEC-01: rutas públicas de citas (rama `fix/security-public-routes`)
+
+Auditoría de seguridad (dic 2026). Hallazgo **crítico**: `POST /appointments`, `GET /appointments?clientPhone=`, `POST /appointments/:id/cancel` y `GET /barbers` eran públicas y sin sesión. Cualquiera podía cancelar la cita `A001` (los ids son consecutivos), listar nombre y celular de los clientes de un número, o crear citas sin el enlace de sesión. La web no las usaba (solo `/sessions/*`, `/catalog`, `/shop` y `/slots`); el agente y el MCP llaman a `booking.service` directo.
+
+- **Se quitaron** las 4 rutas de `src/api/routes.ts`. Quedan públicas solo las de lectura que la web necesita (`/health`, `/catalog`, `/shop`, `/slots`) y las de sesión (el token secreto es la autorización). Crear y cancelar citas: enlace de sesión o panel con login.
+- **Pruebas**: `tests/api.test.ts` ahora tiene pruebas negativas (anónimo → 404, la cita sigue `booked`, no se filtra ningún dato). Las pruebas que usaban esas rutas pasaron a llamar al servicio o a `/slots` y `/catalog`.
+- README: tabla de endpoints actualizada.
+- Pendiente de esta auditoría: SEC-02 y 03 (límite de peticiones y bloqueo de login), 04 (rol de la base), 05 (cabeceras), 06 (costo de Gemini por WhatsApp), 07 (backups y auditoría), 08 (retención de celulares), 09 y 10 (dependencias y endurecimientos). Ver `PLAN-SAAS.md`, sección 5.
+- La demo en `main` tiene el mismo código: este arreglo debe llegar también ahí (cherry-pick o al pasar `develop` a `main`).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
-- `BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`: agregar un barbero en SQL exige tocar el código.
+- ~~`BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`~~ → resuelto en `feat/saas-shops` (slug por barbería).
+- `DATABASE_URL` de producción con `sslmode=require`: `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).

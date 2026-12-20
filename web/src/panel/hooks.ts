@@ -1,0 +1,258 @@
+// Hooks del panel (TanStack Query). La sesión vive en una cookie httpOnly: la web solo pregunta /auth/me.
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  ConnectWhatsAppBody,
+  SetupBody,
+  HoursRange,
+  LoginBody,
+  NewBarberBody,
+  NewServiceBody,
+  PanelBookingBody,
+  RegisterBody,
+  TimeOffBody,
+  UpdateBarberBody,
+  UpdateServiceBody,
+  UpdateShopProfileBody,
+} from "@contract";
+import { ApiError } from "../api/client";
+import type { FeedbackMeta } from "../feedback";
+import { clockLabelWithPeriod, minutesOf } from "../dates";
+import { panelApi, type ImagePath } from "../api/panel";
+
+/** Los 4xx no se arreglan reintentando (401 = sin sesión, 404 = no es tu barbería). */
+const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status < 500) && failures < 1;
+
+export const isUnauthenticated = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+export function useMe() {
+  return useQuery({ queryKey: ["me"], queryFn: panelApi.me, retry, staleTime: 60_000 });
+}
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (body: LoginBody) => panelApi.login(body), onSuccess: (me) => qc.setQueryData(["me"], me) });
+}
+
+export function useRegister() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (body: RegisterBody) => panelApi.register(body), onSuccess: (me) => qc.setQueryData(["me"], me) });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  // Al salir se borra TODO lo guardado en caché: el siguiente dueño en este navegador no ve nada del anterior.
+  return useMutation({ mutationFn: panelApi.logout, onSuccess: () => qc.clear() });
+}
+
+export function useAgenda(slug: string, from: string, to: string) {
+  return useQuery({
+    queryKey: ["agenda", slug, from, to],
+    queryFn: () => panelApi.agenda(slug, from, to),
+    retry,
+    refetchInterval: 60_000, // las reservas de WhatsApp y de la web llegan solas
+  });
+}
+
+export function usePanelSlots(slug: string, q: { barberId?: string; serviceId?: string; date?: string }) {
+  const ready = !!(q.barberId && q.serviceId && q.date);
+  return useQuery({
+    queryKey: ["panel-slots", slug, q.barberId, q.serviceId, q.date],
+    queryFn: () => panelApi.slots(slug, q as { barberId: string; serviceId: string; date: string }),
+    enabled: ready,
+    retry,
+  });
+}
+
+/** Crear, cancelar o "no vino": al terminar se vuelve a pedir la agenda (y los horarios libres). */
+export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    meta,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["agenda"] });
+      void qc.invalidateQueries({ queryKey: ["panel-slots"] });
+    },
+  });
+}
+
+// Cada acción dice qué avisar al terminar (feedback.ts muestra el aviso).
+type Appt = { clientName: string; barberName: string; start: string };
+const when = (a: Appt) => `${clockLabelWithPeriod(minutesOf(a.start))} con ${a.barberName}`;
+
+export const useCreateAppointment = (slug: string) =>
+  useAgendaAction((body: PanelBookingBody) => panelApi.create(slug, body), {
+    success: (a) => ({ title: "Cita agendada", description: `${(a as Appt).clientName} · ${when(a as Appt)}` }),
+    error: "No se pudo agendar la cita",
+  });
+export const useCancelAppointment = (slug: string) =>
+  useAgendaAction((id: string) => panelApi.cancel(slug, id), {
+    success: (a) => ({ title: "Cita cancelada", description: `La hora de ${(a as Appt).clientName} quedó libre.` }),
+    error: "No se pudo cancelar la cita",
+  });
+export const useNoShow = (slug: string) =>
+  useAgendaAction((id: string) => panelApi.noShow(slug, id), {
+    success: (a) => ({ title: "Marcada como «No vino»", description: (a as Appt).clientName }),
+    error: "No se pudo marcar la cita",
+  });
+
+// --- Barberos (fase 4) -----------------------------------------------------------------
+
+export function useBarbers(slug: string) {
+  return useQuery({ queryKey: ["barbers", slug], queryFn: () => panelApi.barbers(slug), retry });
+}
+
+/** Cambiar un barbero también cambia la agenda y las horas libres: se vuelven a pedir las tres cosas. */
+function useBarberAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    meta,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["barbers"] });
+      void qc.invalidateQueries({ queryKey: ["services"] });
+      void qc.invalidateQueries({ queryKey: ["agenda"] });
+      void qc.invalidateQueries({ queryKey: ["panel-slots"] });
+    },
+  });
+}
+
+type Named = { name: string };
+type WithConflicts = { conflicts: unknown[] };
+/** "Horario guardado" o, si quedaron citas por fuera, un aviso amarillo que lo dice. */
+const withConflicts = (title: string, what: string) => (data: unknown) => {
+  const n = (data as WithConflicts).conflicts.length;
+  return n
+    ? { tone: "warning" as const, title: `${title}, con ${n} ${n === 1 ? "cita" : "citas"} ${what}`, description: "No se cancelaron: avísale al cliente o muévela." }
+    : { title };
+};
+
+export const useCreateBarber = (slug: string) =>
+  useBarberAction((body: NewBarberBody) => panelApi.createBarber(slug, body), {
+    success: (b) => ({ title: `${(b as Named).name} ya está en tu equipo`, description: "Ahora revisa su horario." }),
+    error: "No se pudo agregar el barbero",
+  });
+/** El aviso depende de qué se cambió (datos, activo, servicios): cada pantalla pasa el suyo. */
+export const useUpdateBarber = (slug: string, id: string, meta: FeedbackMeta = { success: "Cambios guardados", error: "No se pudieron guardar los cambios" }) =>
+  useBarberAction((body: UpdateBarberBody) => panelApi.updateBarber(slug, id, body), meta);
+export const useSetHours = (slug: string, id: string) =>
+  useBarberAction((hours: HoursRange[]) => panelApi.setHours(slug, id, hours), {
+    success: withConflicts("Horario guardado", "por fuera del horario"),
+    error: "No se pudo guardar el horario",
+  });
+export const useAddTimeOff = (slug: string, id: string) =>
+  useBarberAction((body: TimeOffBody) => panelApi.addTimeOff(slug, id, body), {
+    success: withConflicts("Ausencia agregada", "dentro de la ausencia"),
+    error: "No se pudo agregar la ausencia",
+  });
+export const useRemoveTimeOff = (slug: string, id: string) =>
+  useBarberAction((timeOffId: string) => panelApi.removeTimeOff(slug, id, timeOffId), {
+    success: "Ausencia quitada",
+    error: "No se pudo quitar la ausencia",
+  });
+
+// --- Servicios (fase 5a) ---------------------------------------------------------------
+
+export function useServices(slug: string) {
+  return useQuery({ queryKey: ["services", slug], queryFn: () => panelApi.services(slug), retry });
+}
+
+export const useCreateService = (slug: string) =>
+  useBarberAction((body: NewServiceBody) => panelApi.createService(slug, body), {
+    success: (s) => ({ title: "Servicio creado", description: `${(s as Named).name} ya se puede reservar.` }),
+    error: "No se pudo crear el servicio",
+  });
+export const useUpdateService = (slug: string, id: string) =>
+  useBarberAction((body: UpdateServiceBody) => panelApi.updateService(slug, id, body), {
+    success: (s) => ({ title: "Servicio actualizado", description: (s as Named).name }),
+    error: "No se pudo guardar el servicio",
+  });
+
+// --- Ajustes de la barbería (fase 5b) -----------------------------------------------------
+
+export function useProfile(slug: string) {
+  return useQuery({ queryKey: ["profile", slug], queryFn: () => panelApi.profile(slug), retry });
+}
+
+/** Al guardar, también cambia el nombre que muestra el panel (viene de /auth/me). */
+export function useUpdateProfile(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateShopProfileBody) => panelApi.updateProfile(slug, body),
+    meta: { success: { title: "Ajustes guardados", description: "Tus clientes ya ven los cambios." }, error: "No se pudieron guardar los ajustes" },
+    onSuccess: (profile) => {
+      qc.setQueryData(["profile", slug], profile);
+      void qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}
+
+// --- Fotos y logo (fase 5c) ----------------------------------------------------------------
+
+/** Subir y quitar una imagen. what: "La foto", "La imagen", "El logo" (para los avisos). */
+export function useImage(slug: string, path: ImagePath, what: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    for (const key of ["barbers", "services", "profile", "agenda", "me"]) void qc.invalidateQueries({ queryKey: [key] });
+  };
+  const upload = useMutation({
+    mutationFn: (image: Blob) => panelApi.uploadImage(slug, path, image),
+    meta: { success: `${what} quedó guardad${what.startsWith("El") ? "o" : "a"}`, error: `No se pudo subir ${what.toLowerCase()}` },
+    onSettled: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: () => panelApi.removeImage(slug, path),
+    meta: { success: `${what} se quitó`, error: `No se pudo quitar ${what.toLowerCase()}` },
+    onSettled: refresh,
+  });
+  return { upload, remove };
+}
+
+// --- WhatsApp de la barbería (fase 6a) -------------------------------------------------------
+
+export function useWhatsApp(slug: string) {
+  return useQuery({ queryKey: ["whatsapp", slug], queryFn: () => panelApi.whatsapp(slug), retry });
+}
+
+export function useConnectWhatsApp(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ConnectWhatsAppBody) => panelApi.connectWhatsApp(slug, body),
+    meta: {
+      success: (s) => ({ title: "WhatsApp conectado", description: (s as { displayPhone: string | null }).displayPhone ?? "Tus clientes ya pueden escribirte." }),
+      error: "No se pudo conectar WhatsApp",
+    },
+    onSuccess: (status) => qc.setQueryData(["whatsapp", slug], status),
+  });
+}
+
+export function useDisconnectWhatsApp(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => panelApi.disconnectWhatsApp(slug),
+    meta: { success: "WhatsApp desconectado", error: "No se pudo desconectar WhatsApp" },
+    onSuccess: (status) => qc.setQueryData(["whatsapp", slug], status),
+  });
+}
+
+// --- Alta guiada (fase 7a) -----------------------------------------------------------------
+
+/** Al terminar, /auth/me trae setupDone = true y el panel deja de mandar al asistente. */
+export function useSetup(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetupBody) => panelApi.setup(slug, body),
+    meta: { success: { title: "¡Tu barbería está lista!", description: "Ya puede recibir citas." }, error: "No se pudo crear tu barbería" },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
+export function useSkipSetup(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => panelApi.skipSetup(slug),
+    meta: { error: "No se pudo continuar" },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}

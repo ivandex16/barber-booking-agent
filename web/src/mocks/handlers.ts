@@ -3,7 +3,7 @@
 
 import { http, HttpResponse, delay } from "msw";
 import { AppointmentResponse, SessionBookingBody } from "@contract";
-import { catalog, CONFLICT_TIME, MOCK_TOKENS, slotsFor } from "./fixtures";
+import { catalog, CONFLICT_TIME, MOCK_TOKENS, mockShop, slotsFor } from "./fixtures";
 
 const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: code, message }, { status });
@@ -24,7 +24,7 @@ export const handlers = [
   http.get("/api/sessions/:token", async ({ params }) => {
     await delay(200);
     const token = String(params.token);
-    return sessionError(token) ?? HttpResponse.json({ clientName: "Mateo", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
+    return sessionError(token) ?? HttpResponse.json({ clientName: "Mateo", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(), shop: mockShop });
   }),
 
   http.get("/api/slots", async ({ request }) => {
@@ -56,6 +56,7 @@ export const handlers = [
       AppointmentResponse.parse({
         id: "A001",
         barber: barber.name,
+        barberPhotoUrl: barber.photoUrl,
         service: service.name,
         priceCOP: service.priceCOP,
         clientName: "Mateo",

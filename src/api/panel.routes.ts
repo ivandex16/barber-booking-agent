@@ -1,0 +1,240 @@
+// Rutas del panel del dueño: agenda (fase 3 de PLAN-SAAS.md).
+// Todas pasan por requireOwner (sesión) y requireShop (la barbería :slug es del dueño):
+// el shopId sale de la sesión, nunca de un dato que mande el navegador. Debajo, RLS (withShop).
+//
+//   GET  /panel/api/shops/:slug/agenda?from&to             barberos, servicios, horario y citas
+//   GET  /panel/api/shops/:slug/slots?barberId&serviceId&date   horas libres (para crear una cita)
+//   POST /panel/api/shops/:slug/appointments                cita creada por el dueño
+//   POST /panel/api/shops/:slug/appointments/:id/cancel     cancelar
+//   POST /panel/api/shops/:slug/appointments/:id/no-show    "no vino"
+//
+// Barberos (fase 4, solo el rol owner):
+//   GET    …/barbers                               todos, con horario, ausencias y citas por delante
+//   POST   …/barbers                               nuevo (id generado del nombre)
+//   PATCH  …/barbers/:barberId                     nombre, especialidad, activo
+//   PUT    …/barbers/:barberId/hours               horario completo de la semana
+//   POST   …/barbers/:barberId/time-off            nueva ausencia
+//   DELETE …/barbers/:barberId/time-off/:timeOffId quitar una ausencia
+//
+// Servicios (fase 5a; ver lo pueden todos, cambiar solo el owner):
+//   GET    …/services              todos, con quién los hace y citas por delante
+//   POST   …/services              nuevo (id generado del nombre)
+//   PATCH  …/services/:serviceId   nombre, descripción, duración, precio, activo, barberos
+//
+// Ajustes de la barbería (fase 5b; ver todos, cambiar solo el owner):
+//   GET    …/profile               nombre, dirección, contacto, redes, horario en palabras, tema
+//   PATCH  …/profile               solo lo que cambia
+//
+// Fotos y logo (fase 5c, solo el owner). Body: la imagen cruda (Content-Type image/jpeg, png o webp, ≤ 1 MB):
+//   PUT|DELETE …/barbers/:barberId/photo
+//   PUT|DELETE …/services/:serviceId/image
+//   PUT|DELETE …/profile/logo
+//
+// WhatsApp de la barbería (fase 6a; ver todos, cambiar solo el owner). El token nunca se devuelve:
+//   GET    …/whatsapp
+//   PUT    …/whatsapp     { phoneNumberId, token } → se verifica con Meta y se guarda cifrado
+//   DELETE …/whatsapp
+//
+// Alta guiada (fase 7a, solo el owner):
+//   POST   …/setup        datos, barberos, servicios y horario en un envío (todo o nada)
+//   POST   …/setup/skip   "lo configuro después"
+
+import express, { Router, type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import { requireOwner, requireShop } from "./auth.routes";
+import type { OwnerShop } from "./auth.service";
+import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
+import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
+import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
+import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
+import { actualizarPerfil, perfilPanel } from "./profile.service";
+import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
+import { MAX_IMAGE_BYTES } from "./images";
+import { conectarWhatsApp, desconectarWhatsApp, estadoWhatsApp } from "./whatsapp.service";
+import { ConnectWhatsAppBody, SetupBody } from "./contract";
+import { completarAlta, saltarAlta } from "./setup.service";
+import { UpdateShopProfileBody } from "./contract";
+import { httpStatusFor } from "./http-errors";
+import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
+
+function parse<T>(schema: z.ZodType<T>, input: unknown, res: Response): T | null {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_arguments", details: z.flattenError(parsed.error) });
+    return null;
+  }
+  return parsed.data;
+}
+
+function send<T>(res: Response, result: Result<T>, okStatus = 200) {
+  if (result.ok) res.status(okStatus).json(result.data);
+  else res.status(httpStatusFor(result.code)).json({ error: result.code, message: result.message });
+}
+
+const shopIdOf = (res: Response) => (res.locals.shop as OwnerShop).id;
+
+/** Solo el dueño (rol owner) cambia barberos y horarios; un empleado (staff) solo ve y agenda. */
+function requireOwnerRole(_req: Request, res: Response, next: NextFunction) {
+  if ((res.locals.shop as OwnerShop).role !== "owner") {
+    res.status(403).json({ error: "FORBIDDEN", message: "Solo el dueño puede cambiar barberos y horarios." });
+    return;
+  }
+  next();
+}
+
+const BarberParams = z.object({ barberId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40) });
+const TimeOffParams = BarberParams.extend({ timeOffId: z.uuid() });
+
+export function createPanelRouter(): Router {
+  const router = Router();
+  const base = "/panel/api/shops/:slug";
+  const guard = [requireOwner, requireShop];
+
+  router.get(`${base}/agenda`, ...guard, async (req, res) => {
+    const q = parse(AgendaQuery, req.query, res);
+    if (!q) return;
+    res.json(await agenda(shopIdOf(res), q.from, q.to));
+  });
+
+  router.get(`${base}/slots`, ...guard, async (req, res) => {
+    const q = parse(ListarHorariosArgs, req.query, res);
+    if (!q) return;
+    send(res, await listarHorarios(shopIdOf(res), q));
+  });
+
+  router.post(`${base}/appointments`, ...guard, async (req, res) => {
+    const body = parse(PanelBookingBody, req.body, res);
+    if (!body) return;
+    send(res, await reservarDesdePanel(shopIdOf(res), body), 201);
+  });
+
+  router.post(`${base}/appointments/:appointmentId/cancel`, ...guard, async (req, res) => {
+    const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
+    if (!args) return;
+    send(res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId));
+  });
+
+  router.post(`${base}/appointments/:appointmentId/no-show`, ...guard, async (req, res) => {
+    const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
+    if (!args) return;
+    send(res, await marcarNoVino(shopIdOf(res), args.appointmentId));
+  });
+
+  // --- Barberos (fase 4) -----------------------------------------------------------------
+  const ownerOnly = [requireOwner, requireShop, requireOwnerRole];
+
+  router.get(`${base}/barbers`, ...guard, async (_req, res) => {
+    res.json(await listarBarberosPanel(shopIdOf(res)));
+  });
+
+  router.post(`${base}/barbers`, ...ownerOnly, async (req, res) => {
+    const body = parse(NewBarberBody, req.body, res);
+    if (!body) return;
+    send(res, await crearBarbero(shopIdOf(res), body), 201);
+  });
+
+  router.patch(`${base}/barbers/:barberId`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(UpdateBarberBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await actualizarBarbero(shopIdOf(res), p.barberId, body));
+  });
+
+  router.put(`${base}/barbers/:barberId/hours`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(HoursBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await cambiarHorario(shopIdOf(res), p.barberId, body.hours));
+  });
+
+  router.post(`${base}/barbers/:barberId/time-off`, ...ownerOnly, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    const body = p && parse(TimeOffBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await agregarAusencia(shopIdOf(res), p.barberId, body), 201);
+  });
+
+  router.delete(`${base}/barbers/:barberId/time-off/:timeOffId`, ...ownerOnly, async (req, res) => {
+    const p = parse(TimeOffParams, req.params, res);
+    if (!p) return;
+    send(res, await borrarAusencia(shopIdOf(res), p.barberId, p.timeOffId));
+  });
+
+  // --- Servicios (fase 5a) -----------------------------------------------------------------
+  const ServiceParams = z.object({ serviceId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40) });
+
+  router.get(`${base}/services`, ...guard, async (_req, res) => {
+    res.json(await listarServiciosPanel(shopIdOf(res)));
+  });
+
+  router.post(`${base}/services`, ...ownerOnly, async (req, res) => {
+    const body = parse(NewServiceBody, req.body, res);
+    if (!body) return;
+    send(res, await crearServicio(shopIdOf(res), body), 201);
+  });
+
+  router.patch(`${base}/services/:serviceId`, ...ownerOnly, async (req, res) => {
+    const p = parse(ServiceParams, req.params, res);
+    const body = p && parse(UpdateServiceBody, req.body, res);
+    if (!p || !body) return;
+    send(res, await actualizarServicio(shopIdOf(res), p.serviceId, body));
+  });
+
+  // --- Ajustes de la barbería (fase 5b) ----------------------------------------------------
+  router.get(`${base}/profile`, ...guard, async (_req, res) => {
+    res.json(await perfilPanel(shopIdOf(res)));
+  });
+
+  router.patch(`${base}/profile`, ...ownerOnly, async (req, res) => {
+    const body = parse(UpdateShopProfileBody, req.body, res);
+    if (!body) return;
+    res.json(await actualizarPerfil(shopIdOf(res), body));
+  });
+
+  // --- Fotos y logo (fase 5c) ----------------------------------------------------------------
+  // express.raw solo en estas rutas: el body llega como Buffer. Si pasa de 1 MB responde 413 (app.ts).
+  const rawImage = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: MAX_IMAGE_BYTES });
+  const media = (path: string, target: (req: Request, res: Response) => MediaTarget | null) => {
+    router.put(`${base}${path}`, ...ownerOnly, rawImage, async (req, res) => {
+      const t = target(req, res);
+      if (t) send(res, await subirImagen(shopIdOf(res), t, req.body));
+    });
+    router.delete(`${base}${path}`, ...ownerOnly, async (req, res) => {
+      const t = target(req, res);
+      if (t) send(res, await quitarImagen(shopIdOf(res), t));
+    });
+  };
+  media("/barbers/:barberId/photo", (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    return p && { kind: "barber", id: p.barberId };
+  });
+  media("/services/:serviceId/image", (req, res) => {
+    const p = parse(ServiceParams, req.params, res);
+    return p && { kind: "service", id: p.serviceId };
+  });
+  media("/profile/logo", () => ({ kind: "logo" }));
+
+  // --- WhatsApp de la barbería (fase 6a) -----------------------------------------------------
+  router.get(`${base}/whatsapp`, ...guard, async (_req, res) => {
+    res.json(await estadoWhatsApp(shopIdOf(res)));
+  });
+  router.put(`${base}/whatsapp`, ...ownerOnly, async (req, res) => {
+    const body = parse(ConnectWhatsAppBody, req.body, res);
+    if (body) send(res, await conectarWhatsApp(shopIdOf(res), body));
+  });
+  router.delete(`${base}/whatsapp`, ...ownerOnly, async (_req, res) => {
+    send(res, await desconectarWhatsApp(shopIdOf(res)));
+  });
+
+  // --- Alta guiada (fase 7a) -------------------------------------------------------------------
+  router.post(`${base}/setup`, ...ownerOnly, async (req, res) => {
+    const body = parse(SetupBody, req.body, res);
+    if (body) send(res, await completarAlta(shopIdOf(res), body));
+  });
+  router.post(`${base}/setup/skip`, ...ownerOnly, async (_req, res) => {
+    await saltarAlta(shopIdOf(res));
+    res.json({ setupDone: true });
+  });
+
+  return router;
+}

@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://filo-barber-api-f5ml.onrender.com/:path*"
+      "destination": "https://filo-barber-saas-api.onrender.com/:path*"
     },
     {
       "source": "/(.*)",

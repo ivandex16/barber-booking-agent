@@ -1,14 +1,14 @@
 // Datos simulados con la forma EXACTA del contrato. Se validan con .parse() al cargarse:
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
-import { CatalogResponse, SlotsResponse } from "@contract";
+import { CatalogResponse, SlotsResponse, type PublicShop } from "@contract";
 
 export const catalog = CatalogResponse.parse({
   businessHours: { days: [2, 3, 4, 5, 6], open: "09:00", close: "19:00", slotStepMin: 10 },
   barbers: [
-    { id: "andres", name: "Andrés", specialty: "Barba y afeitado", photoUrl: "/img/barbers/andres.webp", workDays: [2, 3, 4, 5] },
-    { id: "carlos", name: "Carlos", specialty: "Fades y color", photoUrl: "/img/barbers/carlos.webp", workDays: [2, 3, 4, 5, 6] },
-    { id: "luis", name: "Luis", specialty: "Cortes clásicos", photoUrl: "/img/barbers/luis.webp", workDays: [3, 4, 5, 6] },
+    { id: "andres", name: "Andrés", specialty: "Barba y afeitado", photoUrl: "/img/barbers/andres.webp", workDays: [2, 3, 4, 5], serviceIds: ["barba", "corte", "corte-barba"] },
+    { id: "carlos", name: "Carlos", specialty: "Fades y color", photoUrl: "/img/barbers/carlos.webp", workDays: [2, 3, 4, 5, 6], serviceIds: ["barba", "corte", "corte-barba"] },
+    { id: "luis", name: "Luis", specialty: "Cortes clásicos", photoUrl: "/img/barbers/luis.webp", workDays: [3, 4, 5, 6], serviceIds: ["corte", "corte-barba"] },
   ],
   services: [
     { id: "barba", name: "Barba", description: "Perfilado, toalla caliente y aceite", imageUrl: "/img/services/barba.webp", durationMin: 20, priceCOP: 15000 },
@@ -39,3 +39,19 @@ export function slotsFor(barberName: string, serviceName: string, date: string) 
   }
   return SlotsResponse.parse({ date, barber: barberName, service: serviceName, slots });
 }
+
+/** La barbería de la sesión (fase 5b): la web toma de aquí el nombre, la dirección y el tema. */
+export const mockShop: PublicShop = {
+  slug: "filo",
+  name: "Filo Barber Club",
+  address: "Calle 30 # 8-15, Getsemaní, Cartagena (dirección ficticia)",
+  mapsUrl: null,
+  phone: null,
+  whatsapp: null,
+  instagram: null,
+  tiktok: null,
+  about: null,
+  hoursText: "Martes a sábado de 9:00 a 19:00",
+  theme: "mafia",
+  logoUrl: null,
+};

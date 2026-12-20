@@ -11,7 +11,8 @@
 import { randomBytes } from "node:crypto";
 import { reservarCita, type AppointmentView, type ErrorCode } from "./booking.service";
 import type { SessionBookingBody, SessionErrorCode, SessionResponse } from "./contract";
-import { pool } from "./db";
+import { pool, withShop } from "./db";
+import { perfilPublico } from "./profile.service";
 
 export const SESSION_TTL_MIN = 30;
 
@@ -26,13 +27,14 @@ const fail = (code: ErrorCode | SessionErrorCode, message: string) =>
   ({ ok: false, code, message }) as const;
 
 interface SessionRow {
+  shopId: string;
   clientPhone: string;
   clientName: string | null;
   expiresAt: Date;
   usedAt: Date | null;
 }
 
-const SESSION_COLUMNS = `client_phone AS "clientPhone", client_name AS "clientName",
+const SESSION_COLUMNS = `shop_id AS "shopId", client_phone AS "clientPhone", client_name AS "clientName",
                          expires_at AS "expiresAt", used_at AS "usedAt"`;
 
 /** El nombre del perfil de WhatsApp puede venir vacío, con espacios o con 1 letra. */
@@ -49,8 +51,9 @@ function checkUsable(row: SessionRow | undefined, now: Date) {
   return null;
 }
 
-/** Crea una sesión para un cliente. La llama el bot de WhatsApp (tarea A4). */
+/** Crea una sesión para un cliente de una barbería. La llama el bot de WhatsApp (tarea A4). */
 export async function crearSesion(
+  shopId: string,
   input: { clientPhone: string; clientName?: string | null },
   now: Date = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
@@ -58,24 +61,46 @@ export async function crearSesion(
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MIN * 60_000);
   // created_at = now (no NOW() de Postgres): así las pruebas pueden crear sesiones "del pasado"
   // y el CHECK expires_at > created_at se sigue cumpliendo.
-  await pool.query(
-    `INSERT INTO booking_sessions (token, client_phone, client_name, expires_at, created_at)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [token, input.clientPhone, cleanName(input.clientName), expiresAt, now],
+  await withShop(shopId, (db) =>
+    db.query(
+      `INSERT INTO booking_sessions (token, shop_id, client_phone, client_name, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [token, shopId, input.clientPhone, cleanName(input.clientName), expiresAt, now],
+    ),
   );
   return { token, expiresAt };
 }
 
+/**
+ * De qué barbería es un enlace. Es la ÚNICA consulta de sesiones fuera de withShop: todavía no se sabe
+ * la barbería (la dice la sesión). La hace el dueño de las tablas, que no está sujeto a RLS. El token es
+ * secreto (32 bytes al azar), así que conocerlo ya es la autorización.
+ */
+export async function sessionShop(token: string): Promise<string | undefined> {
+  const { rows } = await pool.query<{ shopId: string }>(`SELECT shop_id AS "shopId" FROM booking_sessions WHERE token = $1`, [
+    token,
+  ]);
+  return rows[0]?.shopId;
+}
+
+async function readSession(token: string): Promise<SessionRow | undefined> {
+  const shopId = await sessionShop(token);
+  if (!shopId) return undefined;
+  const { rows } = await withShop(shopId, (db) =>
+    db.query<SessionRow>(`SELECT ${SESSION_COLUMNS} FROM booking_sessions WHERE token = $1`, [token]),
+  );
+  return rows[0];
+}
+
 /** GET /sessions/:token → lo que la web necesita para saludar al cliente. */
 export async function leerSesion(token: string, now: Date = new Date()): Promise<SessionResult<SessionResponse>> {
-  const { rows } = await pool.query<SessionRow>(
-    `SELECT ${SESSION_COLUMNS} FROM booking_sessions WHERE token = $1`,
-    [token],
-  );
-  const row = rows[0];
+  const row = await readSession(token);
   const error = checkUsable(row, now);
   if (error) return error;
-  return { ok: true, data: { clientName: row!.clientName, expiresAt: row!.expiresAt.toISOString() } };
+  return {
+    ok: true,
+    data: { clientName: row!.clientName, expiresAt: row!.expiresAt.toISOString(), shop: await perfilPublico(row!.shopId) },
+  };
 }
 
 /**
@@ -90,22 +115,23 @@ export async function reservarConSesion(
   body: SessionBookingBody,
   now: Date = new Date(),
 ): Promise<SessionResult<AppointmentView>> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  const shopId = await sessionShop(token);
+  if (!shopId) return checkUsable(undefined, now)!;
+
+  // withShop: la transacción ya es "de la barbería del enlace" (RLS). Si algo lanza un error, hace ROLLBACK.
+  return withShop(shopId, async (client) => {
     const { rows } = await client.query<SessionRow>(
       `SELECT ${SESSION_COLUMNS} FROM booking_sessions WHERE token = $1 FOR UPDATE`,
       [token],
     );
     const row = rows[0];
     const error = checkUsable(row, now);
-    if (error) {
-      await client.query("ROLLBACK");
-      return error;
-    }
+    if (error) return error; // solo se leyó: el COMMIT no cambia nada
 
     // Las reglas de negocio siguen en booking.service.ts (horario, pasado, cruces).
+    // La barbería sale de la sesión: el enlace solo sirve para reservar en la barbería que lo creó.
     const result = await reservarCita(
+      row!.shopId,
       {
         ...body,
         clientName: row!.clientName ?? FALLBACK_CLIENT_NAME,
@@ -113,23 +139,14 @@ export async function reservarConSesion(
       },
       now,
     );
-    if (!result.ok) {
-      // Hora ocupada, fuera de horario... La sesión NO se gasta: el cliente elige otra hora.
-      await client.query("ROLLBACK");
-      return result;
-    }
+    // Hora ocupada, fuera de horario... La sesión NO se gasta: el cliente elige otra hora.
+    if (!result.ok) return result;
 
     await client.query(`UPDATE booking_sessions SET used_at = $2, appointment_id = $3 WHERE token = $1`, [
       token,
       now,
       result.data.id,
     ]);
-    await client.query("COMMIT");
     return result;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }

@@ -2,6 +2,9 @@
 // Así las pruebas (supertest) usan la misma app sin abrir un puerto.
 
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { LOCAL_UPLOADS_DIR } from "./storage";
+import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
+import { createPanelRouter } from "./panel.routes";
 import { createRouter, type RouterOptions } from "./routes";
 
 export interface AppOptions extends RouterOptions {
@@ -9,6 +12,8 @@ export interface AppOptions extends RouterOptions {
   whatsappWebhook?: Router;
   /** Simulador de WhatsApp (solo desarrollo, src/whatsapp/simulator.ts) en /dev/whatsapp. */
   whatsappSimulator?: Router;
+  /** Cuentas de dueño y panel (correo para "olvidé mi contraseña", dirección de la web). */
+  auth?: AuthRouterOptions;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -19,6 +24,10 @@ export function createApp(options: AppOptions = {}) {
   app.use(express.json()); // lee el body JSON de POST
 
   app.use(createRouter({ onSessionBooked: options.onSessionBooked }));
+  app.use(createAuthRouter(options.auth));
+  app.use(createPanelRouter());
+  // Fotos guardadas en la carpeta local (desarrollo, sin Neon Object Storage). Con S3 la carpeta no existe y no sirve nada.
+  app.use("/uploads", express.static(LOCAL_UPLOADS_DIR, { fallthrough: true, index: false, dotfiles: "deny", maxAge: "1y", immutable: true }));
 
   // Ruta que no existe.
   app.use((_req: Request, res: Response) => {
@@ -32,6 +41,10 @@ export function createApp(options: AppOptions = {}) {
     if (status === 400) {
       // JSON mal formado en el body
       res.status(400).json({ error: "INVALID_JSON", message: "El body no es un JSON válido." });
+      return;
+    }
+    if (status === 413) {
+      res.status(413).json({ error: "TOO_LARGE", message: "El archivo es muy pesado (máximo 1 MB)." });
       return;
     }
     console.error("[api] error inesperado:", err);

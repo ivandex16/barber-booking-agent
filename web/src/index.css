@@ -22,6 +22,13 @@
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-disabled: var(--disabled);
+  /* Panel del dueño (diseño de Stitch): fondos suaves para estados y selección. */
+  --color-accent-container: var(--accent-container);
+  --color-on-accent-container: var(--on-accent-container);
+  --color-success-container: var(--success-container);
+  --color-on-success-container: var(--on-success-container);
+  --color-danger-container: var(--danger-container);
+  --color-on-danger-container: var(--on-danger-container);
 
   --font-heading: var(--font-display); /* clase font-heading (Anton) */
   --font-sans: var(--font-body);       /* fuente por defecto (Inter) */
@@ -79,6 +86,75 @@ body {
   background:
     radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--text) 22%, transparent) 0 18%, transparent 19%),
     radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--text) 18%, transparent) 0 52%, transparent 53%);
+}
+
+/* ---------- Panel del dueño (diseño de Stitch, design/stitch) ---------- */
+
+/* El panel usa siempre la paleta negro y dorado (tema "oro"), sea cual sea el tema de la reserva. */
+.panel {
+  --accent-container: #412d00;
+  --on-accent-container: #ffdea6;
+  --success-container: #003916;
+  --on-success-container: #a1f6ad;
+  --danger-container: #690005;
+  --on-danger-container: #ffdad6;
+  --on-accent: #271900;
+  --panel-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Hojas: suben desde abajo en el celular y entran por la derecha en pantallas grandes. */
+.sheet-enter {
+  animation: sheet-up 220ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@media (min-width: 1024px) {
+  .sheet-enter {
+    animation-name: sheet-left;
+  }
+}
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes sheet-left {
+  from { transform: translateX(32px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Bloque de ausencia en la agenda: rayas diagonales. */
+.stripes {
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--border) 90%, transparent) 0 2px, transparent 2px 10px);
+}
+
+/* Avisos flotantes (toast.tsx): entran desde abajo (computador) o desde arriba (celular). */
+.toast-enter {
+  animation: toast-in 220ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.toast-leave {
+  animation: toast-out 160ms cubic-bezier(0.3, 0, 1, 1) both;
+}
+.toast-progress {
+  width: 100%;
+  transform-origin: left;
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (min-width: 640px) {
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateX(16px); }
+}
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {

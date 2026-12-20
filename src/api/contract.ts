@@ -40,6 +40,8 @@ export const CatalogBarber = z.object({
   specialty: z.string().nullable(),
   photoUrl: z.string().nullable(),
   workDays: z.array(z.number().int().min(0).max(6)), // 0 = domingo ... 6 = sábado
+  /** Servicios que hace (fase 5a): la web solo le ofrece esos. */
+  serviceIds: z.array(z.string()),
 });
 
 export const CatalogService = z.object({
@@ -90,9 +92,36 @@ export const SessionToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const SessionParams = z.object({ token: SessionToken });
 
 /** GET /sessions/:token → 200 | 404 SESSION_NOT_FOUND | 410 SESSION_EXPIRED / SESSION_USED */
+// ---------------------------------------------------------------------------
+// Perfil público de la barbería (fase 5b): GET /shop?shop=<slug> y dentro de la sesión.
+// ---------------------------------------------------------------------------
+
+export const ThemeId = z.enum(["mafia", "oro", "menta", "electrico", "clasico"]);
+export type ThemeId = z.infer<typeof ThemeId>;
+
+export const PublicShop = z.object({
+  slug: z.string(),
+  name: z.string(),
+  address: z.string().nullable(),
+  mapsUrl: z.string().nullable(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  instagram: z.string().nullable(),
+  tiktok: z.string().nullable(),
+  about: z.string().nullable(),
+  /** El horario en palabras: el que escribió el dueño o, si no, armado con los horarios de los barberos. */
+  hoursText: z.string(),
+  theme: ThemeId,
+  /** Logo subido desde Ajustes (fase 5c). */
+  logoUrl: z.string().nullable(),
+});
+export type PublicShop = z.infer<typeof PublicShop>;
+
 export const SessionResponse = z.object({
   clientName: z.string().nullable(), // nombre del perfil de WhatsApp; puede no venir
   expiresAt: z.iso.datetime({ offset: true }),
+  /** La barbería del enlace (fase 5b): la web pide su catálogo y sus horas con este slug. */
+  shop: PublicShop,
 });
 export type SessionResponse = z.infer<typeof SessionResponse>;
 
@@ -112,12 +141,368 @@ export type SessionBookingBody = z.infer<typeof SessionBookingBody>;
 export const AppointmentResponse = z.object({
   id: z.string().regex(/^A\d+$/),
   barber: z.string(),
+  barberPhotoUrl: z.string().nullable(),
   service: z.string(),
   priceCOP: z.number().int(),
   clientName: z.string(),
   clientPhone: z.string(),
   start: BogotaDateTime,
   end: BogotaDateTime,
-  status: z.enum(["booked", "cancelled"]),
+  status: z.enum(["booked", "cancelled", "no_show"]),
 });
 export type AppointmentResponse = z.infer<typeof AppointmentResponse>;
+
+// ---------------------------------------------------------------------------
+// Panel del dueño (fase 2 de PLAN-SAAS.md): cuentas y sesión.
+// La sesión va en una cookie httpOnly: la web nunca ve ni guarda el token.
+// ---------------------------------------------------------------------------
+
+const Password = z.string().min(10, "La contraseña debe tener al menos 10 caracteres.").max(200);
+
+/** POST /auth/register → 201 OwnerResponse (y la cookie de sesión) · 400 · 409 EMAIL_TAKEN */
+export const RegisterBody = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: z.email().max(254),
+  password: Password,
+  shopName: z.string().trim().min(2).max(80),
+});
+export type RegisterBody = z.infer<typeof RegisterBody>;
+
+/** POST /auth/login → 200 OwnerResponse · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After) */
+export const LoginBody = z.object({
+  email: z.string().trim().min(3).max(254),
+  password: z.string().min(1).max(200),
+});
+export type LoginBody = z.infer<typeof LoginBody>;
+
+/** POST /auth/password/forgot → 200 siempre (no revela si el correo tiene cuenta) */
+export const ForgotPasswordBody = z.object({ email: z.string().trim().min(3).max(254) });
+
+/** POST /auth/password/reset → 200 · 400 INVALID_RESET_TOKEN */
+export const ResetPasswordBody = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  password: Password,
+});
+export type ResetPasswordBody = z.infer<typeof ResetPasswordBody>;
+
+export const OwnerShopResponse = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  name: z.string(),
+  role: z.enum(["owner", "staff"]),
+  /** false = barbería recién creada que aún no pasa por el alta guiada (fase 7a). */
+  setupDone: z.boolean(),
+});
+
+/** GET /auth/me → 200 · 401 UNAUTHENTICATED */
+export const OwnerResponse = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  email: z.string(),
+  shops: z.array(OwnerShopResponse),
+});
+export type OwnerResponse = z.infer<typeof OwnerResponse>;
+
+// ---------------------------------------------------------------------------
+// Panel: agenda (fase 3 de PLAN-SAAS.md). Todas bajo /panel/api/shops/:slug (sesión de dueño).
+// ---------------------------------------------------------------------------
+
+export const AppointmentStatus = z.enum(["booked", "cancelled", "no_show"]);
+export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
+
+/** Una cita en la agenda: con ids (para las acciones) además de los nombres. */
+export const PanelAppointment = z.object({
+  id: z.string().regex(/^A\d+$/),
+  barberId: z.string(),
+  barberName: z.string(),
+  serviceId: z.string(),
+  serviceName: z.string(),
+  priceCOP: z.number().int(),
+  clientName: z.string(),
+  clientPhone: z.string(),
+  start: BogotaDateTime,
+  end: BogotaDateTime,
+  status: AppointmentStatus,
+});
+export type PanelAppointment = z.infer<typeof PanelAppointment>;
+
+// ---------------------------------------------------------------------------
+// Horarios y ausencias de los barberos (fase 4 de PLAN-SAAS.md)
+// ---------------------------------------------------------------------------
+
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, "Hora en formato HH:MM");
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Un tramo: el barbero atiende ese día de start a end ("09:00"–"12:00"). Múltiplos de 5 minutos. */
+export const HoursRange = z
+  .object({ weekday: z.number().int().min(0).max(6), start: HHMM, end: HHMM })
+  .refine((h) => toMin(h.start) < toMin(h.end), "El tramo debe terminar después de empezar.")
+  .refine((h) => toMin(h.start) % 5 === 0 && toMin(h.end) % 5 === 0, "Usa horas en múltiplos de 5 minutos.");
+export type HoursRange = z.infer<typeof HoursRange>;
+
+/** PUT …/barbers/:id/hours: el horario COMPLETO de la semana (reemplaza el anterior). Sin tramos que se pisen. */
+export const HoursBody = z
+  .object({ hours: z.array(HoursRange).max(42) })
+  .refine((b) => {
+    for (const d of [0, 1, 2, 3, 4, 5, 6]) {
+      const del = b.hours.filter((h) => h.weekday === d).sort((x, y) => toMin(x.start) - toMin(y.start));
+      for (let i = 1; i < del.length; i++) if (toMin(del[i]!.start) < toMin(del[i - 1]!.end)) return false;
+    }
+    return true;
+  }, "Dos tramos del mismo día se pisan.");
+export type HoursBody = z.infer<typeof HoursBody>;
+
+export const TimeOffResponse = z.object({
+  id: z.uuid(),
+  barberId: z.string(),
+  start: BogotaDateTime,
+  end: BogotaDateTime,
+  reason: z.string().nullable(),
+});
+export type TimeOffResponse = z.infer<typeof TimeOffResponse>;
+
+/** POST …/barbers/:id/time-off: una ausencia (vacaciones, cita médica, "salgo temprano"). Máximo 90 días. */
+export const TimeOffBody = z
+  .object({
+    start: z.iso.datetime({ offset: true }),
+    end: z.iso.datetime({ offset: true }),
+    reason: z.string().trim().max(120).optional(),
+  })
+  .refine((t) => Date.parse(t.end) > Date.parse(t.start), "La ausencia debe terminar después de empezar.")
+  .refine((t) => Date.parse(t.end) - Date.parse(t.start) <= 90 * 86_400_000, "Máximo 90 días por ausencia.");
+export type TimeOffBody = z.infer<typeof TimeOffBody>;
+
+/** Barbero en el panel: todos sus datos, horario y próximas ausencias. */
+export const PanelBarber = z.object({
+  id: z.string(),
+  name: z.string(),
+  specialty: z.string().nullable(),
+  /** Foto (fase 5c). */
+  photoUrl: z.string().nullable(),
+  active: z.boolean(),
+  hours: z.array(HoursRange),
+  timeOff: z.array(TimeOffResponse),
+  /** Citas activas desde hoy: no se puede desactivar mientras tenga alguna. */
+  upcomingAppointments: z.number().int().nonnegative(),
+  /** Servicios activos que hace (fase 5a). */
+  serviceIds: z.array(z.string()),
+});
+export type PanelBarber = z.infer<typeof PanelBarber>;
+
+/** POST …/barbers: el id se genera del nombre (carlos, carlos-2...). Arranca con el horario por defecto. */
+export const NewBarberBody = z.object({
+  name: z.string().trim().min(2).max(60),
+  specialty: z.string().trim().max(80).optional(),
+});
+export type NewBarberBody = z.infer<typeof NewBarberBody>;
+
+/** PATCH …/barbers/:id */
+export const UpdateBarberBody = z
+  .object({
+    name: z.string().trim().min(2).max(60).optional(),
+    specialty: z.string().trim().max(80).nullable().optional(),
+    active: z.boolean().optional(),
+    /** Servicios que hace (reemplaza la lista). */
+    serviceIds: z.array(z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40)).max(100).optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateBarberBody = z.infer<typeof UpdateBarberBody>;
+
+/** Respuesta al cambiar horario o agregar una ausencia: citas activas que quedan por fuera (para avisarles). */
+export const ScheduleChangeResponse = z.object({
+  barber: PanelBarber,
+  conflicts: z.array(PanelAppointment),
+});
+export type ScheduleChangeResponse = z.infer<typeof ScheduleChangeResponse>;
+
+// ---------------------------------------------------------------------------
+// Servicios desde el panel (fase 5a de PLAN-SAAS.md)
+// ---------------------------------------------------------------------------
+
+const Slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40);
+
+export const PanelService = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  /** Imagen (fase 5c). */
+  imageUrl: z.string().nullable(),
+  durationMin: z.number().int().positive(),
+  priceCOP: z.number().int().nonnegative(),
+  active: z.boolean(),
+  /** Barberos que lo hacen. */
+  barberIds: z.array(z.string()),
+  /** Si es un combo, los servicios que incluye ("Corte + barba" → corte, barba). Solo para avisos del panel. */
+  includes: z.array(z.string()),
+  /** Citas activas desde hoy con este servicio (se conservan aunque se desactive o cambie). */
+  upcomingAppointments: z.number().int().nonnegative(),
+});
+export type PanelService = z.infer<typeof PanelService>;
+
+const ServiceFields = {
+  name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
+  description: z.string().trim().max(200, "La descripción tiene máximo 200 caracteres."),
+  durationMin: z.number().int().min(5, "Mínimo 5 minutos.").max(480, "Máximo 8 horas.").multipleOf(5, "Usa múltiplos de 5 minutos."),
+  priceCOP: z.number().int("El precio va en pesos, sin centavos.").min(0, "El precio no puede ser negativo.").max(10_000_000),
+  barberIds: z.array(Slug).max(100),
+  includes: z.array(Slug).max(20),
+};
+
+/** POST …/services: el id sale del nombre (corte, corte-2...). Sin barberIds, lo hacen todos los activos. */
+export const NewServiceBody = z.object({
+  name: ServiceFields.name,
+  description: ServiceFields.description.optional(),
+  durationMin: ServiceFields.durationMin,
+  priceCOP: ServiceFields.priceCOP,
+  barberIds: ServiceFields.barberIds.optional(),
+  includes: ServiceFields.includes.optional(),
+});
+export type NewServiceBody = z.infer<typeof NewServiceBody>;
+
+/** PATCH …/services/:id. Cambiar duración o precio no toca las citas ya agendadas. */
+export const UpdateServiceBody = z
+  .object({
+    name: ServiceFields.name.optional(),
+    description: ServiceFields.description.nullable().optional(),
+    durationMin: ServiceFields.durationMin.optional(),
+    priceCOP: ServiceFields.priceCOP.optional(),
+    active: z.boolean().optional(),
+    barberIds: ServiceFields.barberIds.optional(),
+    includes: ServiceFields.includes.optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;
+
+// ---------------------------------------------------------------------------
+// Ajustes de la barbería desde el panel (fase 5b)
+// ---------------------------------------------------------------------------
+
+/** GET …/profile: lo público más el horario escrito tal cual (vacío = automático). */
+export const ShopProfileResponse = PublicShop.extend({ hoursNote: z.string().nullable() });
+export type ShopProfileResponse = z.infer<typeof ShopProfileResponse>;
+
+/** Texto opcional: "" o solo espacios = borrar (null). */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable();
+
+/** PATCH …/profile: solo lo que cambia. Teléfonos en 10 dígitos; redes sin @ (se quita si viene). */
+const ProfileFields = {
+    name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
+    address: optionalText(160),
+    mapsUrl: optionalText(500).refine((v) => v === null || /^https:\/\/\S+$/.test(v), "El enlace del mapa debe empezar por https://"),
+    phone: optionalText(10).refine((v) => v === null || /^(3\d{9}|60\d{8})$/.test(v), "El teléfono debe tener 10 dígitos (celular 3… o fijo 60…)."),
+    whatsapp: optionalText(10).refine((v) => v === null || /^3\d{9}$/.test(v), "El WhatsApp debe ser un celular de 10 dígitos que empiece por 3."),
+    instagram: optionalText(31)
+      .transform((v) => v?.replace(/^@/, "") || null)
+      .refine((v) => v === null || /^[A-Za-z0-9._]{1,30}$/.test(v), "Escribe solo el usuario de Instagram, sin espacios."),
+    tiktok: optionalText(25)
+      .transform((v) => v?.replace(/^@/, "") || null)
+      .refine((v) => v === null || /^[A-Za-z0-9._]{2,24}$/.test(v), "Escribe solo el usuario de TikTok, sin espacios."),
+    about: optionalText(280),
+    hoursNote: optionalText(120),
+    theme: ThemeId,
+};
+export const UpdateShopProfileBody = z
+  .object(ProfileFields)
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
+export type UpdateShopProfileBody = z.infer<typeof UpdateShopProfileBody>;
+
+// ---------------------------------------------------------------------------
+// Alta guiada de una barbería nueva (fase 7a): todo en un solo envío, todo o nada.
+// ---------------------------------------------------------------------------
+
+/** POST …/setup: lo mínimo para recibir citas. Los barberos hacen todos los servicios y tienen el mismo horario. */
+export const SetupBody = z
+  .object({
+    profile: z.object({ address: ProfileFields.address, whatsapp: ProfileFields.whatsapp, theme: ThemeId }),
+    barbers: z
+      .array(z.object({ name: z.string().trim().min(2, "Cada barbero necesita un nombre de al menos 2 letras.").max(60), specialty: z.string().trim().max(80).optional() }))
+      .min(1, "Agrega al menos un barbero.")
+      .max(15, "Máximo 15 barberos (luego puedes agregar más desde el panel)."),
+    services: z
+      .array(z.object({ name: ServiceFields.name, durationMin: ServiceFields.durationMin, priceCOP: ServiceFields.priceCOP }))
+      .min(1, "Elige al menos un servicio.")
+      .max(20),
+    hours: z.object({
+      days: z.array(z.number().int().min(0).max(6)).min(1, "Elige al menos un día de atención.").max(7),
+      start: HHMM,
+      end: HHMM,
+    }),
+  })
+  .refine((b) => toMin(b.hours.start) < toMin(b.hours.end), { message: "La hora de cierre debe ser después de la de apertura.", path: ["hours", "end"] })
+  .refine((b) => toMin(b.hours.start) % 5 === 0 && toMin(b.hours.end) % 5 === 0, { message: "Usa horas en múltiplos de 5 minutos.", path: ["hours"] });
+export type SetupBody = z.infer<typeof SetupBody>;
+
+// ---------------------------------------------------------------------------
+// Fotos y logo (fase 5c): PUT con la imagen cruda en el body (Content-Type image/jpeg, png o webp)
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// WhatsApp de cada barbería (fase 6a). El token nunca vuelve al navegador.
+// ---------------------------------------------------------------------------
+
+export const WhatsAppStatus = z.object({
+  connected: z.boolean(),
+  /** "panel": lo pegó el dueño. "platform": el número de la demo, configurado en el servidor. */
+  source: z.enum(["panel", "platform"]).nullable(),
+  phoneNumberId: z.string().nullable(),
+  displayPhone: z.string().nullable(),
+  verifiedName: z.string().nullable(),
+  updatedAt: BogotaDateTime.nullable(),
+  /** false si el servidor no tiene la llave para cifrar tokens (WHATSAPP_TOKEN_KEY). */
+  canConnect: z.boolean(),
+});
+export type WhatsAppStatus = z.infer<typeof WhatsAppStatus>;
+
+/** PUT …/whatsapp: datos de Meta → WhatsApp → Configuración de la API. */
+export const ConnectWhatsAppBody = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{6,25}$/, "El Phone number ID son solo números (lo ves en Meta, en WhatsApp → Configuración de la API)."),
+  token: z.string().trim().min(20, "El token parece incompleto: cópialo entero.").max(1000).regex(/^\S+$/, "El token no lleva espacios."),
+});
+export type ConnectWhatsAppBody = z.infer<typeof ConnectWhatsAppBody>;
+
+/** Respuesta de subir o quitar una imagen: la URL nueva (null si se quitó). */
+export const ImageResponse = z.object({ url: z.string().nullable() });
+export type ImageResponse = z.infer<typeof ImageResponse>;
+
+/** GET …/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD (ambos incluidos, máximo 31 días). */
+export const AgendaQuery = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((q) => q.to >= q.from, "to debe ser igual o posterior a from")
+  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= 31, "Máximo 31 días");
+export type AgendaQuery = z.infer<typeof AgendaQuery>;
+
+export const AgendaResponse = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  businessHours: CatalogResponse.shape.businessHours,
+  barbers: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      active: z.boolean(),
+      photoUrl: z.string().nullable(),
+      workDays: z.array(z.number().int().min(0).max(6)),
+      serviceIds: z.array(z.string()),
+      hours: z.array(HoursRange),
+    }),
+  ),
+  services: z.array(z.object({ id: z.string(), name: z.string(), durationMin: z.number().int().positive(), priceCOP: z.number().int() })),
+  appointments: z.array(PanelAppointment),
+  /** Ausencias de los barberos que tocan el rango (la agenda las muestra como bloques). */
+  timeOff: z.array(TimeOffResponse),
+});
+export type AgendaResponse = z.infer<typeof AgendaResponse>;
+
+/** POST …/appointments → 201 PanelAppointment. Cita creada por el dueño (cliente que llama o llega). */
+export const PanelBookingBody = ReservarCitaArgs;
+export type PanelBookingBody = z.infer<typeof PanelBookingBody>;

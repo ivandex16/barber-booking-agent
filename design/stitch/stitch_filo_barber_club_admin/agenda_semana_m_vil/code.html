@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agenda Semana Móvil — FILO BARBER CLUB</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0C0B09',
+        'on-background': '#F4EFE6',
+        'surface': '#1A1814',
+        'on-surface': '#F4EFE6',
+        'surface-raised': '#25221C',
+        'on-surface-raised': '#F4EFE6',
+        'border': '#33302A',
+        'muted': '#A79F90',
+        'primary': '#D6A84E',
+        'on-primary': '#271900',
+        'primary-hover': '#E6BB63',
+        'on-primary-hover': '#271900',
+        'primary-container': '#412D00',
+        'on-primary-container': '#FFDEA6',
+        'success': '#7CCF8A',
+        'on-success': '#00210A',
+        'success-container': '#003916',
+        'on-success-container': '#A1F6AD',
+        'danger': '#FF6B5F',
+        'on-danger': '#410002',
+        'danger-container': '#690005',
+        'on-danger-container': '#FFDAD6',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anton"', 'sans-serif'],
+        'headline': ['"Anton"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'headline-lg': ['32px', { lineHeight: '36px', letterSpacing: '0.4px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '0.3px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body min-h-[884px] flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Mobile Top Bar -->
+  <header class="sticky top-0 z-30 h-14 bg-surface border-b border-border px-4 flex items-center justify-between">
+    <button type="button" class="flex items-center gap-2.5 min-h-[44px] cursor-pointer">
+      <div class="w-7 h-7 rounded-sm bg-primary text-on-primary flex items-center justify-center shrink-0">
+        <i data-lucide="scissors" class="w-4 h-4" aria-hidden="true"></i>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-on-surface">Sede Chapinero</span>
+        <i data-lucide="chevron-down" class="w-4 h-4 text-muted" aria-hidden="true"></i>
+      </div>
+    </button>
+    <div class="flex items-center gap-2">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Dueño</span>
+      <div class="w-8 h-8 rounded-full bg-surface-raised border border-border text-primary flex items-center justify-center">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm font-semibold">AR</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+    <div class="flex items-center justify-between gap-3">
+      <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile uppercase text-on-background">AGENDA</h1>
+      <div role="tablist" aria-label="Vista de agenda" class="inline-flex items-center gap-1 p-1 rounded-md bg-surface border border-border">
+        <button role="tab" aria-selected="false" class="px-3 py-1.5 rounded-sm text-muted">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Día</span>
+        </button>
+        <button role="tab" aria-selected="true" class="px-3 py-1.5 rounded-sm bg-primary text-on-primary">
+          <span data-design-text-token="label-md" class="font-label text-label-md font-semibold">Semana</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between bg-surface border border-border rounded-md p-2">
+      <button type="button" aria-label="Semana anterior" class="w-9 h-9 rounded-sm text-muted flex items-center justify-center">
+        <i data-lucide="chevron-left" class="w-4 h-4" aria-hidden="true"></i>
+      </button>
+      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">14 – 20 dic · 96 citas</span>
+      <button type="button" aria-label="Semana siguiente" class="w-9 h-9 rounded-sm text-muted flex items-center justify-center">
+        <i data-lucide="chevron-right" class="w-4 h-4" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <!-- 7 Days Stacked Cards -->
+    <div class="flex flex-col gap-3">
+      <article class="bg-surface border border-primary rounded-md p-4 flex flex-col gap-2.5">
+        <header class="flex items-center justify-between">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-primary">Jueves 17 · Hoy</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container tabular-nums">18 citas</span>
+        </header>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-body-sm bg-surface-raised px-3 py-2 rounded-sm">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">11:00 a. m. · Sebastián Restrepo</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Mateo</span>
+          </div>
+          <div class="flex items-center justify-between text-body-sm bg-surface-raised px-3 py-2 rounded-sm">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">11:30 a. m. · Daniel Vargas</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Camilo</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="bg-surface border border-border rounded-md p-4 flex items-center justify-between">
+        <div>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Viernes 18</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Primera cita: 9:00 a. m. · Samuel Acosta</p>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-surface-raised text-on-surface tabular-nums">20 citas</span>
+      </article>
+
+      <article class="bg-surface border border-border rounded-md p-4 flex items-center justify-between">
+        <div>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Sábado 19</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Primera cita: 10:00 a. m. · Martín Silva</p>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-surface-raised text-on-surface tabular-nums">18 citas</span>
+      </article>
+
+      <article class="bg-surface-raised/50 border border-border rounded-md p-4 flex items-center justify-between">
+        <div>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-muted">Domingo 20</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Sin atención al público</p>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-surface border border-border text-muted">Cerrado</span>
+      </article>
+    </div>
+  </main>
+
+  <nav aria-label="Navegación móvil" class="fixed bottom-0 inset-x-0 z-30 h-16 bg-surface border-t border-border grid grid-cols-4 px-2">
+    <a href="#inicio" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-muted">
+      <i data-lucide="layout-dashboard" class="w-5 h-5" aria-hidden="true"></i>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Inicio</span>
+    </a>
+    <a href="#agenda" aria-current="page" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-primary">
+      <i data-lucide="calendar-days" class="w-5 h-5" aria-hidden="true"></i>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm font-semibold">Agenda</span>
+    </a>
+    <a href="#barberos" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-muted">
+      <i data-lucide="users" class="w-5 h-5" aria-hidden="true"></i>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Barberos</span>
+    </a>
+    <a href="#mas" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-muted">
+      <i data-lucide="menu" class="w-5 h-5" aria-hidden="true"></i>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Más</span>
+    </a>
+  </nav>
+
+
+
+</body></html>

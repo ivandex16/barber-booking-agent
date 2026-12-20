@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { feedbackCache } from "./feedback";
 import "./index.css";
 import { applyTheme, initialTheme } from "./theme/themes";
 
@@ -23,7 +24,8 @@ async function enableMocks() {
   }
 }
 
-const queryClient = new QueryClient();
+// mutationCache: avisos de "guardado" / "no se pudo guardar" para todo el panel (feedback.ts).
+const queryClient = new QueryClient({ mutationCache: feedbackCache() });
 
 void enableMocks().then(() => {
   createRoot(document.getElementById("root")!).render(

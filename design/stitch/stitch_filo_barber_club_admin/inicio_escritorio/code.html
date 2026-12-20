@@ -1,0 +1,433 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inicio — FILO BARBER CLUB</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0C0B09',
+        'on-background': '#F4EFE6',
+        'surface': '#1A1814',
+        'on-surface': '#F4EFE6',
+        'surface-raised': '#25221C',
+        'on-surface-raised': '#F4EFE6',
+        'border': '#33302A',
+        'muted': '#A79F90',
+        'primary': '#D6A84E',
+        'on-primary': '#271900',
+        'primary-hover': '#E6BB63',
+        'on-primary-hover': '#271900',
+        'primary-container': '#412D00',
+        'on-primary-container': '#FFDEA6',
+        'success': '#7CCF8A',
+        'on-success': '#00210A',
+        'success-container': '#003916',
+        'on-success-container': '#A1F6AD',
+        'danger': '#FF6B5F',
+        'on-danger': '#410002',
+        'danger-container': '#690005',
+        'on-danger-container': '#FFDAD6',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anton"', 'sans-serif'],
+        'headline': ['"Anton"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '0.5px', fontWeight: '400' }],
+        'headline-lg': ['32px', { lineHeight: '36px', letterSpacing: '0.4px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '0.3px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Sidebar Desktop -->
+  <aside class="w-[248px] shrink-0 min-h-[1024px] bg-surface border-r border-border flex flex-col justify-between p-5" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col gap-6">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 px-1">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <i data-lucide="scissors" class="w-5 h-5" aria-hidden="true"></i>
+        </div>
+        <div>
+          <span data-design-text-token="title-lg" class="font-headline text-title-lg tracking-wider uppercase text-on-surface block leading-none">FILO BARBER</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tracking-widest uppercase text-primary block mt-0.5">CLUB · ADMIN</span>
+        </div>
+      </div>
+
+      <!-- Shop Switcher -->
+      <button type="button" class="w-full bg-surface-raised border border-border hover:border-muted rounded-md px-3 py-2.5 flex items-center justify-between gap-2 text-left transition-colors duration-state-change cursor-pointer">
+        <div class="min-w-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface block truncate">Sede Chapinero</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted block truncate">Bogotá, D.C. · 4 barberos</span>
+        </div>
+        <i data-lucide="chevrons-up-down" class="w-4 h-4 text-muted shrink-0" aria-hidden="true"></i>
+      </button>
+
+      <!-- Navigation -->
+      <nav aria-label="Navegación principal" class="flex flex-col gap-1">
+        <a href="#inicio" aria-current="page" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md bg-primary-container text-on-primary-container transition-colors duration-state-change">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold">Inicio</span>
+        </a>
+        <a href="#agenda" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md text-muted hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">
+          <i data-lucide="calendar-days" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Agenda</span>
+        </a>
+        <a href="#barberos" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md text-muted hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">
+          <i data-lucide="users" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Barberos</span>
+        </a>
+        <a href="#servicios" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md text-muted hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">
+          <i data-lucide="scissors" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Servicios</span>
+        </a>
+        <a href="#clientes" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md text-muted hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">
+          <i data-lucide="contact" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Clientes</span>
+        </a>
+        <a href="#ajustes" class="flex items-center gap-3 min-h-[44px] px-3 rounded-md text-muted hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">
+          <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Ajustes</span>
+        </a>
+      </nav>
+    </div>
+
+    <!-- User Menu -->
+    <div class="border-t border-border pt-4 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border border-border text-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md font-semibold">AR</span>
+        </div>
+        <div class="min-w-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface block truncate">Alejandro Ruiz</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted block">Dueño</span>
+        </div>
+      </div>
+      <button type="button" aria-label="Salir" title="Salir" class="w-9 h-9 rounded-md text-muted hover:text-danger hover:bg-surface-raised flex items-center justify-center transition-colors duration-state-change cursor-pointer">
+        <i data-lucide="log-out" class="w-4 h-4" aria-hidden="true"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-w-0 p-8 flex flex-col gap-6">
+    <!-- Top Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <p data-design-text-token="label-md" class="font-label text-label-md text-muted">Jueves 17 de diciembre · Hora Bogotá</p>
+        <h1 data-design-text-token="display-lg" class="font-headline text-display-lg uppercase text-on-background mt-1">INICIO</h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- COMPONENT: button-secondary -->
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-md bg-surface-raised text-on-surface-raised border border-border hover:border-muted transition-colors duration-state-change cursor-pointer">
+          <i data-lucide="calendar-off" class="w-4 h-4 text-muted" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Agregar ausencia</span>
+        </button>
+
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-md bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change cursor-pointer">
+          <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold">Nueva cita</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI Grid -->
+    <section aria-label="Indicadores del día" class="grid grid-cols-4 gap-4 items-stretch">
+      <!-- KPI 1 -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-3 h-full">
+        <header class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-muted">Citas de hoy</h2>
+          <i data-lucide="calendar-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+        </header>
+        <div>
+          <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">18</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-success mt-1">12 por WhatsApp · 6 web/panel</p>
+        </div>
+      </article>
+
+      <!-- KPI 2 -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-3 h-full">
+        <header class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-muted">Ingresos esperados hoy</h2>
+          <i data-lucide="banknote" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+        </header>
+        <div>
+          <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">$740.000</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted mt-1">COP · promedio $41.100/cita</p>
+        </div>
+      </article>
+
+      <!-- KPI 3 -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-3 h-full">
+        <header class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-muted">Ocupación</h2>
+          <i data-lucide="gauge" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+        </header>
+        <div>
+          <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">84%</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted mt-1">3 espacios libres en la tarde</p>
+        </div>
+      </article>
+
+      <!-- KPI 4 -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-md p-5 flex flex-col justify-between gap-3 h-full">
+        <header class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-muted">No vinieron esta semana</h2>
+          <i data-lucide="user-x" class="w-4 h-4 text-danger" aria-hidden="true"></i>
+        </header>
+        <div>
+          <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-danger tabular-nums">3</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted mt-1">$135.000 no percibidos</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Main 2-Column Dashboard Content -->
+    <div class="grid grid-cols-12 gap-6 items-start">
+      <!-- Próximas citas -->
+      <section class="col-span-7 bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
+        <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Próximas citas</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">Turnos confirmados desde las 11:00 a. m.</p>
+          </div>
+          <a href="#agenda" class="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover transition-colors duration-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md font-medium">Ver agenda completa</span>
+            <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
+          </a>
+        </header>
+
+        <div class="flex flex-col divide-y divide-border">
+          <!-- Row 1 -->
+          <a href="#cita-1" class="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-raised px-3 -mx-3 rounded-md transition-colors duration-state-change">
+            <div class="flex items-center gap-4 min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-primary tabular-nums w-20 shrink-0">11:00 a. m.</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Sebastián Restrepo</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted truncate">Corte Fade + Barba · 45 min</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="flex items-center gap-2">
+                <img src="images/image_1.png" alt="Mateo Rojas" class="w-7 h-7 rounded-full object-cover border border-border">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Mateo Rojas</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">WhatsApp</span>
+            </div>
+          </a>
+
+          <!-- Row 2 -->
+          <a href="#cita-2" class="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-raised px-3 -mx-3 rounded-md transition-colors duration-state-change">
+            <div class="flex items-center gap-4 min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-primary tabular-nums w-20 shrink-0">11:30 a. m.</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Daniel Felipe Vargas</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted truncate">Corte Clásico · 30 min</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="flex items-center gap-2">
+                <img src="images/image_2.png" alt="Camilo Díaz" class="w-7 h-7 rounded-full object-cover border border-border">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Camilo Díaz</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-1 rounded-full bg-surface-raised text-muted border border-border">Web</span>
+            </div>
+          </a>
+
+          <!-- Row 3 -->
+          <a href="#cita-3" class="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-raised px-3 -mx-3 rounded-md transition-colors duration-state-change">
+            <div class="flex items-center gap-4 min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-primary tabular-nums w-20 shrink-0">12:00 p. m.</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Nicolás Quintero</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted truncate">Perfilado de Barba + Toalla · 30 min</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="flex items-center gap-2">
+                <img src="images/image_3.png" alt="Santiago Vera" class="w-7 h-7 rounded-full object-cover border border-border">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Santiago Vera</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container">WhatsApp</span>
+            </div>
+          </a>
+
+          <!-- Row 4 -->
+          <a href="#cita-4" class="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-raised px-3 -mx-3 rounded-md transition-colors duration-state-change">
+            <div class="flex items-center gap-4 min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-primary tabular-nums w-20 shrink-0">2:00 p. m.</span>
+              <div class="min-w-0">
+                <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Julián Méndez</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted truncate">Ritual Filo Completo · 60 min</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="flex items-center gap-2">
+                <img src="images/image_4.png" alt="Andrés Mora" class="w-7 h-7 rounded-full object-cover border border-border">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Andrés Mora</span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-1 rounded-full bg-surface-raised text-muted border border-border">Panel</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Mini Week Chart & Staff Status -->
+      <div class="col-span-5 flex flex-col gap-6">
+        <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-5">
+          <header class="flex items-center justify-between">
+            <div>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Citas de la semana</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-muted">14 – 20 de diciembre · Total: 96 citas</p>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-2.5 py-1 rounded-full bg-success-container text-on-success-container">+12% vs ant.</span>
+          </header>
+
+          <!-- Bar Chart -->
+          <div class="grid grid-cols-7 gap-3 items-end h-40 pt-4 border-b border-border pb-3">
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">10</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[42%] border border-border"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Lun</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">14</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[58%] border border-border"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Mar</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">16</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[68%] border border-border"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Mié</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary font-semibold tabular-nums">18</span>
+              <div class="w-full bg-primary rounded-sm h-[76%]"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary font-semibold">Hoy</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">20</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[84%] border border-border"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Vie</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">18</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[76%] border border-border"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Sáb</span>
+            </div>
+            <div class="flex flex-col items-center gap-2 h-full justify-end">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-muted tabular-nums">0</span>
+              <div class="w-full bg-surface-raised rounded-sm h-[8%] opacity-40"></div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">Dom</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-body-sm text-muted">
+            <span data-design-text-token="body-sm">Día pico: Viernes (20 citas)</span>
+            <span data-design-text-token="body-sm">Domingo: Cerrado</span>
+          </div>
+        </section>
+
+        <!-- Barberos en turno -->
+        <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Equipo hoy</h2>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-muted">3 activos · 1 con ausencia parcial</span>
+          </header>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex items-center gap-2.5 p-2.5 rounded-md bg-surface-raised border border-border">
+              <img src="images/image_1.png" alt="Mateo Rojas" class="w-8 h-8 rounded-full object-cover">
+              <div class="min-w-0">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Mateo Rojas</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-success">En turno · 6 citas</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 p-2.5 rounded-md bg-surface-raised border border-border">
+              <img src="images/image_2.png" alt="Camilo Díaz" class="w-8 h-8 rounded-full object-cover">
+              <div class="min-w-0">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Camilo Díaz</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-success">En turno · 5 citas</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 p-2.5 rounded-md bg-surface-raised border border-border">
+              <img src="images/image_3.png" alt="Santiago Vera" class="w-8 h-8 rounded-full object-cover">
+              <div class="min-w-0">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Santiago Vera</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-primary">Ausente 3–5 p. m.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 p-2.5 rounded-md bg-surface-raised border border-border">
+              <img src="images/image_4.png" alt="Andrés Mora" class="w-8 h-8 rounded-full object-cover">
+              <div class="min-w-0">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Andrés Mora</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-success">En turno · 4 citas</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+
+
+</body></html>
