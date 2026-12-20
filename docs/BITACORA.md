@@ -1029,6 +1029,18 @@ Se revisó que todo lo que aparece en el panel haga algo (todos los botones tien
 
 ---
 
+## Seguridad · SEC-01: rutas públicas de citas (rama `fix/security-public-routes`)
+
+Auditoría de seguridad (dic 2026). Hallazgo **crítico**: `POST /appointments`, `GET /appointments?clientPhone=`, `POST /appointments/:id/cancel` y `GET /barbers` eran públicas y sin sesión. Cualquiera podía cancelar la cita `A001` (los ids son consecutivos), listar nombre y celular de los clientes de un número, o crear citas sin el enlace de sesión. La web no las usaba (solo `/sessions/*`, `/catalog`, `/shop` y `/slots`); el agente y el MCP llaman a `booking.service` directo.
+
+- **Se quitaron** las 4 rutas de `src/api/routes.ts`. Quedan públicas solo las de lectura que la web necesita (`/health`, `/catalog`, `/shop`, `/slots`) y las de sesión (el token secreto es la autorización). Crear y cancelar citas: enlace de sesión o panel con login.
+- **Pruebas**: `tests/api.test.ts` ahora tiene pruebas negativas (anónimo → 404, la cita sigue `booked`, no se filtra ningún dato). Las pruebas que usaban esas rutas pasaron a llamar al servicio o a `/slots` y `/catalog`.
+- README: tabla de endpoints actualizada.
+- Pendiente de esta auditoría: SEC-02 y 03 (límite de peticiones y bloqueo de login), 04 (rol de la base), 05 (cabeceras), 06 (costo de Gemini por WhatsApp), 07 (backups y auditoría), 08 (retención de celulares), 09 y 10 (dependencias y endurecimientos). Ver `PLAN-SAAS.md`, sección 5.
+- La demo en `main` tiene el mismo código: este arreglo debe llegar también ahí (cherry-pick o al pasar `develop` a `main`).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
