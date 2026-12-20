@@ -181,14 +181,4 @@ describe("API: POST /sessions/:token/appointments avisa a WhatsApp", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(hook).not.toHaveBeenCalled();
   });
-
-  test("reserva sin enlace (POST /appointments, la del agente) → no se avisa", async () => {
-    const { app, hook } = appConHook();
-    await request(app)
-      .post("/appointments")
-      .send({ ...cuerpo, clientName: "Ana", clientPhone: "3009998877" })
-      .expect(201);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(hook).not.toHaveBeenCalled();
-  });
 });

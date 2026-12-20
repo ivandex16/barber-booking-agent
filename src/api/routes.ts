@@ -6,25 +6,13 @@
 
 import { Router, type Response } from "express";
 import { z } from "zod";
-import {
-  type AppointmentView,
-  cancelarCita,
-  listarBarberosYServicios,
-  listarHorarios,
-  misCitas,
-  reservarCita,
-} from "./booking.service";
+import { type AppointmentView, listarHorarios } from "./booking.service";
 import { SessionBookingBody, SessionParams } from "./contract";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
 import { httpStatusFor } from "./http-errors";
 import { leerSesion, reservarConSesion, type SessionResult } from "./sessions.service";
-import {
-  CancelarCitaArgs,
-  ListarHorariosArgs,
-  MisCitasArgs,
-  ReservarCitaArgs,
-} from "./schemas";
+import { ListarHorariosArgs } from "./schemas";
 
 
 /** Valida con Zod. Si falla, responde 400 y devuelve null. */
@@ -64,10 +52,9 @@ export function createRouter(options: RouterOptions = {}): Router {
     res.json({ status: "ok" });
   });
 
-  router.get("/barbers", async (_req, res) => {
-    const result = await listarBarberosYServicios();
-    res.json(result.data);
-  });
+  // Seguridad (SEC-01): aquí NO hay rutas para crear, listar por celular ni cancelar citas. Eran públicas y sin
+  // autenticación (cualquiera podía cancelar la cita A001 o listar las citas de un celular). Reservar solo se hace
+  // con el enlace de sesión (/sessions/:token/appointments). El agente y el MCP llaman a booking.service directo.
 
   // Para la web de reservas: barberos y servicios con fotos y descripciones (contrato en contract.ts).
   router.get("/catalog", async (_req, res) => {
@@ -79,27 +66,6 @@ export function createRouter(options: RouterOptions = {}): Router {
     const args = parse(ListarHorariosArgs, req.query, res);
     if (!args) return;
     send(res, await listarHorarios(args));
-  });
-
-  // POST /appointments  { barberId, serviceId, start, clientName, clientPhone }
-  router.post("/appointments", async (req, res) => {
-    const args = parse(ReservarCitaArgs, req.body, res);
-    if (!args) return;
-    send(res, await reservarCita(args), 201);
-  });
-
-  // GET /appointments?clientPhone=3001234567
-  router.get("/appointments", async (req, res) => {
-    const args = parse(MisCitasArgs, req.query, res);
-    if (!args) return;
-    send(res, await misCitas(args));
-  });
-
-  // POST /appointments/A001/cancel  (no es DELETE: la cita no se borra, queda como 'cancelled')
-  router.post("/appointments/:appointmentId/cancel", async (req, res) => {
-    const args = parse(CancelarCitaArgs, req.params, res);
-    if (!args) return;
-    send(res, await cancelarCita(args));
   });
 
   // ---------------------------------------------------------------------------

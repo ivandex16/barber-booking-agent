@@ -3,7 +3,7 @@
 
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import type { AppointmentView } from "../src/api/booking.service";
+import { listarBarberosYServicios, type AppointmentView } from "../src/api/booking.service";
 import {
   AppointmentResponse,
   CatalogResponse,
@@ -47,10 +47,10 @@ describe("GET /catalog", () => {
     });
   });
 
-  test("GET /barbers (lo que ve el agente) no cambia: sin fotos ni descripciones", async () => {
-    const res = await request(app).get("/barbers");
-    expect(Object.keys(res.body.barberos[0]).sort()).toEqual(["diasDeTrabajo", "id", "nombre"]);
-    expect(Object.keys(res.body.servicios[0]).sort()).toEqual(["duracionMin", "id", "nombre", "precioCOP"]);
+  test("listarBarberosYServicios (lo que ve el agente) no cambia: sin fotos ni descripciones", async () => {
+    const res = { body: (await listarBarberosYServicios()).data };
+    expect(Object.keys(res.body.barberos[0]!).sort()).toEqual(["diasDeTrabajo", "id", "nombre"]);
+    expect(Object.keys(res.body.servicios[0]!).sort()).toEqual(["duracionMin", "id", "nombre", "precioCOP"]);
   });
 });
 
@@ -60,18 +60,6 @@ describe("respuestas existentes que la web va a usar", () => {
     expect(res.status).toBe(200);
     const slots = SlotsResponse.parse(res.body);
     expect(slots.slots[0]).toBe(`${MARTES}T09:00:00-05:00`);
-  });
-
-  test("POST /appointments responde con la forma de AppointmentResponse", async () => {
-    const res = await request(app).post("/appointments").send({
-      barberId: "carlos",
-      serviceId: "corte",
-      start: `${MARTES}T10:00:00-05:00`,
-      clientName: "Cliente Demo",
-      clientPhone: "3001234567",
-    });
-    expect(res.status).toBe(201);
-    expect(AppointmentResponse.parse(res.body).id).toBe("A001");
   });
 });
 

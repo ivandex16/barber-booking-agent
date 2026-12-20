@@ -701,6 +701,15 @@ Guía paso a paso en [`DESPLIEGUE.md`](./DESPLIEGUE.md). Neon (Postgres) + Rende
 
 ---
 
+## Seguridad · SEC-01: rutas públicas de citas (rama `fix/security-public-routes-main`)
+
+Misma corrección que en `develop` (auditoría de dic 2026). `POST /appointments`, `GET /appointments?clientPhone=`, `POST /appointments/:id/cancel` y `GET /barbers` eran públicas y sin sesión: cualquiera podía cancelar la cita `A001` o listar nombre y celular de los clientes. La web no las usaba (solo `/sessions/*`, `/catalog` y `/slots`); el agente y el MCP llaman a `booking.service` directo.
+
+- Se quitaron de `src/api/routes.ts`. Reservar queda solo con el enlace de sesión.
+- Pruebas negativas en `tests/api.test.ts` (anónimo → 404, la cita sigue activa, sin datos filtrados).
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
