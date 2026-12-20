@@ -994,6 +994,16 @@ Antes, todo mensaje de WhatsApp se atendía como si fuera de la barbería por de
 
 ---
 
+## Webhook: avisos de Meta que no se entendían (rama `fix/webhook-statuses`)
+
+En Render, después de cada respuesta del bot salían líneas `[webhook] cuerpo no reconocido: ignorado`: los avisos de estado ("enviado", "entregado") de Meta traen ahora contactos sin `wa_id` (solo `user_id`), y el esquema los rechazaba enteros.
+
+- `src/whatsapp/inbound.ts`: cada cambio del aviso se valida por separado (uno raro no tumba a los demás); `wa_id` y `from` son opcionales; un mensaje sin `from` se ignora con un log.
+- `src/whatsapp/webhook.ts`: cuando algo no se entiende, el log dice **qué campo** falló (nunca los valores, que pueden traer teléfonos).
+- 3 pruebas nuevas en `tests/whatsapp.webhook.test.ts`.
+
+---
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

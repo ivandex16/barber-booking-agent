@@ -58,10 +58,14 @@ export function createWhatsAppWebhook(options: WebhookOptions): Router {
 
     let payload: WebhookPayload;
     try {
-      payload = WebhookPayload.parse(JSON.parse(raw.toString("utf8")));
-    } catch {
+      const parsed = WebhookPayload.safeParse(JSON.parse(raw.toString("utf8")));
+      if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join(".") || "(raíz)"}: ${i.code}`).join(", "));
+      payload = parsed.data;
+    } catch (err) {
       // Firmado por Meta pero con una forma que no conocemos: 200 para que no reintente sin fin.
-      log("[webhook] cuerpo no reconocido: ignorado");
+      // Se registra QUÉ campo no cuadró (nunca los valores: pueden traer teléfonos).
+      const why = err instanceof SyntaxError ? "JSON inválido" : (err as Error).message.slice(0, 200);
+      log(`[webhook] cuerpo no reconocido: ignorado (${why})`);
       res.sendStatus(200);
       options.onProcessed?.();
       return;
@@ -70,7 +74,7 @@ export function createWhatsAppWebhook(options: WebhookOptions): Router {
     res.sendStatus(200); // responder YA; lo demás ocurre después
 
     void (async () => {
-      for (const msg of extractMessages(payload)) {
+      for (const msg of extractMessages(payload, (reason) => log(`[webhook] parte del aviso ignorada: ${reason}`))) {
         try {
           if (!(await record(msg))) {
             log(`[webhook] ${msg.wamid} repetido (Meta lo reenvió): ignorado`);
