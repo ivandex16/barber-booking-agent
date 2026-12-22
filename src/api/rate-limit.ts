@@ -7,7 +7,6 @@
 // Se reinicia con la API (Render duerme o reinicia) y no se comparte entre instancias: con una sola instancia sobra;
 // si algún día hay varias, hay que mover los contadores a la base.
 
-import { createHash } from "node:crypto";
 import type { Request, RequestHandler } from "express";
 
 export interface Rule {
@@ -71,24 +70,10 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   ],
 };
 
-/**
- * DIAGNÓSTICO TEMPORAL (SEC-02): con RATE_LIMIT_DEBUG=1 deja en el log, por cada intento de login, qué IP está
- * contando el límite. Solo hashes cortos (6 caracteres), nunca la IP; se quita en cuanto se sepa qué cabecera usar.
- */
-const h6 = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 6);
-function debugIp(req: Request) {
-  if (process.env.RATE_LIMIT_DEBUG !== "1" || req.method !== "POST" || !/^\/auth\/login\/?$/.test(req.path)) return;
-  const xff = String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-  console.log(
-    `[rate-limit-debug] ip=${h6(req.ip ?? "")} socket=${h6(req.socket.remoteAddress ?? "")} xff=${xff.length}[${xff.map(h6).join(",")}] trust=${String(req.app.get("trust proxy"))}`,
-  );
-}
-
 /** Middleware: responde 429 con Retry-After cuando una regla se pasa. Las rutas sin regla no se tocan. */
 export function rateLimit(config: RateLimitConfig = DEFAULT_RATE_LIMITS): RequestHandler {
   const limiter = createWindowLimiter(config.now);
   return (req, res, next) => {
-    debugIp(req);
     for (const rule of config.rules) {
       if (!rule.match(req)) continue;
       const checks: Array<ReturnType<typeof limiter.take>> = [];

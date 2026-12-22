@@ -129,6 +129,8 @@ Mientras el SaaS no reemplace la demo, hay dos versiones publicadas:
 
 La API limita por IP y con un techo global las rutas caras (`/auth/*`, `/slots`, `/sessions/*`; ver `src/api/rate-limit.ts`). Para saber la IP del cliente cuenta los proxies desde la derecha del `X-Forwarded-For`: la variable **`TRUST_PROXY`** (por defecto `1`, el balanceador de Render).
 
-- Si la API se llama **directo** a Render, `1` es lo correcto.
-- Si pasa por los rewrites de Vercel (`/api/*`), puede haber **2** saltos (Vercel y Render): con `1` todos los visitantes parecerían tener la IP de Vercel y compartirían contador. Verifícalo después del deploy: desde dos redes distintas (por ejemplo wifi y datos del celular) pide 10 veces `https://filo-barber-saas.vercel.app/api/slots?...` y comprueba que la segunda red no recibe 429. Si pasa, pon `TRUST_PROXY=2` en Render (*Environment*) y guarda.
+- Medido en producción (22 dic 2026): por los rewrites de Vercel el `X-Forwarded-For` trae **4 entradas** (`cliente, dos saltos de Vercel, un salto de Cloudflare/Render`) y directo a Render trae **3**. Los saltos intermedios **cambian de una petición a otra**, así que con `TRUST_PROXY=1` o `2` cada petición caía en un contador distinto y el límite por IP nunca cortaba.
+- Con **`TRUST_PROXY=4`** el servidor llega a la primera entrada, que es la IP real del cliente y es estable. Es el valor que usa `filo-barber-saas-api`.
+- Cómo verificarlo: en el navegador (Vercel pone un desafío antibots que bloquea `curl`), 13 logins con correos inventados distintos contra `/api/auth/login`: del 1 al 10 dan 401 y desde el 11 dan 429. Desde otra red (datos del celular) el primer intento no debe dar 429.
+- Si Vercel cambia el número de saltos hay que repetir la prueba. Directo a Render la primera entrada la puede inventar el cliente: ahí solo protege el techo global.
 - El límite vive en memoria: se reinicia cuando Render duerme o reinicia el servicio.

@@ -1062,9 +1062,11 @@ Hallazgo **alto** de la auditoría: no había límite de peticiones por IP. Cada
 
 ---
 
-### SEC-02: la IP que cuenta el límite (diagnóstico, 22 dic 2026)
+### SEC-02: la IP que cuenta el límite (arreglo, 22 dic 2026)
 
-Probado en producción tras el deploy: el límite de login por IP (10 cada 15 min) no cortó en el intento 11 ni por Vercel (21 intentos pasaron, luego 429 mezclados con 401) ni directo a Render, incluso con `TRUST_PROXY=2`. El techo global sí funciona. Hipótesis: `req.ip` cambia entre peticiones del mismo cliente. Para confirmarlo, esta rama agrega un log **temporal** (`RATE_LIMIT_DEBUG=1`, solo hashes de 6 caracteres) con la IP que cuenta, la del socket y las entradas de `X-Forwarded-For`. Se quita al decidir el ajuste definitivo.
+Probado en producción tras el deploy de SEC-02: el límite de login por IP (10 cada 15 min) no cortaba en el intento 11, ni por Vercel ni directo a Render, y con `TRUST_PROXY=2` tampoco. Un log temporal (PR #55, con hashes de 6 caracteres) mostró que `req.ip` era un salto intermedio que cambiaba en cada petición, mientras que la **primera** entrada del `X-Forwarded-For` (la IP real) era siempre la misma. Arreglo: `TRUST_PROXY=4` en Render. Repetida la prueba en Chrome: 10 respuestas 401 y 429 desde la 11. Esta rama quita el log temporal (revert de `7362a30`) y documenta el valor en `docs/DESPLIEGUE.md` §8. Pendiente: confirmar desde el celular con datos móviles que otra red no recibe 429.
+
+Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin explicar; revisar memoria y conexiones si se repite).
 
 ## Pendientes técnicos (deuda)
 
