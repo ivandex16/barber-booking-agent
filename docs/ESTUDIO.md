@@ -1128,6 +1128,8 @@ CREATE POLICY shop_isolation ON barbers
 
 **4. Confiar solo en tus proxies.** `req.ip` sale del `X-Forwarded-For` contando desde la derecha; cada proxy tuyo agrega una IP al final. Lo que un cliente escriba a la izquierda no debe creerse. `trust proxy = N` es "confío en los N de la derecha".
 
+**4b. Mídelo, no lo supongas.** Contar "N proxies desde la derecha" depende de cuántos y cuáles saltos hay de verdad, y los intermedios pueden cambiar entre peticiones (aquí: nodos de Vercel y Cloudflare). La prueba que lo delató: el décimo primer intento no dio 429. Un log temporal con hashes de cada entrada del `X-Forwarded-For` mostró cuál se mantenía fija (la primera, la IP real). Aprendizaje: un control de seguridad sin prueba en el entorno real no está verificado.
+
 **5. Concurrencia acotada.** El límite por minuto no basta si 20 peticiones llegan al mismo segundo. Un semáforo (máximo 2 scrypt a la vez, el resto en fila) acota la memoria pico sin rechazar a nadie.
 
 **6. Limpiar lo que se acumula.** Cada contador y cada fila de fallos que nunca se borra es una fuga de memoria con permiso: barre los vencidos.
