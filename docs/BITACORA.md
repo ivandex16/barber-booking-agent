@@ -1068,6 +1068,21 @@ Probado en producción tras el deploy de SEC-02: el límite de login por IP (10 
 
 Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin explicar; revisar memoria y conexiones si se repite).
 
+## Seguridad · SEC-03a: bloqueo de login por correo + IP (rama `fix/sec03a-login-lockout`)
+
+**Qué.** El login se bloqueaba por correo: 5 fallos en 15 min cerraban ese correo para todos. Cualquiera podía dejar fuera al dueño repitiéndolo, sin necesidad de acertar nada.
+
+**Cambio** (`src/api/auth.service.ts`, `login()`):
+- **Pareja correo + IP:** 5 fallos del mismo correo desde la misma IP bloquean a esa IP para ese correo. Quien se equivoca se bloquea a sí mismo; el dueño entra desde su red.
+- **Techo por correo:** 30 fallos del mismo correo desde cualquier IP en 15 min cierran el login de ese correo (rotar IP no sirve). Es alto a propósito.
+- **Salida:** restablecer la contraseña por correo limpia los fallos de todas las IP.
+- La IP sale de `req.ip` (con `TRUST_PROXY=4` es la real, ver SEC-02). Se guarda solo una huella de 16 caracteres.
+- **Sin migración:** `login_failures.email` es texto y ahora guarda `correo` + `\u0001` + huella de IP. `login()` rechaza correos que traigan ese separador para que nadie fabrique filas contra otro correo.
+
+**Pruebas** (`tests/auth.test.ts`): un extraño no bloquea al dueño; rotar IP topa en el techo; restablecer es la salida; el separador no infla fallos ajenos. Suite: 29 suites, 393 pruebas.
+
+**Límite que queda (honesto):** quien coordine 30 intentos desde varias IP todavía puede cerrar el login de un correo 15 min, y el dueño sale con "olvidé mi contraseña". Lo cierra SEC-03b (verificación en dos pasos): con ella el bloqueo deja de ser la única defensa y se puede relajar. No cambié la duración de las sesiones (30 días) ni agregué "cerrar sesión en todos los dispositivos": sigue pendiente.
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
