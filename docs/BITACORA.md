@@ -1062,10 +1062,6 @@ Hallazgo **alto** de la auditoría: no había límite de peticiones por IP. Cada
 
 ---
 
-### SEC-02: la IP que cuenta el límite (diagnóstico, 22 dic 2026)
-
-Probado en producción tras el deploy: el límite de login por IP (10 cada 15 min) no cortó en el intento 11 ni por Vercel (21 intentos pasaron, luego 429 mezclados con 401) ni directo a Render, incluso con `TRUST_PROXY=2`. El techo global sí funciona. Hipótesis: `req.ip` cambia entre peticiones del mismo cliente. Para confirmarlo, esta rama agrega un log **temporal** (`RATE_LIMIT_DEBUG=1`, solo hashes de 6 caracteres) con la IP que cuenta, la del socket y las entradas de `X-Forwarded-For`. Se quita al decidir el ajuste definitivo.
-
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
