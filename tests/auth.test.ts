@@ -3,7 +3,7 @@
 
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { slugify } from "../src/api/auth.service";
+import { LOGIN_EMAIL_CEILING, requestPasswordReset, resetPassword, slugify } from "../src/api/auth.service";
 import { OwnerResponse } from "../src/api/contract";
 import { pool, resetDb } from "../src/api/db";
 import type { Mail } from "../src/api/mailer";
@@ -119,6 +119,44 @@ describe("login", () => {
     expect(bloqueado.body.error).toBe("TOO_MANY_ATTEMPTS");
     expect(Number(bloqueado.headers["retry-after"])).toBeGreaterThan(800);
     expect((await request(app).post("/auth/login").send({ email: "beto@ejemplo.com", password: ANA.password })).status).toBe(200);
+  });
+
+  describe("bloqueo por correo + IP (SEC-03a)", () => {
+    const intento = (ip: string, email: string, password: string) =>
+      request(app).post("/auth/login").set("X-Forwarded-For", ip).send({ email, password });
+
+    test("un extraño que se equivoca 5 veces se bloquea él, no el dueño: el dueño entra desde su IP", async () => {
+      await registrar();
+      for (let i = 0; i < 5; i++) expect((await intento("9.9.9.9", ANA.email, "mala-mala-mala")).status).toBe(401);
+      expect((await intento("9.9.9.9", ANA.email, "mala-mala-mala")).status).toBe(429);
+      expect((await intento("9.9.9.9", ANA.email, ANA.password)).status).toBe(429); // ni acertando, desde la IP bloqueada
+      expect((await intento("1.1.1.1", ANA.email, ANA.password)).status).toBe(200); // el dueño, desde otra IP, entra
+    });
+
+    test("rotar IP no sirve: pasado el techo por correo, el login de ese correo se cierra desde cualquier IP", async () => {
+      await registrar();
+      for (let i = 0; i < LOGIN_EMAIL_CEILING; i++) expect((await intento(`10.0.0.${i + 1}`, ANA.email, "mala-mala-mala")).status).toBe(401);
+      const cerrado = await intento("1.1.1.1", ANA.email, ANA.password);
+      expect(cerrado.status).toBe(429);
+      expect(Number(cerrado.headers["retry-after"])).toBeGreaterThan(0);
+    }, 60_000); // 30 hashes scrypt: con toda la suite en paralelo pasa de los 5 s de Jest
+
+    test("restablecer la contraseña por correo es la salida: limpia los fallos de todas las IP", async () => {
+      await registrar();
+      for (let i = 0; i < LOGIN_EMAIL_CEILING; i++) await intento(`10.0.0.${i + 1}`, ANA.email, "mala-mala-mala");
+      expect((await intento("1.1.1.1", ANA.email, ANA.password)).status).toBe(429);
+      const reset = await requestPasswordReset(ANA.email);
+      expect((await resetPassword(reset!.token, "clave-nueva-larga-9")).ok).toBe(true);
+      expect((await intento("1.1.1.1", ANA.email, "clave-nueva-larga-9")).status).toBe(200);
+    }, 60_000);
+
+    test("un correo con el separador interno no sirve para inflar los fallos de otro", async () => {
+      await registrar();
+      for (let i = 0; i < 6; i++) await intento("9.9.9.9", `${ANA.email}\u0001inventado`, "mala-mala-mala");
+      const { rows } = await pool.query(`SELECT count(*)::int AS n FROM login_failures`);
+      expect(rows[0].n).toBe(0);
+      expect((await intento("1.1.1.1", ANA.email, ANA.password)).status).toBe(200);
+    });
   });
 
   test("un login correcto borra los fallos anteriores", async () => {

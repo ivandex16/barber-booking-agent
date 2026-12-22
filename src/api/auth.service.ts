@@ -4,9 +4,11 @@
 // Reglas:
 //   - Las contraseñas solo se guardan como hash scrypt (passwords.ts). Los tokens, solo como SHA-256.
 //   - Login: el mismo error si el correo no existe o si la contraseña está mal (no revela qué correos tienen cuenta).
-//   - Máximo LOGIN_MAX_FAILURES intentos fallidos por correo cada LOGIN_WINDOW_MIN minutos.
+//   - Bloqueo de login (SEC-03a): LOGIN_MAX_FAILURES fallos cada LOGIN_WINDOW_MIN minutos por pareja correo + IP (quien se
+//     equivoca se bloquea a sí mismo, no al dueño), y un techo más alto por correo (LOGIN_EMAIL_CEILING) para quien rota IP.
 //   - Restablecer la contraseña cierra TODAS las sesiones de ese dueño.
 
+import { createHash } from "node:crypto";
 import { pool } from "./db";
 import { dummyHash, hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
 
@@ -14,6 +16,15 @@ export const SESSION_DAYS = 30;
 export const RESET_TTL_MIN = 60;
 export const LOGIN_MAX_FAILURES = 5;
 export const LOGIN_WINDOW_MIN = 15;
+/** Fallos de un mismo correo desde CUALQUIER IP en la ventana: pasado esto se cierra el login de ese correo (rotar IP no sirve). */
+export const LOGIN_EMAIL_CEILING = 30;
+
+/**
+ * login_failures.email guarda `correo` (filas viejas) o `correo` + KEY_SEP + huella de la IP. Sin migración: la columna es texto.
+ * KEY_SEP es un carácter de control que un correo nunca trae; login() rechaza los que lo traigan para que nadie fabrique filas ajenas.
+ */
+const KEY_SEP = "\u0001";
+const ipTag = (ip: string) => createHash("sha256").update(ip).digest("hex").slice(0, 16);
 
 export type AuthErrorCode = "EMAIL_TAKEN" | "INVALID_CREDENTIALS" | "TOO_MANY_ATTEMPTS" | "INVALID_RESET_TOKEN";
 export type AuthResult<T> = { ok: true; data: T } | { ok: false; code: AuthErrorCode; message: string; retryAfterSec?: number };
@@ -106,18 +117,29 @@ export async function register(input: {
   }
 }
 
-/** Revisa correo y contraseña, con límite de intentos. Devuelve el id del dueño. */
-export async function login(emailInput: string, password: string, now: Date = new Date()): Promise<AuthResult<{ ownerId: string }>> {
+/**
+ * Revisa correo y contraseña, con límite de intentos por pareja correo + IP y un techo por correo.
+ * `ip` es la IP del cliente (req.ip); sin ella todos cuentan como la misma.
+ */
+export async function login(emailInput: string, password: string, now: Date = new Date(), ip = "sin-ip"): Promise<AuthResult<{ ownerId: string }>> {
   const email = normalizeEmail(emailInput);
-  const since = new Date(now.getTime() - LOGIN_WINDOW_MIN * 60_000);
+  if (email.includes(KEY_SEP)) return fail("INVALID_CREDENTIALS", "Correo o contraseña incorrectos.");
+  const pairKey = `${email}${KEY_SEP}${ipTag(ip)}`;
+  const pairPrefix = `${email}${KEY_SEP}`;
+  const windowMs = LOGIN_WINDOW_MIN * 60_000;
+  const since = new Date(now.getTime() - windowMs);
 
   // Límite ANTES de revisar la contraseña: pasado el límite ni la correcta entra (si no, el atacante sabría cuándo acertó).
-  const { rows: failures } = await pool.query<{ n: number; oldest: Date | null }>(
-    `SELECT count(*)::int AS n, min(at) AS oldest FROM login_failures WHERE email = $1 AND at > $2`,
-    [email, since],
+  const { rows: failures } = await pool.query<{ pairN: number; pairOldest: Date | null; totalN: number; totalOldest: Date | null }>(
+    `SELECT count(*) FILTER (WHERE email = $2)::int AS "pairN", min(at) FILTER (WHERE email = $2) AS "pairOldest",
+            count(*)::int AS "totalN", min(at) AS "totalOldest"
+     FROM login_failures WHERE (email = $1 OR starts_with(email, $3)) AND at > $4`,
+    [email, pairKey, pairPrefix, since],
   );
-  if (failures[0]!.n >= LOGIN_MAX_FAILURES) {
-    const retryAfterSec = Math.max(1, Math.ceil((failures[0]!.oldest!.getTime() + LOGIN_WINDOW_MIN * 60_000 - now.getTime()) / 1000));
+  const f = failures[0]!;
+  const locked = f.pairN >= LOGIN_MAX_FAILURES ? f.pairOldest : f.totalN >= LOGIN_EMAIL_CEILING ? f.totalOldest : null;
+  if (locked) {
+    const retryAfterSec = Math.max(1, Math.ceil((locked.getTime() + windowMs - now.getTime()) / 1000));
     return fail("TOO_MANY_ATTEMPTS", `Demasiados intentos. Espera ${Math.ceil(retryAfterSec / 60)} min o recupera tu contraseña.`, retryAfterSec);
   }
 
@@ -129,8 +151,8 @@ export async function login(emailInput: string, password: string, now: Date = ne
   // Si el correo no existe, igual se calcula un scrypt: así tarda lo mismo y no delata qué correos existen.
   const ok = await verifyPassword(password, owner?.passwordHash ?? (await dummyHash()));
   if (!owner || !ok) {
-    await pool.query(`INSERT INTO login_failures (email, at) VALUES ($1, $2)`, [email, now]);
-    await pool.query(`DELETE FROM login_failures WHERE email = $1 AND at < $2`, [email, since]); // se limpia sola
+    await pool.query(`INSERT INTO login_failures (email, at) VALUES ($1, $2)`, [pairKey, now]);
+    await pool.query(`DELETE FROM login_failures WHERE (email = $1 OR starts_with(email, $2)) AND at < $3`, [email, pairPrefix, since]); // se limpia sola
     // Un atacante puede mandar correos inventados que nunca vuelven: sin esto la tabla crece sin fin (SEC-02).
     if (now.getTime() - lastPurge >= PURGE_EVERY_MS) {
       lastPurge = now.getTime();
@@ -138,7 +160,8 @@ export async function login(emailInput: string, password: string, now: Date = ne
     }
     return fail("INVALID_CREDENTIALS", "Correo o contraseña incorrectos.");
   }
-  await pool.query(`DELETE FROM login_failures WHERE email = $1`, [email]);
+  // Entrar bien limpia los fallos de ESTA pareja (y los viejos sin IP); los de otras IP siguen contando contra el techo.
+  await pool.query(`DELETE FROM login_failures WHERE email = $1 OR email = $2`, [email, pairKey]);
   return { ok: true, data: { ownerId: owner.id } };
 }
 
@@ -217,7 +240,11 @@ export async function resetPassword(token: string, password: string, now: Date =
     await client.query(`UPDATE owners SET password_hash = $2 WHERE id = $1`, [reset.ownerId, passwordHash]);
     await client.query(`UPDATE password_resets SET used_at = $2 WHERE token_hash = $1`, [hashToken(token), now]);
     await client.query(`DELETE FROM owner_sessions WHERE owner_id = $1`, [reset.ownerId]);
-    await client.query(`DELETE FROM login_failures WHERE email = (SELECT email FROM owners WHERE id = $1)`, [reset.ownerId]);
+    // Restablecer por correo limpia TODOS los fallos del dueño (también los de otras IP): es la salida si alguien lo bloqueó.
+    await client.query(
+      `DELETE FROM login_failures WHERE email = (SELECT email FROM owners WHERE id = $1) OR starts_with(email, (SELECT email FROM owners WHERE id = $1) || $2)`,
+      [reset.ownerId, KEY_SEP],
+    );
     await client.query("COMMIT");
     return { ok: true, data: { ownerId: reset.ownerId } };
   } catch (err) {
