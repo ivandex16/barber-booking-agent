@@ -112,6 +112,8 @@ describe("login_failures", () => {
     await pool.query(`INSERT INTO login_failures (email, at) VALUES ('inventado1@x.com', $1), ('inventado2@x.com', $1)`, [new Date(now.getTime() - 3_600_000)]);
     await login("otro@x.com", "clave-que-no-es", now);
     const { rows } = await pool.query<{ email: string }>(`SELECT email FROM login_failures ORDER BY email`);
-    expect(rows.map((r) => r.email)).toEqual(["otro@x.com"]);
+    // Queda solo el fallo nuevo (correo + separador + huella de IP); los dos viejos se borraron.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.email.startsWith("otro@x.com")).toBe(true);
   });
 });

@@ -1141,3 +1141,23 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Cómo evitarías que alguien tumbe tu API con peticiones de login?"* → Límite por IP y por cuenta, techo global en las rutas caras, tope de concurrencia en el hash, respuestas 429 con `Retry-After`, y ojo con confiar en `X-Forwarded-For`.
 
 **Para leer más:** [OWASP API4:2023 Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/).
+
+## 44. Bloqueo de cuentas sin regalarle el candado al atacante ⭐
+
+**1. Bloquear por cuenta es un arma.** Si 5 fallos cierran la cuenta de `ana@x.com` para todo el mundo, cualquiera puede dejar fuera a Ana sin saber su contraseña. Defender tu sistema no puede darle un botón de "apagar a este usuario" a un tercero.
+
+**2. Bloquea al que se equivoca, no a la víctima.** Cuenta los fallos por pareja (correo, IP): el atacante se encierra a sí mismo y la víctima, desde otra red, sigue entrando.
+
+**3. Un techo por cuenta, alto.** Para quien rota IP: pasado un número grande de fallos de todas las IP juntas, se cierra ese correo. Con la pareja bastan 5; con el techo, 30 (más que un humano torpe, poco para un script).
+
+**4. Siempre una salida.** El enlace de "olvidé mi contraseña" llega al correo del dueño, que el atacante no controla: restablecer limpia los fallos. Un bloqueo sin salida es un daño permanente.
+
+**5. El MFA hace que el bloqueo deje de ser la única defensa.** Con un segundo factor, adivinar la contraseña no basta y el bloqueo se puede relajar (SEC-03b).
+
+**6. Cuidado con los datos que metes en una clave.** Guardar `correo + separador + IP` en una columna de texto evita una migración, pero si el separador puede venir del usuario, alguien puede fabricar claves ajenas. Se rechaza el separador en la entrada.
+
+**Ejercicio.** Con dos "IP" distintas (cabecera `X-Forwarded-For` en las pruebas) bloquea una y comprueba que la otra sigue entrando; luego manda 30 fallos desde 30 IP y comprueba el techo.
+
+**Pregunta de entrevista.** *"Si bloqueas la cuenta tras N intentos, ¿qué ataque abres?"* → Denegación de servicio de cuenta: un tercero puede bloquear a cualquiera. Se mitiga bloqueando por (cuenta, origen), con techo alto por cuenta, salida por correo y MFA.
+
+**Para leer más:** [OWASP Authentication Cheat Sheet: Account Lockout](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html).

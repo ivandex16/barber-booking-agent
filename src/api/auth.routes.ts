@@ -111,7 +111,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
   router.post("/auth/login", async (req, res) => {
     const body = parse(LoginBody, req.body, res);
     if (!body) return;
-    const result = await login(body.email, body.password);
+    const result = await login(body.email, body.password, new Date(), req.ip);
     if (!result.ok) return sendError(res, result);
     const { token } = await createSession(result.data.ownerId, req.headers["user-agent"]);
     setSessionCookie(req, res, token);

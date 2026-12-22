@@ -168,7 +168,7 @@ export const RegisterBody = z.object({
 });
 export type RegisterBody = z.infer<typeof RegisterBody>;
 
-/** POST /auth/login → 200 OwnerResponse · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After) */
+/** POST /auth/login → 200 OwnerResponse · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After: 5 fallos del correo desde la misma IP, o 30 desde cualquiera) */
 export const LoginBody = z.object({
   email: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(200),
