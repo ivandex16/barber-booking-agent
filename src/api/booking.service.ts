@@ -21,6 +21,7 @@ import {
   timeOffBetween,
   withShop,
   type Appointment,
+  type Db,
   type Barber,
   type HoursRange,
   type Service,
@@ -306,6 +307,12 @@ export async function reservarCita(
     clientPhone: string;
   },
   now: Date = new Date(),
+  /**
+   * Opcional: el client de un withShop ya abierto (de la MISMA barbería). Con él, la cita se guarda dentro
+   * de esa transacción y quien llama decide si se confirma (reservarConSesion). Sin él (agente, MCP, API),
+   * la cita se confirma sola, como siempre.
+   */
+  tx?: Db,
 ): Promise<Result<AppointmentView>> {
   const found = await barberYServicio(shopId, input.barberId, input.serviceId);
   if (!found.ok) return found;
@@ -332,18 +339,26 @@ export async function reservarCita(
     ); // regla 2
   }
 
+  // Dentro de una transacción ajena, un error de Postgres la dejaría "abortada" (ya no acepta más consultas).
+  // El SAVEPOINT permite deshacer SOLO el INSERT fallido y que quien llama siga usando su transacción.
+  if (tx) await tx.query("SAVEPOINT reservar_cita");
   try {
-    const appointment = await insertAppointment({
-      shopId,
-      barberId: barber.id,
-      serviceId: service.id,
-      clientName: input.clientName,
-      clientPhone: input.clientPhone,
-      start,
-      end,
-    });
+    const appointment = await insertAppointment(
+      {
+        shopId,
+        barberId: barber.id,
+        serviceId: service.id,
+        clientName: input.clientName,
+        clientPhone: input.clientPhone,
+        start,
+        end,
+      },
+      tx,
+    );
+    if (tx) await tx.query("RELEASE SAVEPOINT reservar_cita");
     return { ok: true, data: toView(appointment) };
   } catch (err) {
+    if (tx) await tx.query("ROLLBACK TO SAVEPOINT reservar_cita");
     // 23P01 = exclusion_violation: otra reserva ganó la carrera entre hayCruce y este INSERT.
     // La restricción EXCLUDE de Postgres la detuvo (db/02-no-overlap.sql).
     if (isExclusionViolation(err)) {
