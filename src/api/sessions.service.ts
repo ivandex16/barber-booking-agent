@@ -130,6 +130,9 @@ export async function reservarConSesion(
 
     // Las reglas de negocio siguen en booking.service.ts (horario, pasado, cruces).
     // La barbería sale de la sesión: el enlace solo sirve para reservar en la barbería que lo creó.
+    // Se le pasa `client`: la cita se inserta en ESTA transacción, junto con el UPDATE de abajo.
+    // Si el UPDATE falla, el ROLLBACK de withShop deshace también la cita (todo o nada).
+    // row.shopId === shopId: la fila se leyó con RLS de esta barbería, así que el INSERT también corre con ella.
     const result = await reservarCita(
       row!.shopId,
       {
@@ -138,6 +141,7 @@ export async function reservarConSesion(
         clientPhone: row!.clientPhone,
       },
       now,
+      client,
     );
     // Hora ocupada, fuera de horario... La sesión NO se gasta: el cliente elige otra hora.
     if (!result.ok) return result;

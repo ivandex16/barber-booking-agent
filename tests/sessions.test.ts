@@ -3,8 +3,9 @@
 import request from "supertest";
 import { createApp } from "../src/api/app";
 import { AppointmentResponse, SessionResponse } from "../src/api/contract";
-import { countAppointments, pool, resetDb } from "../src/api/db";
-import { crearSesion, FALLBACK_CLIENT_NAME, leerSesion, SESSION_TTL_MIN } from "../src/api/sessions.service";
+import { reservarCita } from "../src/api/booking.service";
+import { countAppointments, pool, resetDb, withShop } from "../src/api/db";
+import { crearSesion, FALLBACK_CLIENT_NAME, leerSesion, reservarConSesion, SESSION_TTL_MIN } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 import { filoShopId } from "./setup/shop";
 
@@ -129,6 +130,51 @@ describe("POST /sessions/:token/appointments", () => {
 
     const otraHora = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:30"));
     expect(otraHora.status).toBe(201);
+  });
+
+  test("si falla marcar el enlace como usado, la cita tampoco queda guardada (todo o nada)", async () => {
+    const { token } = await sesion();
+    // Simula una falla justo en el UPDATE used_at (lo último que hace reservarConSesion).
+    await pool.query(`
+      CREATE FUNCTION falla_used_at() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'falla simulada al marcar la sesión'; END $$;
+      CREATE TRIGGER falla_used_at BEFORE UPDATE OF used_at ON booking_sessions
+        FOR EACH ROW EXECUTE FUNCTION falla_used_at();`);
+    try {
+      await expect(reservarConSesion(token, cuerpo("10:00"))).rejects.toThrow("falla simulada");
+    } finally {
+      await pool.query(`DROP TRIGGER falla_used_at ON booking_sessions; DROP FUNCTION falla_used_at();`);
+    }
+    // Ni cita ni enlace gastado: antes la cita quedaba guardada y el enlace seguía sirviendo.
+    expect(await countAppointments()).toBe(0);
+    const { rows } = await pool.query(`SELECT used_at, appointment_id FROM booking_sessions WHERE token = $1`, [token]);
+    expect(rows[0]).toEqual({ used_at: null, appointment_id: null });
+
+    // El mismo enlace sigue sirviendo y ahora sí reserva (una sola cita).
+    const ok = await request(app).post(`/sessions/${token}/appointments`).send(cuerpo("10:00"));
+    expect(ok.status).toBe(201);
+    expect(await countAppointments()).toBe(1);
+  });
+
+  test("reservarCita con la transacción de otro: un cruce no la deja abortada (SAVEPOINT) y sin client confirma sola", async () => {
+    // Sin client (agente de WhatsApp, MCP): la cita se confirma sola, como antes.
+    const sola = await reservarCita(SHOP, { ...cuerpo("09:00"), clientName: "Sin tx", clientPhone: PHONE });
+    expect(sola.ok).toBe(true);
+    expect(await countAppointments()).toBe(1);
+
+    const resultado = await withShop(SHOP, async (tx) => {
+      // Una cita insertada en ESTA transacción (aún sin confirmar): la revisión de cruces, que corre
+      // en otra conexión, no la ve, así que el choque lo detecta Postgres (EXCLUDE) en el INSERT.
+      const primera = await reservarCita(SHOP, { ...cuerpo("11:00"), clientName: "Ana", clientPhone: PHONE }, new Date(), tx);
+      const choque = await reservarCita(SHOP, { ...cuerpo("11:00"), clientName: "Beto", clientPhone: "3009998877" }, new Date(), tx);
+      // La transacción sigue viva después del error: se puede seguir consultando.
+      const { rows } = await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM appointments`);
+      return { primera, choque, n: rows[0]!.n };
+    });
+    expect(resultado.primera.ok).toBe(true);
+    expect(resultado.choque).toMatchObject({ ok: false, code: "CONFLICT" });
+    expect(resultado.n).toBe(2);
+    expect(await countAppointments()).toBe(2); // la de las 9:00 y la de Ana; la de Beto no
   });
 
   test("doble clic: dos POST a la vez con el mismo token crean UNA sola cita", async () => {

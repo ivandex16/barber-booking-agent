@@ -555,16 +555,24 @@ export async function appointmentsBetween(shopId: string, from: Date, to: Date):
 }
 
 /** Inserta una cita. El id (A001, A002... por barbería) lo pone el trigger de db/04-shops.sql. */
-export async function insertAppointment(input: {
-  shopId: string;
-  barberId: string;
-  serviceId: string;
-  clientName: string;
-  clientPhone: string;
-  start: Date;
-  end: Date;
-}): Promise<Appointment> {
-  return withShop(input.shopId, async (db) => {
+/**
+ * Inserta una cita. Con `tx` (el client de un withShop que ya está abierto) el INSERT va dentro de ESA
+ * transacción: se confirma o se deshace junto con lo demás que haga quien llama (ej. reservarConSesion,
+ * que además marca el enlace como usado). Sin `tx`, abre su propio withShop, como siempre.
+ */
+export async function insertAppointment(
+  input: {
+    shopId: string;
+    barberId: string;
+    serviceId: string;
+    clientName: string;
+    clientPhone: string;
+    start: Date;
+    end: Date;
+  },
+  tx?: Db,
+): Promise<Appointment> {
+  const run = async (db: Db) => {
     // WITH ... RETURNING: inserta y, en la misma consulta, devuelve la fila nueva con su JOIN.
     const { rows } = await db.query<Appointment>(
       `WITH new_row AS (
@@ -576,7 +584,9 @@ export async function insertAppointment(input: {
       [input.shopId, input.barberId, input.serviceId, input.clientName, input.clientPhone, input.start, input.end],
     );
     return rows[0]!;
-  });
+  };
+  // El tx ya viene de un withShop: RLS ya está puesto (rol app_user + app.shop_id de esa barbería).
+  return tx ? run(tx) : withShop(input.shopId, run);
 }
 
 export async function setAppointmentStatus(shopId: string, id: string, status: AppointmentStatus): Promise<void> {
