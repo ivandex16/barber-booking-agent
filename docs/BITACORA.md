@@ -1124,6 +1124,25 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Dependencias nuevas (web):** `qrcode` y `@types/qrcode`.
 
+## Seguridad · SEC-06: topes de Gemini y de enlaces en WhatsApp (rama `fix/sec06-topes-whatsapp`)
+
+**Problema.** Con un número real no había tope diario de Gemini (solo en la demo), los enlaces de reserva no tenían límite y los 30 mensajes por conversación se reiniciaban tras 30 minutos, al cambiar el nombre del perfil o al reiniciar el servidor.
+
+**Topes** (variables de entorno; vacías = valor por defecto):
+
+| Qué | Por defecto | Variable |
+|---|---|---|
+| Mensajes al agente por celular y barbería | 30 al día | `AGENT_DAILY_PER_PHONE` |
+| Mensajes al agente por barbería | 200 al día | `AGENT_DAILY_PER_SHOP` |
+| Mensajes al agente en todo el SaaS | 1000 al día | `AGENT_DAILY_GLOBAL` |
+| Enlaces de reserva por celular y barbería | 3 por hora, 10 al día | `LINKS_HOURLY_PER_PHONE`, `LINKS_DAILY_PER_PHONE` |
+
+**Cómo.** `src/api/usage.ts` cuenta en la tabla `usage_counters` (`db/16-usage-limits.sql`), así un reinicio no borra los contadores. Un rechazo no gasta cupo de la barbería ni del SaaS. No guarda celulares, solo una huella. Sobre el tope del agente no se llama a Gemini (se ofrece el enlace o el menú); si no se puede contar, tampoco. La demo pública conserva sus propios límites.
+
+**Antes de mergear a `develop`:** aplicar la migración 16 en Neon `develop`.
+
+**Límites conocidos.** Las ventanas son fijas, así que en el cambio de hora pueden salir hasta 6 enlaces seguidos. Los mensajes del menú (sin IA) no tienen tope.
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.

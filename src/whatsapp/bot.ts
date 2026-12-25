@@ -52,6 +52,8 @@ export function barbershopFromEnv(env: NodeJS.ProcessEnv = process.env): Barbers
 }
 
 export interface BotDeps {
+  /** SEC-06: tope de enlaces por celular. Sin esto no hay tope (la demo tiene sus propios límites). */
+  allowLink?: (phone: string) => Promise<boolean>;
   wa: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendCtaUrl">;
   /** crearSesion de src/api/sessions.service.ts (A1). */
   createSession: (input: { clientPhone: string; clientName?: string | null }) => Promise<{ token: string; expiresAt: Date }>;
@@ -71,22 +73,30 @@ const LINK_REQUEST = /\b(enlace|link|liga)\b/i;
 
 const DEFAULT_LINK_BODY = "Elige tu barbero, servicio y hora en el enlace 👇\n\nEl enlace es solo para ti y vence en 30 minutos.";
 
-export type BookingLinkSender = (to: string, profileName: string | null, body?: string) => Promise<void>;
+/** `quiet`: enlace que el cliente no pidió; si ya llegó al tope, no se le dice nada. */
+export type BookingLinkSender = (to: string, profileName: string | null, body?: string, options?: { quiet?: boolean }) => Promise<void>;
+
+export const LINK_LIMIT_TEXT = "Ya te mandé varios enlaces 🙂 Usa el último que recibiste; si ya venció, pide otro más tarde.";
 
 /**
  * Crea una sesión (A1) y manda el botón "Reservar cita" con el enlace a la web.
  * La usan el menú ("Agendar cita"), los pedidos de enlace y el asistente (A7).
  */
 export function createBookingLinkSender(
-  deps: Pick<BotDeps, "createSession" | "webUrl" | "shop" | "log"> & { wa: Pick<WhatsAppClient, "sendText" | "sendCtaUrl"> },
+  deps: Pick<BotDeps, "createSession" | "webUrl" | "shop" | "log" | "allowLink"> & { wa: Pick<WhatsAppClient, "sendText" | "sendCtaUrl"> },
 ): BookingLinkSender {
   const log = deps.log ?? ((line: string) => console.info(line));
-  return async (to, profileName, body = DEFAULT_LINK_BODY) => {
+  return async (to, profileName, body = DEFAULT_LINK_BODY, options = {}) => {
     // Las sesiones guardan el celular colombiano (3xxxxxxxxx). Otros países, por ahora no.
     const phone = fromWhatsAppId(to);
     if (!phone) {
       log(`[bot] ${maskPhone(to)} no es un celular colombiano: no se crea sesión`);
       await deps.wa.sendText({ to, body: "Por ahora solo podemos agendar desde números de Colombia 🇨🇴. Escríbenos aquí y te ayudamos." });
+      return;
+    }
+    if (deps.allowLink && !(await deps.allowLink(phone))) {
+      log(`[bot] tope de enlaces para ${maskPhone(to)}`);
+      if (!options.quiet) await deps.wa.sendText({ to, body: LINK_LIMIT_TEXT });
       return;
     }
     const { token } = await deps.createSession({ clientPhone: phone, clientName: profileName });

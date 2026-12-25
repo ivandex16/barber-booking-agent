@@ -73,10 +73,12 @@ export interface AssistantDeps {
   /** Si el agente tarda más que esto, se avisa "⏳ Un momento…" (por defecto 4 s). */
   slowNoticeMs?: number;
   /**
-   * Demo pública: se pregunta antes de cada turno del agente (tope diario de Gemini). Si responde
-   * false, no se llama a Gemini y se ofrece la página o el menú, que no gastan IA.
+   * Se pregunta antes de cada turno del agente (topes diarios de Gemini: SEC-06 o la demo). Si responde
+   * false o falla, no se llama a Gemini y se ofrece la página o el menú, que no gastan IA.
    */
-  allowTurn?: () => boolean;
+  allowTurn?: (from: string) => boolean | Promise<boolean>;
+  /** Qué se le dice al cliente cuando allowTurn responde false (por defecto, el texto de la demo). */
+  limitMessage?: string;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -294,7 +296,8 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
     const firstOffer = !conv.linkOffered && !askedConfirm && !booked;
     if (!linkRequested && !firstOffer) return;
     try {
-      await deps.sendBookingLink(msg.from, msg.profileName, linkRequested ? LINK_ASKED : LINK_OFFER);
+      if (linkRequested) await deps.sendBookingLink(msg.from, msg.profileName, LINK_ASKED);
+      else await deps.sendBookingLink(msg.from, msg.profileName, LINK_OFFER, { quiet: true });
       conv.linkOffered = true;
     } catch (err) {
       log(`[asistente] no se pudo mandar el enlace a ${maskPhone(msg.from)}: ${(err as Error).message}`);
@@ -310,9 +313,19 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
           else await send(msg.from, "Ya hablamos bastante por hoy 😅 Para agendar escribe *menú* y toca *Agendar cita*.");
           return;
         }
-        if (deps.allowTurn && !deps.allowTurn()) {
-          log(`[asistente] tope diario de la demo: ${maskPhone(msg.from)} no pasa al agente`);
-          const tired = "El asistente de esta demo ya atendió muchas conversaciones hoy 😅";
+        let allowed = true;
+        if (deps.allowTurn) {
+          try {
+            allowed = await deps.allowTurn(msg.from);
+          } catch (err) {
+            // Sin poder contar no se gasta: se ofrece la página o el menú.
+            log(`[asistente] no se pudo revisar el tope: ${(err as Error).message}`);
+            allowed = false;
+          }
+        }
+        if (!allowed) {
+          log(`[asistente] tope diario: ${maskPhone(msg.from)} no pasa al agente`);
+          const tired = deps.limitMessage ?? "El asistente de esta demo ya atendió muchas conversaciones hoy 😅";
           if (deps.sendBookingLink) await deps.sendBookingLink(msg.from, msg.profileName, `${tired}\n\n${LINK_ASKED}`);
           else await send(msg.from, `${tired} Para agendar escribe *menú* y toca *Agendar cita*.`);
           return;
