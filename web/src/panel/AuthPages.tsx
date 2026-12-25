@@ -5,7 +5,9 @@ import { useState, type FormEvent } from "react";
 import { RegisterBody } from "@contract";
 import { describeError } from "../feedback";
 import { panelApi } from "../api/panel";
-import { useLogin, useRegister } from "./hooks";
+import { useLogin, useMfaVerify, useRegister } from "./hooks";
+import { formatWait, isMfaRequired, mfaErrorView, normalizeCode } from "./mfa";
+import { useCountdown } from "./useCountdown";
 import { AuthLayout, Button, Field, FormError } from "./ui";
 
 /** Texto para el usuario a partir de un error de la API (los mensajes ya vienen en español). */
@@ -21,11 +23,38 @@ export function LoginPage() {
   const login = useLogin();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Reto del segundo paso (SEC-03b): solo en memoria, nunca en la URL ni en el almacenamiento del navegador.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [restartNotice, setRestartNotice] = useState<string>();
+  const goIn = () => void navigate({ to: next ?? "/panel" });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    login.mutate({ email, password }, { onSuccess: () => void navigate({ to: next ?? "/panel" }) });
+    setRestartNotice(undefined);
+    login.mutate(
+      { email, password },
+      {
+        onSuccess: (res) => {
+          if (!isMfaRequired(res)) return goIn();
+          setPassword(""); // ya no hace falta: el reto la reemplaza
+          setChallenge(res.challenge);
+          login.reset();
+        },
+      },
+    );
   };
+
+  if (challenge)
+    return (
+      <MfaLoginStep
+        challenge={challenge}
+        onDone={goIn}
+        onRestart={(notice) => {
+          setChallenge(null);
+          setRestartNotice(notice);
+        }}
+      />
+    );
 
   return (
     <AuthLayout
@@ -52,9 +81,69 @@ export function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <FormError message={errorText(login.error)} />
+        <FormError message={restartNotice ?? errorText(login.error)} />
         <Button type="submit" loading={login.isPending} loadingText="Entrando…">
           Entrar
+        </Button>
+      </form>
+    </AuthLayout>
+  );
+}
+
+/** Segundo paso del login: código de la app (6 dígitos) o uno de recuperación. */
+function MfaLoginStep({ challenge, onDone, onRestart }: { challenge: string; onDone: () => void; onRestart: (notice?: string) => void }) {
+  const verify = useMfaVerify();
+  const [code, setCode] = useState("");
+  const [formatError, setFormatError] = useState<string>();
+  const view = verify.error ? mfaErrorView(verify.error, "login") : undefined;
+  const waiting = useCountdown(view?.waitSec, verify.error);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const normalized = normalizeCode(code);
+    if (!normalized) return setFormatError("Escribe los 6 dígitos de la app o un código de recuperación (ABCD-EFGH-JKLM).");
+    setFormatError(undefined);
+    verify.mutate(
+      { challenge, code: normalized.code },
+      {
+        onSuccess: onDone,
+        onError: (err) => {
+          const v = mfaErrorView(err, "login");
+          if (v.restart) onRestart(v.message);
+        },
+      },
+    );
+  };
+
+  const message = formatError ?? (waiting ? `Demasiados intentos. Intenta de nuevo en ${formatWait(waiting)}.` : view?.waitSec ? undefined : view?.message);
+
+  return (
+    <AuthLayout
+      title="Verificación"
+      subtitle="Abre tu app de autenticación y escribe el código de 6 dígitos."
+      footer={
+        <button type="button" className={`${linkClass} cursor-pointer`} onClick={() => onRestart()}>
+          Volver a correo y contraseña
+        </button>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Field
+          label="Código"
+          autoComplete="one-time-code"
+          inputMode="text"
+          autoCapitalize="characters"
+          spellCheck={false}
+          autoFocus
+          required
+          maxLength={20}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          hint="¿Perdiste el celular? Usa uno de tus códigos de recuperación."
+        />
+        <FormError message={message} />
+        <Button type="submit" loading={verify.isPending} loadingText="Verificando…" disabled={!!waiting}>
+          Verificar
         </Button>
       </form>
     </AuthLayout>

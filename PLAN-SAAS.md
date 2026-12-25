@@ -128,7 +128,7 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-01 | Crítico | Rutas públicas de citas (cancelar, listar por celular, crear) | ✅ PR #50 (llegó a `main` por error, ver BITACORA); a `develop` por `fix/sec01-develop` |
 | SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | ✅ `fix/sec02-develop` (pendiente de merge) |
 | SEC-03a | Alto | Bloqueo de login por correo (DoS de cuenta) → por correo + IP con techo | ✅ `fix/sec03a-login-lockout` (pendiente de merge) |
-| SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | API en `fix/sec03b-mfa-api` (antes de mergear: migración 15 y `MFA_KEY`); falta el panel |
+| SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | ✅ API (PR #59) · panel en `feat/sec03b-mfa-panel` (pendiente de merge) |
 | SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
 | SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | Pendiente |
 | SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | Pendiente |

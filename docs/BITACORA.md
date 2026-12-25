@@ -1104,6 +1104,26 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Si un dueño pierde el celular y los códigos:** no hay salida automática. Un administrador, tras comprobar quién es, borra su fila de `owner_mfa`, `mfa_recovery_codes` y `mfa_challenges`.
 
+## Seguridad · SEC-03b (parte panel): pantalla de verificación en dos pasos (rama `feat/sec03b-mfa-panel`)
+
+**Qué.** La web usa la API de SEC-03b (sin cambiarla):
+- **Entrar:** si el login responde `{ mfaRequired, challenge }`, aparece "Verificación" y se pide el código de la app o uno de recuperación. Si el reto venció (5 min o ya usado), vuelve a correo y contraseña con el correo puesto.
+- **Ajustes → Verificación en dos pasos:** estado, activar (contraseña → QR + clave en texto → primer código → 10 códigos de recuperación con botón de copiar) y desactivar (contraseña + código).
+
+**Decisiones.**
+- **Solo `401 UNAUTHENTICATED` manda al login.** Antes `isUnauthenticated` miraba solo el 401; ahora `MFA_INVALID_CODE` y `MFA_CHALLENGE_EXPIRED` (también 401) se muestran en su formulario y la sesión sigue.
+- **429:** `TOO_MANY_ATTEMPTS` y `RATE_LIMITED` se tratan igual. `ApiError` ahora trae `retryAfterSec` (cabecera `Retry-After`) y el botón queda desactivado con la cuenta regresiva.
+- **Código repetido:** un código de la app sirve una vez. Si se usó para entrar, desactivar con el mismo falla y el mensaje dice "espera al siguiente código".
+- **409** (`MFA_ALREADY_ENABLED` / `MFA_NOT_ENABLED`): se cierra la hoja, se vuelve a pedir `GET /auth/mfa` y se avisa.
+- **Códigos de recuperación:** clic fuera, Escape o la X no cierran; solo piden confirmar. Solo "Sí, ya los guardé" cierra.
+- **Secretos:** el secreto, el reto y los códigos viven solo en el estado de React y en mutaciones con `gcTime: 0` y `reset()` al cerrar. Nada en localStorage, sessionStorage, URL, logs ni toasts. El QR se dibuja en el navegador con `qrcode` (`toDataURL`), sin servicio externo.
+- **Lógica sin React en `web/src/panel/mfa.ts`** (sin `import.meta` ni nada de Vite) y probada con el Jest de la raíz: `tests/web-mfa.test.ts` (24 pruebas).
+- **Mocks** (`web/src/mocks/mfa.ts`): solo `/auth/me`, login y MFA, con datos claramente falsos (`@ejemplo.test`, `SIMULADO…`, `FAKE-CODE-…`). Comprobado que no entran al build de producción.
+
+**Prueba contra la API real (una vez).** El cliente real de la web (`panelApi`, `ApiError`, esquemas) contra `src/api/server.ts` con un Postgres temporal (no se tocó la base local de Docker) y una `MFA_KEY` de prueba que solo vivió en ese proceso: 18/18 (contraseña mala, código malo sin cerrar sesión, 409, reto de un solo uso, mismo código del login al desactivar, 429 con `Retry-After: 900`).
+
+**Dependencias nuevas (web):** `qrcode` y `@types/qrcode`.
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
