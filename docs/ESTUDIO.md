@@ -1161,3 +1161,26 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"Si bloqueas la cuenta tras N intentos, ¿qué ataque abres?"* → Denegación de servicio de cuenta: un tercero puede bloquear a cualquiera. Se mitiga bloqueando por (cuenta, origen), con techo alto por cuenta, salida por correo y MFA.
 
 **Para leer más:** [OWASP Authentication Cheat Sheet: Account Lockout](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html).
+
+## 45. Verificación en dos pasos (TOTP): qué protege y qué no ⭐
+
+**1. Qué es TOTP.** Servidor y celular comparten un secreto. Cada 30 segundos ambos calculan `HMAC(secreto, número de paso)` y se quedan con 6 dígitos. No viaja nada por SMS ni internet.
+
+**2. La contraseña no crea sesión.** Con MFA, acertarla solo da un *reto* de corta vida y un solo uso. La cookie sale después del código. Si creas la sesión antes "y luego pides el código", el segundo paso es decoración.
+
+**3. Un código de 6 dígitos se adivina si no lo frenas.** Límite de intentos por cuenta e IP, igual que con la contraseña.
+
+**4. No aceptar dos veces.** Guarda el último paso usado y exige uno mayor, con un `UPDATE ... WHERE last_step < $nuevo` atómico.
+
+**5. Planear la pérdida.** Códigos de recuperación de un solo uso, guardados con hash. Y decidir qué pasa si también se pierden.
+
+**6. Que no sea la puerta de atrás.** Activar y desactivar piden la contraseña; restablecerla por correo no apaga el MFA.
+
+**7. Lo que no cubre.** Robo de una sesión ya abierta, ni una página falsa que retransmita el código en vivo. Para eso están las passkeys.
+
+**Ejercicio.** Calcula a mano (con el código de `src/api/totp.ts`) el código para el segundo 59 del RFC 6238 y comprueba que da `287082`.
+
+**Pregunta de entrevista.** *"¿Cómo implementarías 2FA sin dejar huecos?"* → Reto intermedio en vez de sesión, límite de intentos, anti-repetición, secreto cifrado, códigos de recuperación y reglas claras para activar, desactivar y recuperar.
+
+**Para leer más:** [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238), [OWASP Multifactor Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+

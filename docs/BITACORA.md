@@ -1083,6 +1083,27 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Límite que queda (honesto):** quien coordine 30 intentos desde varias IP todavía puede cerrar el login de un correo 15 min, y el dueño sale con "olvidé mi contraseña". Lo cierra SEC-03b (verificación en dos pasos): con ella el bloqueo deja de ser la única defensa y se puede relajar. No cambié la duración de las sesiones (30 días) ni agregué "cerrar sesión en todos los dispositivos": sigue pendiente.
 
+## Seguridad · SEC-03b (parte API): verificación en dos pasos (rama `fix/sec03b-mfa-api`)
+
+**Qué.** El dueño puede exigir, además de la contraseña, el código de 6 dígitos de una app autenticadora. Es opcional. Falta la pantalla del panel (otro PR).
+
+**Cómo funciona.**
+- `POST /auth/mfa/setup` (sesión + contraseña) → secreto y enlace `otpauth://`. `POST /auth/mfa/enable` con el primer código lo activa, devuelve 10 códigos de recuperación (una sola vez) y cierra las demás sesiones.
+- Con MFA activo, `POST /auth/login` no pone cookie: responde `{ mfaRequired, challenge }`. `POST /auth/mfa/verify` con el reto (5 min, un solo uso) y un código abre la sesión.
+- `POST /auth/mfa/disable` pide contraseña y código. `GET /auth/mfa` da el estado.
+
+**Decisiones.**
+- TOTP propio con `node:crypto` (`src/api/totp.ts`), probado con los valores del RFC 6238: sin dependencias nuevas.
+- Secreto cifrado con AES-256-GCM y llave **`MFA_KEY`**, distinta de la de WhatsApp. Sin la llave no se puede activar (503) y el login sin MFA no cambia.
+- Activar pide contraseña: con solo una sesión robada no se le puede poner MFA al dueño y dejarlo fuera.
+- Restablecer la contraseña **no** apaga el MFA.
+- El bloqueo por intentos se movió a `src/api/attempts.ts` y lo usan el login, el segundo paso y "escribe tu contraseña".
+- Migración `db/15-mfa.sql` (aditiva): `owner_mfa`, `mfa_recovery_codes` y `mfa_challenges` (esta tercera no estaba en el plan: hace falta para que el reto sirva una sola vez).
+
+**Antes de mergear** (si no, el login del SaaS falla): aplicar la migración 15 en la base que usa `filo-barber-saas-api` y crear `MFA_KEY` en Render.
+
+**Si un dueño pierde el celular y los códigos:** no hay salida automática. Un administrador, tras comprobar quién es, borra su fila de `owner_mfa`, `mfa_recovery_codes` y `mfa_challenges`.
+
 ## Pendientes técnicos (deuda)
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
