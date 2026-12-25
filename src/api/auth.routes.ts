@@ -1,7 +1,12 @@
 // Rutas de cuentas y del panel del dueño (fase 2 de PLAN-SAAS.md).
 //
 //   POST /auth/register          crea dueño + barbería y abre sesión
-//   POST /auth/login             abre sesión (límite de intentos)
+//   POST /auth/login             abre sesión (límite de intentos); con MFA devuelve un reto en vez de sesión
+//   POST /auth/mfa/verify        reto + código → sesión
+//   GET  /auth/mfa               estado de la verificación en dos pasos
+//   POST /auth/mfa/setup         empieza a activarla (pide la contraseña)
+//   POST /auth/mfa/enable        la activa con el primer código; devuelve los códigos de recuperación
+//   POST /auth/mfa/disable       la apaga (contraseña + código)
 //   POST /auth/logout            cierra la sesión
 //   GET  /auth/me                quién soy y qué barberías administro
 //   POST /auth/password/forgot   manda el enlace para cambiar la contraseña
@@ -28,9 +33,10 @@ import {
   type OwnerShop,
   type OwnerView,
 } from "./auth.service";
-import { ForgotPasswordBody, LoginBody, RegisterBody, ResetPasswordBody } from "./contract";
+import { ForgotPasswordBody, LoginBody, MfaDisableBody, MfaEnableBody, MfaSetupBody, MfaVerifyBody, RegisterBody, ResetPasswordBody } from "./contract";
 import { isHttps, readCookie, serializeCookie } from "./cookies";
 import { mailerFromEnv, type Mailer } from "./mailer";
+import { createMfaChallenge, disableMfa, enableMfa, hasMfa, mfaStatus, startMfaSetup, verifyMfaChallenge } from "./mfa.service";
 
 export const SESSION_COOKIE = "filo_panel";
 
@@ -45,6 +51,13 @@ const STATUS: Record<AuthErrorCode, number> = {
   INVALID_CREDENTIALS: 401,
   TOO_MANY_ATTEMPTS: 429,
   INVALID_RESET_TOKEN: 400,
+  // 403 y no 401: la sesión sigue siendo válida, lo que está mal es lo que acaba de escribir.
+  WRONG_PASSWORD: 403,
+  MFA_INVALID_CODE: 401,
+  MFA_CHALLENGE_EXPIRED: 401,
+  MFA_ALREADY_ENABLED: 409,
+  MFA_NOT_ENABLED: 409,
+  MFA_UNAVAILABLE: 503,
 };
 
 function parse<T>(schema: z.ZodType<T>, input: unknown, res: Response): T | null {
@@ -108,14 +121,60 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     res.status(201).json(await ownerFromSession(token));
   });
 
+  /** Abre la sesión y responde con el dueño. */
+  async function openSession(req: Request, res: Response, ownerId: string) {
+    const { token } = await createSession(ownerId, req.headers["user-agent"]);
+    setSessionCookie(req, res, token);
+    res.json(await ownerFromSession(token));
+  }
+
   router.post("/auth/login", async (req, res) => {
     const body = parse(LoginBody, req.body, res);
     if (!body) return;
     const result = await login(body.email, body.password, new Date(), req.ip);
     if (!result.ok) return sendError(res, result);
-    const { token } = await createSession(result.data.ownerId, req.headers["user-agent"]);
-    setSessionCookie(req, res, token);
-    res.json(await ownerFromSession(token));
+    // Con verificación en dos pasos la contraseña sola no crea sesión.
+    if (await hasMfa(result.data.ownerId)) {
+      res.json({ mfaRequired: true, challenge: await createMfaChallenge(result.data.ownerId) });
+      return;
+    }
+    await openSession(req, res, result.data.ownerId);
+  });
+
+  router.post("/auth/mfa/verify", async (req, res) => {
+    const body = parse(MfaVerifyBody, req.body, res);
+    if (!body) return;
+    const result = await verifyMfaChallenge(body.challenge, body.code, req.ip ?? "sin-ip");
+    if (!result.ok) return sendError(res, result);
+    await openSession(req, res, result.data.ownerId);
+  });
+
+  router.get("/auth/mfa", requireOwner, async (_req, res) => {
+    res.json(await mfaStatus((res.locals.owner as OwnerView).id));
+  });
+
+  router.post("/auth/mfa/setup", requireOwner, async (req, res) => {
+    const body = parse(MfaSetupBody, req.body, res);
+    if (!body) return;
+    const result = await startMfaSetup(res.locals.owner as OwnerView, body.password, req.ip ?? "sin-ip");
+    if (!result.ok) return sendError(res, result);
+    res.json(result.data);
+  });
+
+  router.post("/auth/mfa/enable", requireOwner, async (req, res) => {
+    const body = parse(MfaEnableBody, req.body, res);
+    if (!body) return;
+    const result = await enableMfa((res.locals.owner as OwnerView).id, body.code, sessionToken(req)!, req.ip ?? "sin-ip");
+    if (!result.ok) return sendError(res, result);
+    res.json(result.data);
+  });
+
+  router.post("/auth/mfa/disable", requireOwner, async (req, res) => {
+    const body = parse(MfaDisableBody, req.body, res);
+    if (!body) return;
+    const result = await disableMfa((res.locals.owner as OwnerView).id, body.password, body.code, req.ip ?? "sin-ip");
+    if (!result.ok) return sendError(res, result);
+    res.status(204).end();
   });
 
   router.post("/auth/logout", async (req, res) => {

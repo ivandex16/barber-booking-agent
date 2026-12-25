@@ -62,6 +62,9 @@ const is = (method: string, test: RegExp) => (req: Request) => req.method === me
 export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   rules: [
     { id: "login", match: is("POST", /^\/auth\/login\/?$/), perIp: { limit: 10, windowMs: 15 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
+    { id: "mfa", match: is("POST", /^\/auth\/mfa\/(verify|enable)\/?$/), perIp: { limit: 10, windowMs: 15 * 60_000 } },
+    // setup y disable calculan scrypt: cuentan en el mismo techo que el login.
+    { id: "mfa-password", match: is("POST", /^\/auth\/mfa\/(setup|disable)\/?$/), perIp: { limit: 10, windowMs: 15 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "register", match: is("POST", /^\/auth\/register\/?$/), perIp: { limit: 5, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "forgot", match: is("POST", /^\/auth\/password\/forgot\/?$/), perIp: { limit: 5, windowMs: 60 * 60_000 } },
     { id: "reset", match: is("POST", /^\/auth\/password\/reset\/?$/), perIp: { limit: 10, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },

@@ -122,7 +122,7 @@ Mientras el SaaS no reemplace la demo, hay dos versiones publicadas:
 - **Render `filo-barber-saas-api`**: Docker, rama `develop`, plan free (duerme tras 15 min sin uso; el primer mensaje tarda ~1 min en despertarla).
 - Variables del servicio (los secretos se pegan solo en el panel de Render):
   - Ya puestas: `NODE_ENV`, `WHATSAPP_SIMULATOR=false`, `WHATSAPP_API_VERSION`, `GEMINI_MODEL`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3`, `MEDIA_BUCKET`, `PUBLIC_WEB_URL`.
-  - Secretos: `DATABASE_URL` (Neon `develop`), `GEMINI_API_KEY`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY` (botón *Generate* de Render), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+  - Secretos: `DATABASE_URL` (Neon `develop`), `GEMINI_API_KEY`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_KEY` (botón *Generate* de Render), `MFA_KEY` (también con *Generate*; cifra el segundo paso de los dueños, ver `db/15-mfa.sql`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
 - El webhook de Meta apunta a `https://filo-barber-saas-api.onrender.com/webhook/whatsapp` (ver `docs/WHATSAPP-META.md`).
 
 ## 8. Límite de peticiones y `TRUST_PROXY`

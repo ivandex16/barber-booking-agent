@@ -168,12 +168,39 @@ export const RegisterBody = z.object({
 });
 export type RegisterBody = z.infer<typeof RegisterBody>;
 
-/** POST /auth/login → 200 OwnerResponse · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After: 5 fallos del correo desde la misma IP, o 30 desde cualquiera) */
+/** POST /auth/login → 200 OwnerResponse, o MfaRequiredResponse si la cuenta tiene verificación en dos pasos · 401 INVALID_CREDENTIALS · 429 TOO_MANY_ATTEMPTS (con Retry-After: 5 fallos del correo desde la misma IP, o 30 desde cualquiera) */
 export const LoginBody = z.object({
   email: z.string().trim().min(3).max(254),
   password: z.string().min(1).max(200),
 });
 export type LoginBody = z.infer<typeof LoginBody>;
+
+/** POST /auth/login con MFA activo: no hay cookie todavía; se cambia en /auth/mfa/verify (vale 5 minutos). */
+export const MfaRequiredResponse = z.object({ mfaRequired: z.literal(true), challenge: z.string() });
+export type MfaRequiredResponse = z.infer<typeof MfaRequiredResponse>;
+
+/** Código de 6 dígitos de la app, o uno de recuperación ("ABCD-EFGH-JKLM"). */
+const MfaCode = z.string().trim().min(6).max(20);
+
+/** POST /auth/mfa/verify → 200 OwnerResponse (y la cookie) · 401 MFA_INVALID_CODE | MFA_CHALLENGE_EXPIRED · 429 */
+export const MfaVerifyBody = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code: MfaCode });
+
+/** GET /auth/mfa → 200 { available, enabled, recoveryCodesLeft } */
+export const MfaStatusResponse = z.object({ available: z.boolean(), enabled: z.boolean(), recoveryCodesLeft: z.number().int() });
+export type MfaStatusResponse = z.infer<typeof MfaStatusResponse>;
+
+/** POST /auth/mfa/setup → 200 { secret, otpauthUrl } · 403 WRONG_PASSWORD · 409 MFA_ALREADY_ENABLED · 429 · 503 */
+export const MfaSetupBody = z.object({ password: z.string().min(1).max(200) });
+export const MfaSetupResponse = z.object({ secret: z.string(), otpauthUrl: z.string() });
+export type MfaSetupResponse = z.infer<typeof MfaSetupResponse>;
+
+/** POST /auth/mfa/enable → 200 { recoveryCodes } (se muestran una sola vez) · 401 MFA_INVALID_CODE · 409 · 429 */
+export const MfaEnableBody = z.object({ code: MfaCode });
+export const MfaEnableResponse = z.object({ recoveryCodes: z.array(z.string()) });
+export type MfaEnableResponse = z.infer<typeof MfaEnableResponse>;
+
+/** POST /auth/mfa/disable → 204 · 401 MFA_INVALID_CODE · 403 WRONG_PASSWORD · 409 MFA_NOT_ENABLED · 429 */
+export const MfaDisableBody = z.object({ password: z.string().min(1).max(200), code: MfaCode });
 
 /** POST /auth/password/forgot → 200 siempre (no revela si el correo tiene cuenta) */
 export const ForgotPasswordBody = z.object({ email: z.string().trim().min(3).max(254) });
