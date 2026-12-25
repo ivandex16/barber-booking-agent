@@ -25,6 +25,7 @@ import { listarBarberosYServicios, type AppointmentView } from "../api/booking.s
 import { findAppointment, pool } from "../api/db";
 import { crearSesion } from "../api/sessions.service";
 import { defaultShopId, findShopById, findShopBySlug } from "../api/shops";
+import { createUsageLimits, type UsageLimits } from "../api/usage";
 import { catalogForPrompt, createWhatsAppAssistant, type AssistantDeps, type WhatsAppAssistant } from "./assistant";
 import { barbershopFromEnv, createBookingLinkSender, createBot, type BarbershopInfo } from "./bot";
 import { perfilPublico } from "../api/profile.service";
@@ -34,6 +35,7 @@ import { createBookingNotifier } from "./confirmation";
 import { createDailyBudget, scheduleDemoCleanup } from "./demo";
 import type { InboundMessage } from "./inbound";
 import { numberByPhoneId, numberByShop, onNumbersChanged } from "./numbers";
+import { fromWhatsAppId } from "./phone";
 import { createWhatsAppSimulator, simulatorLine } from "./simulator";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "./webhook";
 
@@ -60,6 +62,9 @@ export interface LineDirectory {
   byPhoneNumberId(phoneNumberId: string): Promise<Line | undefined>;
   byShop(shopId: string): Promise<Line | undefined>;
 }
+
+/** SEC-06: lo que se le dice a un cliente cuando se llegó a un tope de mensajes al agente. */
+const AGENT_LIMIT_TEXT = "Por hoy ya no puedo seguir atendiéndote con el asistente 😅";
 
 type AgentFactory = (shopId: string) => AssistantDeps["createAgent"] | undefined;
 
@@ -162,9 +167,11 @@ export function createShopRuntimes(options: {
   defaultPhoneNumberId?: string;
   createAgent?: AgentFactory;
   allowTurn?: () => boolean;
+  /** Topes por celular, barbería y SaaS (SEC-06). La demo no los usa: trae los suyos. */
+  limits?: UsageLimits;
   log?: (line: string) => void;
 }): ShopRuntimes {
-  const { lines, env } = options;
+  const { lines, env, limits } = options;
   const log = options.log ?? ((line: string) => console.info(line));
   const makeAgent = options.createAgent ?? agentFactoryFromEnv(env);
   const webUrl = env.PUBLIC_WEB_URL ?? "http://localhost:5173";
@@ -179,6 +186,7 @@ export function createShopRuntimes(options: {
       createSession: (input: { clientPhone: string; clientName?: string | null }) => crearSesion(shopId, input),
       webUrl,
       shop: shopFromProfile(env, shopId),
+      ...(limits ? { allowLink: (phone: string) => limits.bookingLink(shopId, phone) } : {}),
     };
     const notify = createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard });
     const createAgent = makeAgent(shopId);
@@ -191,6 +199,9 @@ export function createShopRuntimes(options: {
           catalog: async () => catalogForPrompt((await listarBarberosYServicios(shopId)).data),
           createAgent,
           ...(options.allowTurn ? { allowTurn: options.allowTurn } : {}),
+          ...(limits
+            ? { allowTurn: (from: string) => limits.agentTurn(shopId, fromWhatsAppId(from) ?? from), limitMessage: AGENT_LIMIT_TEXT }
+            : {}),
         })
       : undefined;
     rt = { bot: createBot({ wa, assistant, ...botDeps }), notify, assistant };
@@ -241,6 +252,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
       env,
       defaultPhoneNumberId: simulatorLine(),
       allowTurn: budget?.take,
+      ...(demo ? {} : { limits: createUsageLimits(env) }),
     });
     if (demo) scheduleDemoCleanup((sql, params) => pool.query(sql, params));
     return {
@@ -255,7 +267,12 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
   // Meta: basta el webhook (verify token + App Secret). Los números salen de la base y, si están, de las variables.
   const config = webhookConfigFromEnv(env);
   if (!config) return { mode: "off", agent: false };
-  const runtimes = createShopRuntimes({ lines: metaLines(env), env, defaultPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || undefined });
+  const runtimes = createShopRuntimes({
+    lines: metaLines(env),
+    env,
+    defaultPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || undefined,
+    limits: createUsageLimits(env),
+  });
   return {
     mode: "meta",
     agent: runtimes.agent,
