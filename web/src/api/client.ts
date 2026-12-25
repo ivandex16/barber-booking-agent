@@ -10,6 +10,7 @@ import {
   type SessionBookingBody,
 } from "@contract";
 import type { z } from "zod";
+import { parseRetryAfter } from "../panel/mfa";
 
 export const API_BASE = "/api";
 
@@ -19,6 +20,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** 429: segundos que pide esperar la API (cabecera Retry-After). */
+    readonly retryAfterSec?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -38,7 +41,7 @@ export async function request<S extends z.ZodType>(schema: S, path: string, init
   const body: unknown = res.status === 204 ? undefined : await res.json().catch(() => null);
   if (!res.ok) {
     const err = (body ?? {}) as { error?: string; message?: string };
-    throw new ApiError(res.status, err.error ?? "UNKNOWN", err.message ?? `Error ${res.status}`);
+    throw new ApiError(res.status, err.error ?? "UNKNOWN", err.message ?? `Error ${res.status}`, parseRetryAfter(res.headers.get("Retry-After")) ?? undefined);
   }
   return schema.parse(body);
 }

@@ -10,6 +10,7 @@ import { imagePath } from "../api/panel";
 import { useProfile, useUpdateProfile } from "./hooks";
 import { ImagePicker } from "./ImagePicker";
 import { WhatsAppCard } from "./WhatsAppCard";
+import { MfaCard } from "./MfaCard";
 import { ThemePicker } from "./ThemePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
@@ -210,6 +211,10 @@ export function SettingsPage() {
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="lg:col-span-7">
                 <WhatsAppCard slug={slug} canEdit={canEdit} />
+              </div>
+              {/* Ajuste de la cuenta (no de la barbería): la verificación en dos pasos es de cada dueño. */}
+              <div className="lg:col-span-5">
+                <MfaCard />
               </div>
             </div>
           </PageBody>

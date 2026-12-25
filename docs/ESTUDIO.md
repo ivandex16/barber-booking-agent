@@ -1184,3 +1184,23 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238), [OWASP Multifactor Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
+## 46. La pantalla de 2FA: un 401 no siempre es "sesión vencida" ⭐
+
+**1. Distinguir los 401 por código, no por número.** "No hay sesión" (`UNAUTHENTICATED`) manda al login. "Código malo" (`MFA_INVALID_CODE`) o "reto vencido" (`MFA_CHALLENGE_EXPIRED`) también son 401, pero sacar al usuario por escribir mal un dígito es un error de UX y de lógica.
+
+**2. Un 429 trae cuánto esperar.** La cabecera `Retry-After` llega en segundos (o como fecha HTTP). Léela en el cliente HTTP, una sola vez, y deja el botón desactivado con la cuenta regresiva en vez de dejar que la persona siga chocando.
+
+**3. Los secretos no se cachean.** El secreto del QR, el reto y los códigos de recuperación no van a localStorage, a la URL, a los logs ni a un toast. En TanStack Query: mutaciones con `gcTime: 0` y `reset()` al cerrar.
+
+**4. El QR se genera en el navegador.** Mandar el `otpauth://` a un servicio de QR externo le regala el secreto a un tercero.
+
+**5. Un modal que no se cierra por accidente.** Si lo que muestra no se puede volver a ver (los códigos de recuperación), clic fuera y Escape solo piden confirmar.
+
+**6. Lógica pura aparte.** Llevar las decisiones (qué error va a qué campo, cuándo reiniciar) a un módulo sin React permite probarlas sin navegador.
+
+**Ejercicio.** En `web/src/panel/mfa.ts`, ¿qué devuelve `mfaErrorView` para un 401 `MFA_INVALID_CODE` al desactivar? ¿Por qué el mensaje es distinto que en el login?
+
+**Pregunta de entrevista.** *"Tu frontend redirige al login con cualquier 401. ¿Qué problema tiene?"* → Mezcla autenticación (no hay sesión) con validación (dato incorrecto). Decide por el código de error del cuerpo.
+
+**Para leer más:** [MDN: Retry-After](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Retry-After), [OWASP Multifactor Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+

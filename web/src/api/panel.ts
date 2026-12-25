@@ -8,6 +8,12 @@ import {
   type ConnectWhatsAppBody,
   type SetupBody,
   OwnerResponse,
+  MfaEnableResponse,
+  MfaRequiredResponse,
+  MfaSetupResponse,
+  MfaStatusResponse,
+  MfaDisableBody,
+  MfaVerifyBody,
   PanelAppointment,
   PanelBarber,
   PanelService,
@@ -39,7 +45,8 @@ const shop = (slug: string) => `/panel/api/shops/${encodeURIComponent(slug)}`;
 
 export const panelApi = {
   me: () => request(OwnerResponse, "/auth/me"),
-  login: (body: LoginBody) => request(OwnerResponse, "/auth/login", post(body)),
+  // Con verificación en dos pasos, el login no abre sesión: devuelve un reto para /auth/mfa/verify.
+  login: (body: LoginBody) => request(z.union([OwnerResponse, MfaRequiredResponse]), "/auth/login", post(body)),
   register: (body: RegisterBody) => request(OwnerResponse, "/auth/register", post(body)),
   logout: () => request(z.undefined(), "/auth/logout", post()),
   forgot: (email: string) => request(Ok, "/auth/password/forgot", post({ email })),
@@ -84,6 +91,13 @@ export const panelApi = {
   whatsapp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`),
   connectWhatsApp: (slug: string, body: ConnectWhatsAppBody) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("PUT", body)),
   disconnectWhatsApp: (slug: string) => request(WhatsAppStatus, `${shop(slug)}/whatsapp`, send("DELETE")),
+
+  // Verificación en dos pasos (SEC-03b). El secreto, el reto y los códigos solo viven en memoria.
+  mfaVerify: (body: z.infer<typeof MfaVerifyBody>) => request(OwnerResponse, "/auth/mfa/verify", post(body)),
+  mfaStatus: () => request(MfaStatusResponse, "/auth/mfa"),
+  mfaSetup: (password: string) => request(MfaSetupResponse, "/auth/mfa/setup", post({ password })),
+  mfaEnable: (code: string) => request(MfaEnableResponse, "/auth/mfa/enable", post({ code })),
+  mfaDisable: (body: z.infer<typeof MfaDisableBody>) => request(z.undefined(), "/auth/mfa/disable", post(body)),
 
   // Alta guiada de una barbería nueva (fase 7a).
   setup: (slug: string, body: SetupBody) => request(SetupDone, `${shop(slug)}/setup`, post(body)),

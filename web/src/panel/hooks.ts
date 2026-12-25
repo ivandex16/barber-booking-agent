@@ -19,19 +19,70 @@ import { ApiError } from "../api/client";
 import type { FeedbackMeta } from "../feedback";
 import { clockLabelWithPeriod, minutesOf } from "../dates";
 import { panelApi, type ImagePath } from "../api/panel";
+import { isMfaRequired, isSessionExpired } from "./mfa";
 
 /** Los 4xx no se arreglan reintentando (401 = sin sesión, 404 = no es tu barbería). */
 const retry = (failures: number, error: Error) => !(error instanceof ApiError && error.status < 500) && failures < 1;
 
-export const isUnauthenticated = (error: unknown) => error instanceof ApiError && error.status === 401;
+/**
+ * Solo "no hay sesión" (401 UNAUTHENTICATED) manda al login. Otros 401 (código de verificación malo,
+ * reto vencido, contraseña mala en el login) se muestran en su formulario y NO cierran la sesión.
+ */
+export const isUnauthenticated = (error: unknown) => isSessionExpired(error);
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: panelApi.me, retry, staleTime: 60_000 });
 }
 
+/** Con verificación en dos pasos, el login devuelve un reto (sin sesión): ahí todavía no hay "me". */
 export function useLogin() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (body: LoginBody) => panelApi.login(body), onSuccess: (me) => qc.setQueryData(["me"], me) });
+  return useMutation({
+    mutationFn: (body: LoginBody) => panelApi.login(body),
+    onSuccess: (res) => {
+      if (!isMfaRequired(res)) qc.setQueryData(["me"], res);
+    },
+    gcTime: 0, // el reto no se queda en caché
+  });
+}
+
+/** Segundo paso del login: el reto + el código de la app (o uno de recuperación). */
+export function useMfaVerify() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { challenge: string; code: string }) => panelApi.mfaVerify(body),
+    onSuccess: (me) => qc.setQueryData(["me"], me),
+    gcTime: 0,
+  });
+}
+
+// --- Verificación en dos pasos en Ajustes. Sin `meta`: los errores se muestran en el formulario
+// (no en un toast) y el secreto o los códigos nunca pasan por el sistema de avisos.
+
+export function useMfaStatus() {
+  return useQuery({ queryKey: ["mfa"], queryFn: panelApi.mfaStatus, retry });
+}
+
+export function useMfaSetup() {
+  return useMutation({ mutationFn: (password: string) => panelApi.mfaSetup(password), gcTime: 0 });
+}
+
+export function useMfaEnable() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => panelApi.mfaEnable(code),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["mfa"] }),
+    gcTime: 0,
+  });
+}
+
+export function useMfaDisable() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { password: string; code: string }) => panelApi.mfaDisable(body),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["mfa"] }),
+    gcTime: 0,
+  });
 }
 
 export function useRegister() {
