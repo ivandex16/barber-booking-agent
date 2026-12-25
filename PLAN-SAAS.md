@@ -128,10 +128,10 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-01 | Crítico | Rutas públicas de citas (cancelar, listar por celular, crear) | ✅ PR #50 (llegó a `main` por error, ver BITACORA); a `develop` por `fix/sec01-develop` |
 | SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | ✅ `fix/sec02-develop` (pendiente de merge) |
 | SEC-03a | Alto | Bloqueo de login por correo (DoS de cuenta) → por correo + IP con techo | ✅ `fix/sec03a-login-lockout` (pendiente de merge) |
-| SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | ✅ API (PR #59) · panel en `feat/sec03b-mfa-panel` (pendiente de merge) |
+| SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | ✅ API (PR #59) · panel (PR #60) |
 | SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
 | SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | Pendiente |
-| SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | Pendiente |
+| SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | ✅ `fix/sec06-topes-whatsapp` (pendiente de merge y migración 16) |
 | SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | Pendiente |
 | SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | Pendiente (parte legal: validar con especialista) |
 | SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | Pendiente |

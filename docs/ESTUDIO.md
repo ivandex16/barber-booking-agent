@@ -1204,3 +1204,16 @@ CREATE POLICY shop_isolation ON barbers
 
 **Para leer más:** [MDN: Retry-After](https://developer.mozilla.org/es/docs/Web/HTTP/Reference/Headers/Retry-After), [OWASP Multifactor Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
+## 47. Topes de gasto: contar antes de llamar a lo que cuesta ⭐
+
+**La idea.** Cada mensaje de texto libre puede volverse varias llamadas pagas a Gemini. Si quien escribe decide cuántas veces pasa, decide tu factura. El tope se revisa **antes** de llamar.
+
+**Tres niveles.** Por celular (una persona no acapara), por barbería (un inquilino no gasta lo de todos) y global (el techo de tu bolsillo). Se cuentan en una sola transacción: o suman los tres o ninguno.
+
+**Dónde vive el contador.** En memoria es fácil, pero un reinicio lo pone en cero y en un plan gratis el servidor se duerme. Aquí está en Postgres, y `INSERT ... ON CONFLICT DO UPDATE ... WHERE count < tope` cuenta y decide en un paso, sin carreras entre dos mensajes simultáneos.
+
+**Fallar cerrado.** Si no se puede contar, no se llama a la IA y se ofrece la página. El cliente sigue pudiendo reservar.
+
+**Pregunta de entrevista.** *"¿Por qué no basta con un límite por conversación?"* → Porque la conversación es algo que el propio usuario puede reiniciar. El límite debe colgar de algo que no controle.
+
+**Para leer más:** [OWASP API4:2023, consumo sin restricciones](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/).
