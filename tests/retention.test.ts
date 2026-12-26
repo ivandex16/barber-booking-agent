@@ -55,7 +55,7 @@ test("borra lo que cumplió su plazo y deja lo demás; las citas no se tocan", a
   }
   await appointment(PHONE, ago(400));
 
-  expect(await deleteExpiredData(NOW)).toEqual({ inbound: 1, bookingSessions: 1, ownerSessions: 1, passwordResets: 1 });
+  expect(await deleteExpiredData(NOW)).toEqual({ inbound: 1, bookingSessions: 1, ownerSessions: 1, passwordResets: 1, auditEntries: 0 });
   for (const table of ["whatsapp_inbound", "booking_sessions", "owner_sessions", "password_resets", "appointments"]) {
     expect(await count(table)).toBe(1);
   }

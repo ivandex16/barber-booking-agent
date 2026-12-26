@@ -42,7 +42,8 @@
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireOwner, requireShop } from "./auth.routes";
-import type { OwnerShop } from "./auth.service";
+import type { OwnerShop, OwnerView } from "./auth.service";
+import { audit } from "./audit";
 import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
@@ -72,6 +73,18 @@ function send<T>(res: Response, result: Result<T>, okStatus = 200) {
 }
 
 const shopIdOf = (res: Response) => (res.locals.shop as OwnerShop).id;
+
+const record = (req: Request, res: Response, action: string, target?: string) =>
+  audit({ action, target, shopId: shopIdOf(res), ownerId: (res.locals.owner as OwnerView).id, ip: req.ip });
+
+/** Responde y, si la acción se hizo, la deja en el registro. `target` falta al crear: se toma el id de la respuesta. */
+async function done<T>(req: Request, res: Response, result: Result<T>, action: string, target?: string, okStatus = 200) {
+  if (result.ok) {
+    const data = result.data as { id?: string; appointmentId?: string; appointment?: { id?: string } } | undefined;
+    await record(req, res, action, target ?? data?.id ?? data?.appointmentId ?? data?.appointment?.id);
+  }
+  send(res, result, okStatus);
+}
 
 /** Solo el dueño (rol owner) cambia barberos y horarios; un empleado (staff) solo ve y agenda. */
 function requireOwnerRole(_req: Request, res: Response, next: NextFunction) {
@@ -105,19 +118,19 @@ export function createPanelRouter(): Router {
   router.post(`${base}/appointments`, ...guard, async (req, res) => {
     const body = parse(PanelBookingBody, req.body, res);
     if (!body) return;
-    send(res, await reservarDesdePanel(shopIdOf(res), body), 201);
+    await done(req, res, await reservarDesdePanel(shopIdOf(res), body), "appointment.create", undefined, 201);
   });
 
   router.post(`${base}/appointments/:appointmentId/cancel`, ...guard, async (req, res) => {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
-    send(res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId));
+    await done(req, res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId), "appointment.cancel", args.appointmentId);
   });
 
   router.post(`${base}/appointments/:appointmentId/no-show`, ...guard, async (req, res) => {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
-    send(res, await marcarNoVino(shopIdOf(res), args.appointmentId));
+    await done(req, res, await marcarNoVino(shopIdOf(res), args.appointmentId), "appointment.no_show", args.appointmentId);
   });
 
   // --- Barberos (fase 4) -----------------------------------------------------------------
@@ -130,34 +143,34 @@ export function createPanelRouter(): Router {
   router.post(`${base}/barbers`, ...ownerOnly, async (req, res) => {
     const body = parse(NewBarberBody, req.body, res);
     if (!body) return;
-    send(res, await crearBarbero(shopIdOf(res), body), 201);
+    await done(req, res, await crearBarbero(shopIdOf(res), body), "barber.create", undefined, 201);
   });
 
   router.patch(`${base}/barbers/:barberId`, ...ownerOnly, async (req, res) => {
     const p = parse(BarberParams, req.params, res);
     const body = p && parse(UpdateBarberBody, req.body, res);
     if (!p || !body) return;
-    send(res, await actualizarBarbero(shopIdOf(res), p.barberId, body));
+    await done(req, res, await actualizarBarbero(shopIdOf(res), p.barberId, body), "barber.update", p.barberId);
   });
 
   router.put(`${base}/barbers/:barberId/hours`, ...ownerOnly, async (req, res) => {
     const p = parse(BarberParams, req.params, res);
     const body = p && parse(HoursBody, req.body, res);
     if (!p || !body) return;
-    send(res, await cambiarHorario(shopIdOf(res), p.barberId, body.hours));
+    await done(req, res, await cambiarHorario(shopIdOf(res), p.barberId, body.hours), "barber.hours", p.barberId);
   });
 
   router.post(`${base}/barbers/:barberId/time-off`, ...ownerOnly, async (req, res) => {
     const p = parse(BarberParams, req.params, res);
     const body = p && parse(TimeOffBody, req.body, res);
     if (!p || !body) return;
-    send(res, await agregarAusencia(shopIdOf(res), p.barberId, body), 201);
+    await done(req, res, await agregarAusencia(shopIdOf(res), p.barberId, body), "time_off.add", p.barberId, 201);
   });
 
   router.delete(`${base}/barbers/:barberId/time-off/:timeOffId`, ...ownerOnly, async (req, res) => {
     const p = parse(TimeOffParams, req.params, res);
     if (!p) return;
-    send(res, await borrarAusencia(shopIdOf(res), p.barberId, p.timeOffId));
+    await done(req, res, await borrarAusencia(shopIdOf(res), p.barberId, p.timeOffId), "time_off.remove", p.barberId);
   });
 
   // --- Servicios (fase 5a) -----------------------------------------------------------------
@@ -170,14 +183,14 @@ export function createPanelRouter(): Router {
   router.post(`${base}/services`, ...ownerOnly, async (req, res) => {
     const body = parse(NewServiceBody, req.body, res);
     if (!body) return;
-    send(res, await crearServicio(shopIdOf(res), body), 201);
+    await done(req, res, await crearServicio(shopIdOf(res), body), "service.create", undefined, 201);
   });
 
   router.patch(`${base}/services/:serviceId`, ...ownerOnly, async (req, res) => {
     const p = parse(ServiceParams, req.params, res);
     const body = p && parse(UpdateServiceBody, req.body, res);
     if (!p || !body) return;
-    send(res, await actualizarServicio(shopIdOf(res), p.serviceId, body));
+    await done(req, res, await actualizarServicio(shopIdOf(res), p.serviceId, body), "service.update", p.serviceId);
   });
 
   // --- Ajustes de la barbería (fase 5b) ----------------------------------------------------
@@ -188,20 +201,23 @@ export function createPanelRouter(): Router {
   router.patch(`${base}/profile`, ...ownerOnly, async (req, res) => {
     const body = parse(UpdateShopProfileBody, req.body, res);
     if (!body) return;
-    res.json(await actualizarPerfil(shopIdOf(res), body));
+    const profile = await actualizarPerfil(shopIdOf(res), body);
+    await record(req, res, "profile.update", Object.keys(body).join(","));
+    res.json(profile);
   });
 
   // --- Fotos y logo (fase 5c) ----------------------------------------------------------------
   // express.raw solo en estas rutas: el body llega como Buffer. Si pasa de 1 MB responde 413 (app.ts).
   const rawImage = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: MAX_IMAGE_BYTES });
+  const imageTarget = (t: MediaTarget) => ("id" in t ? `${t.kind}:${t.id}` : t.kind);
   const media = (path: string, target: (req: Request, res: Response) => MediaTarget | null) => {
     router.put(`${base}${path}`, ...ownerOnly, rawImage, async (req, res) => {
       const t = target(req, res);
-      if (t) send(res, await subirImagen(shopIdOf(res), t, req.body));
+      if (t) await done(req, res, await subirImagen(shopIdOf(res), t, req.body), "image.upload", imageTarget(t));
     });
     router.delete(`${base}${path}`, ...ownerOnly, async (req, res) => {
       const t = target(req, res);
-      if (t) send(res, await quitarImagen(shopIdOf(res), t));
+      if (t) await done(req, res, await quitarImagen(shopIdOf(res), t), "image.remove", imageTarget(t));
     });
   };
   media("/barbers/:barberId/photo", (req, res) => {
@@ -220,19 +236,20 @@ export function createPanelRouter(): Router {
   });
   router.put(`${base}/whatsapp`, ...ownerOnly, async (req, res) => {
     const body = parse(ConnectWhatsAppBody, req.body, res);
-    if (body) send(res, await conectarWhatsApp(shopIdOf(res), body));
+    if (body) await done(req, res, await conectarWhatsApp(shopIdOf(res), body), "whatsapp.connect", body.phoneNumberId);
   });
-  router.delete(`${base}/whatsapp`, ...ownerOnly, async (_req, res) => {
-    send(res, await desconectarWhatsApp(shopIdOf(res)));
+  router.delete(`${base}/whatsapp`, ...ownerOnly, async (req, res) => {
+    await done(req, res, await desconectarWhatsApp(shopIdOf(res)), "whatsapp.disconnect");
   });
 
   // --- Alta guiada (fase 7a) -------------------------------------------------------------------
   router.post(`${base}/setup`, ...ownerOnly, async (req, res) => {
     const body = parse(SetupBody, req.body, res);
-    if (body) send(res, await completarAlta(shopIdOf(res), body));
+    if (body) await done(req, res, await completarAlta(shopIdOf(res), body), "setup.complete");
   });
-  router.post(`${base}/setup/skip`, ...ownerOnly, async (_req, res) => {
+  router.post(`${base}/setup/skip`, ...ownerOnly, async (req, res) => {
     await saltarAlta(shopIdOf(res));
+    await record(req, res, "setup.skip");
     res.json({ setupDone: true });
   });
 

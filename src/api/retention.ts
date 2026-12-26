@@ -4,16 +4,19 @@
 //     Meta, que reintenta hasta 7 días.
 //   - Enlaces de reserva (celular y nombre): después de vencidos ya no abren nada.
 //   - Sesiones de dueños y enlaces de "olvidé mi contraseña" vencidos.
+//   - Registro de acciones de los dueños (con IP): 12 meses.
 //   - Las citas se conservan: son el historial de la barbería. Si un cliente pide que borren sus datos,
 //     eraseClient() las anonimiza.
 //
 // Los plazos están publicados en web/public/privacidad.html: si cambian aquí, cambian allá.
 
+import { audit } from "./audit";
 import { pool } from "./db";
 
 export const INBOUND_DAYS = 8;
 export const BOOKING_SESSION_DAYS = 30;
 export const OWNER_TOKEN_DAYS = 7;
+export const AUDIT_DAYS = 365;
 const EVERY_MS = 6 * 3_600_000;
 
 /** Con qué queda una cita anonimizada (la tabla exige nombre y celular válidos). */
@@ -29,6 +32,7 @@ export async function deleteExpiredData(now: Date = new Date()) {
     bookingSessions: await run(`DELETE FROM booking_sessions WHERE expires_at < $1`, BOOKING_SESSION_DAYS),
     ownerSessions: await run(`DELETE FROM owner_sessions WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
     passwordResets: await run(`DELETE FROM password_resets WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
+    auditEntries: await run(`DELETE FROM audit_log WHERE at < $1`, AUDIT_DAYS),
   };
 }
 
@@ -38,7 +42,7 @@ export function scheduleRetention(log: (line: string) => void = (line) => consol
     deleteExpiredData()
       .then((n) => {
         if (Object.values(n).some(Boolean)) {
-          log(`[retención] borrados: ${n.inbound} mensajes, ${n.bookingSessions} enlaces, ${n.ownerSessions} sesiones, ${n.passwordResets} restablecimientos`);
+          log(`[retención] borrados: ${n.inbound} mensajes, ${n.bookingSessions} enlaces, ${n.ownerSessions} sesiones, ${n.passwordResets} restablecimientos, ${n.auditEntries} registros de acciones`);
         }
       })
       .catch((err) => log(`[retención] no se pudo limpiar: ${(err as Error).message}`));
@@ -72,6 +76,8 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
       ERASED_PHONE,
     ]);
     await client.query(apply ? "COMMIT" : "ROLLBACK");
+    // Sin celular ni nombre: solo consta que se atendió una solicitud.
+    if (apply) await audit({ action: "client.erase" });
     return {
       appointments: appointments.rowCount ?? 0,
       upcoming: upcoming.rows[0]!.n,

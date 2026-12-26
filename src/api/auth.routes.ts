@@ -36,6 +36,7 @@ import {
 import { ForgotPasswordBody, LoginBody, MfaDisableBody, MfaEnableBody, MfaSetupBody, MfaVerifyBody, RegisterBody, ResetPasswordBody } from "./contract";
 import { isHttps, readCookie, serializeCookie } from "./cookies";
 import { mailerFromEnv, type Mailer } from "./mailer";
+import { audit } from "./audit";
 import { createMfaChallenge, disableMfa, enableMfa, hasMfa, mfaStatus, startMfaSetup, verifyMfaChallenge } from "./mfa.service";
 
 export const SESSION_COOKIE = "filo_panel";
@@ -118,6 +119,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     if (!result.ok) return sendError(res, result);
     const { token } = await createSession(result.data.ownerId, req.headers["user-agent"]);
     setSessionCookie(req, res, token);
+    await audit({ action: "account.register", ownerId: result.data.ownerId, shopId: result.data.shop.id, ip: req.ip });
     res.status(201).json(await ownerFromSession(token));
   });
 
@@ -125,6 +127,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
   async function openSession(req: Request, res: Response, ownerId: string) {
     const { token } = await createSession(ownerId, req.headers["user-agent"]);
     setSessionCookie(req, res, token);
+    await audit({ action: "login", ownerId, ip: req.ip });
     res.json(await ownerFromSession(token));
   }
 
@@ -166,6 +169,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     if (!body) return;
     const result = await enableMfa((res.locals.owner as OwnerView).id, body.code, sessionToken(req)!, req.ip ?? "sin-ip");
     if (!result.ok) return sendError(res, result);
+    await audit({ action: "mfa.enable", ownerId: (res.locals.owner as OwnerView).id, ip: req.ip });
     res.json(result.data);
   });
 
@@ -174,6 +178,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     if (!body) return;
     const result = await disableMfa((res.locals.owner as OwnerView).id, body.password, body.code, req.ip ?? "sin-ip");
     if (!result.ok) return sendError(res, result);
+    await audit({ action: "mfa.disable", ownerId: (res.locals.owner as OwnerView).id, ip: req.ip });
     res.status(204).end();
   });
 
@@ -212,6 +217,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     if (!body) return;
     const result = await resetPassword(body.token, body.password);
     if (!result.ok) return sendError(res, result);
+    await audit({ action: "password.reset", ownerId: result.data.ownerId, ip: req.ip });
     res.json({ ok: true, message: "Listo: ya puedes iniciar sesión con tu nueva contraseña." });
   });
 
