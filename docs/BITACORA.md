@@ -1260,6 +1260,8 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 
 **Migración `db/19-session-idle.sql`** (solo agrega `owner_sessions.last_seen_at`). Hay que aplicarla **antes** de desplegar el código. Las sesiones abiertas no se cierran al aplicarla. En un Postgres local ya creado se aplica a mano.
 
+**SEC-10 cerrado en el SaaS (26 dic):** migración 19 aplicada en Neon `develop`, PR #74 desplegado y entrada al panel comprobada. Falta todo SEC-10 en la demo, cuando se promueva (aplicar antes la migración 19).
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1267,6 +1269,6 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
 - ~~`BarberId` y `ServiceId` son `z.enum([...])` fijos en `schemas.ts`~~ → resuelto en `feat/saas-shops` (slug por barbería).
-- `DATABASE_URL` de producción con `sslmode=require`: `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
+- `DATABASE_URL` de **la demo** con `sslmode=require` (el SaaS ya usa `verify-full`): `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
