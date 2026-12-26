@@ -135,4 +135,4 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | En curso: copias (PR #65, #66) y registro de acciones (PR #67); falta el correo (no hay dominio) |
 | SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | ✅ PR #64 (validar plazos con un especialista) |
 | SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | ✅ PR #63 (Dependabot se activa al llegar a `main`) |
-| SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | En curso: registros sin datos, tiempos límite y verify token (PR #70, #71; probado en el SaaS); faltan `verify-full` (Render) y sesiones |
+| SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | En curso: registros sin datos, tiempos límite y verify token (PR #70, #71; probado en el SaaS); `verify-full` puesto en el SaaS; faltan las sesiones |
