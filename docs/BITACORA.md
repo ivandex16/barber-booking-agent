@@ -1209,6 +1209,19 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Pendiente de SEC-07:** registro de acciones y proveedor de correo.
 
+## Seguridad · SEC-07 (parte 2): registro de acciones (rama `feat/sec07-auditoria`)
+
+**Problema.** No había forma de saber quién apagó el segundo paso, cambió el número de WhatsApp o modificó la barbería.
+
+**Qué hay ahora:**
+- Tabla `audit_log` (`db/17-audit-log.sql`): cuenta, barbería, acción, sobre qué, IP y hora. Sin contraseñas, códigos, tokens ni datos de clientes. El rol `app_user` no la puede leer.
+- Se anota: alta, inicio de sesión, segundo paso (activar y desactivar), restablecer contraseña, cambios del panel y borrado de datos de un cliente.
+- Solo lo que salió bien. Si anotar falla, la acción no se rompe.
+- Se borra a los 12 meses; está en la política de privacidad.
+- Ver: `npm.cmd run auditoria:ver -- --barberia <slug>`.
+
+**Antes de mergear:** aplicar la migración 17 en Neon `develop`.
+
 ## Pendientes técnicos (deuda)
 
 

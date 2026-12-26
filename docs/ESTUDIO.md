@@ -1273,3 +1273,15 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Qué son RPO y RTO?"* → Cuántos datos aceptas perder (el tiempo desde la última copia) y cuánto tardas en volver a funcionar.
 
 **Para leer más:** [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html).
+
+## 52. Registro de auditoría: saber qué pasó ⭐
+
+**La idea.** Un log técnico dice que algo falló; uno de auditoría dice quién hizo qué y cuándo.
+
+**Qué no va.** Secretos ni datos de más: un registro con contraseñas es otra fuga.
+
+**No debe romper nada.** Si anotar falla, se avisa en el log y la acción sigue.
+
+**Tiene plazo.** La IP es un dato personal: se guarda lo necesario y se borra.
+
+**Pregunta de entrevista.** *"¿Qué limita un registro guardado en la misma base?"* → Quien controle la base puede alterarlo; para evitarlo se envía también a un sistema aparte.
