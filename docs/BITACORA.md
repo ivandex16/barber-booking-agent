@@ -1246,6 +1246,10 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Queda:** `sslmode=verify-full` en Render (sin código) y cerrar sesiones del panel sin actividad (necesita migración). Los registros viejos de Render conservan lo que ya anotaron hasta que venzan.
 
+**Probado en el SaaS (26 dic):** Gemini respondió 503 en un intento y superó los 25 s en otro. El modelo de respaldo solo entraba con errores; ahora también entra cuando hay demora (rama `fix/gemini-respaldo-demora`), y en Render se define `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`. Peor caso: unos 50 s.
+
+**Visto de paso:** el webhook descarta avisos con contacto sin nombre de perfil (`profile.name: invalid_type`); un mensaje que llegara así se perdería. Pendiente.
+
 ## Pendientes técnicos (deuda)
 
 
