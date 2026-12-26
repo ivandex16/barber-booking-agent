@@ -34,7 +34,9 @@ async function main() {
 
   console.log(`Copia cifrada: ${file} (${Math.ceil(encrypted.length / 1024)} KB, ${Object.keys(counts).length} tablas)`);
   console.log("Una copia no probada no cuenta. Compruébala con:");
-  console.log(`  npm run db:probar-copia -- --archivo "${file}"`);
+  // En PowerShell, "npm" se come el "--"; "npm.cmd" no.
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  console.log(`  ${npm} run db:probar-copia -- --archivo "${file}"`);
 }
 
 main().catch((err) => {

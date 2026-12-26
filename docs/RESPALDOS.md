@@ -22,10 +22,16 @@ La copia queda cifrada en `C:\Users\<tu usuario>\respaldos-filo`. Sube una a otr
 Una copia que no se ha restaurado no cuenta.
 
 ```powershell
-npm run db:probar-copia -- --archivo "C:\Users\<tu usuario>\respaldos-filo\filo-….bak"
+npm.cmd run db:probar-copia -- --archivo "C:\Users\<tu usuario>\respaldos-filo\filo-….bak"
 ```
 
-La restaura en tu base local, compara las filas tabla por tabla y la borra.
+La restaura en tu base local, compara las filas tabla por tabla y la borra. Debe terminar con **"La copia se restaura y están todas las filas."**
+
+**En Windows usa `npm.cmd`** cuando el comando lleve `--`: PowerShell se lo come con `npm` y sale `Unknown cli flag`.
+
+Son normales 2 errores ignorados de `pg_restore` sobre `cloud_admin` y `neon_superuser`: son permisos propios de Neon que tu base local no tiene.
+
+Al terminar, quita la cadena de Neon de esa terminal: `Remove-Item Env:DATABASE_URL`.
 
 ## Recuperación real
 1. **No borres nada** de la base dañada: sirve para saber qué pasó.
@@ -35,7 +41,7 @@ La restaura en tu base local, compara las filas tabla por tabla y la borra.
 
 ```powershell
 $env:DATABASE_URL_DESTINO = Read-Host -MaskInput "Cadena de conexion de la base NUEVA"
-npm run db:restaurar -- --archivo "ruta de la copia"
+npm.cmd run db:restaurar -- --archivo "ruta de la copia"
 ```
 
 5. En Render cambia `DATABASE_URL` por la de la base nueva. No cambies `MFA_KEY` ni `WHATSAPP_TOKEN_KEY`.
