@@ -1,7 +1,7 @@
 // Recupera una copia en una base NUEVA Y VACÍA (SEC-07). Pasos completos en docs/RESPALDOS.md.
 //
 //   $env:DATABASE_URL_DESTINO="…"   (la base vacía; no la pegues en ningún chat)
-//   npm run db:restaurar -- --archivo "ruta de la copia"
+//   npm.cmd run db:restaurar -- --archivo "ruta de la copia"
 //
 // No pisa nada: si la base de destino ya tiene tablas, se niega.
 

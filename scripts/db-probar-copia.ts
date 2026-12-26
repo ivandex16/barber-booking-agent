@@ -1,6 +1,6 @@
 // Restaura una copia en una base LOCAL de usar y tirar y comprueba que están todas las filas (SEC-07).
 //
-//   npm run db:probar-copia -- --archivo "C:\\…\\respaldos-filo\\filo-….bak"   (--conservar para no borrarla)
+//   npm.cmd run db:probar-copia -- --archivo "C:\\…\\respaldos-filo\\filo-….bak"   (--conservar para no borrarla)
 //
 // Solo escribe en el contenedor local: nunca en Neon. La base restaurada tiene datos reales, por eso se borra al final.
 

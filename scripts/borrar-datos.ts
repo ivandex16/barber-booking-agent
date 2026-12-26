@@ -1,7 +1,7 @@
 // Borra los datos de un cliente que lo pide (SEC-08, Ley 1581).
 //
-//   npm run datos:borrar -- --celular 3XXXXXXXXX               (solo muestra qué se haría)
-//   npm run datos:borrar -- --celular 3XXXXXXXXX --confirmar   (lo hace: no se puede deshacer)
+//   npm.cmd run datos:borrar -- --celular 3XXXXXXXXX               (solo muestra qué se haría)
+//   npm.cmd run datos:borrar -- --celular 3XXXXXXXXX --confirmar   (lo hace: no se puede deshacer)
 //
 // Usa DATABASE_URL (.env). Para otra base: $env:DATABASE_URL="…" en PowerShell antes del comando.
 

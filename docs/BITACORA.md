@@ -1187,7 +1187,7 @@ La API limpia al arrancar y cada 6 horas (`src/api/retention.ts`). En un plan qu
 **Si un cliente pide borrar sus datos:**
 
 ```powershell
-npm run datos:borrar -- --celular 3XXXXXXXXX
+npm.cmd run datos:borrar -- --celular 3XXXXXXXXX
 ```
 
 Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se puede deshacer**. Borra enlaces y registros de mensajes y anonimiza las citas en todas las barberías. Usa la base de `DATABASE_URL`: para Neon hay que ponerla en la terminal, nunca en un chat. Responder en máximo 15 días hábiles.
@@ -1205,7 +1205,7 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 - `npm run db:probar-copia`: restaura en local y compara las filas.
 - `npm run db:restaurar`: recupera en una base vacía; si tiene tablas, se niega.
 
-**Probado** con la base de pruebas local: copia, restauración con las 20 tablas coincidiendo, clave equivocada rechazada. **Falta probarlo con una copia real de Neon.**
+**Probado** con la base de pruebas local: copia, restauración con las 20 tablas coincidiendo, clave equivocada rechazada. **Probado también con una copia real de Neon `develop`** (21 tablas, todas las filas).
 
 **Pendiente de SEC-07:** registro de acciones y proveedor de correo.
 
