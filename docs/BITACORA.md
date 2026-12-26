@@ -1252,6 +1252,8 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Arreglado:** el webhook descartaba avisos con contacto sin nombre de perfil (`profile.name: invalid_type`); un mensaje que llegara así se habría perdido. Ahora el nombre es opcional (rama `fix/webhook-contacto-sin-nombre`).
 
+**`verify-full` (26 dic):** `DATABASE_URL` del SaaS en Render quedó con `sslmode=verify-full`; arranca sin el aviso de `pg` y lee la base. Falta en la demo, cuando se promueva. De SEC-10 queda cerrar sesiones sin actividad.
+
 ## Pendientes técnicos (deuda)
 
 
