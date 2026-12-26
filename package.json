@@ -12,6 +12,7 @@
     "api": "tsx --env-file-if-exists=.env src/api/server.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "owner:create": "tsx --env-file-if-exists=.env scripts/create-owner.ts",
+    "datos:borrar": "tsx --env-file-if-exists=.env scripts/borrar-datos.ts",
     "build": "esbuild server=src/api/server.ts mcp=src/mcp/main.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
     "start": "node dist/server.js",
     "mcp": "tsx --env-file-if-exists=.env src/mcp/main.ts",

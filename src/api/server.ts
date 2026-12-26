@@ -3,6 +3,7 @@
 
 import { createApp } from "./app";
 import { closeDb } from "./db";
+import { scheduleRetention } from "./retention";
 import { setupWhatsApp } from "../whatsapp/setup";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -23,6 +24,7 @@ const server = createApp({
     process.exit(1);
   }
   console.log(`API de la barbería en http://localhost:${port}`);
+  scheduleRetention(); // SEC-08: borra los datos personales que ya cumplieron su plazo
   if (whatsapp.mode === "simulator") console.log(`WhatsApp: SIMULADOR en http://localhost:${port}/dev/whatsapp`);
   else if (whatsapp.mode === "demo") console.log(`WhatsApp: DEMO PÚBLICA del simulador en /dev/whatsapp (un visitante por cookie, con límites)`);
   else if (whatsapp.mode === "meta") console.log("WhatsApp: webhook de Meta en POST /webhook/whatsapp");
