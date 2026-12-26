@@ -1,0 +1,67 @@
+# Requisitos funcionales: clientes y fidelización (borrador)
+
+Salen de una conversación del 26 dic 2026 con una persona que administró una barbería. No se copian nombres de personas.
+
+## Hoy en la app
+- La cita guarda nombre y celular del cliente y el precio cobrado. **No hay ficha del cliente**: cada cita va suelta.
+- No hay sellos, descuentos, cumpleaños, calificaciones ni factura.
+
+## En orden propuesto
+
+### R1. Ficha e historial del cliente (base de todo)
+- Problema: nadie recuerda quién atendió a un cliente que vuelve.
+- Se crea sola cuando el cliente reserva; en el local se puede crear rápido desde el panel.
+- Datos: nombre y celular. Cumpleaños opcional.
+- Hecho cuando: al buscar un cliente se ve cuándo vino, qué servicio se hizo y con qué barbero.
+- Debe permitir atender sin dar datos (cliente de paso o extranjero).
+
+### R2. El administrador crea sus propias promociones
+Desde el panel crea todas las que quiera, las edita, pausa y apaga, **sin depender del desarrollador**. Cada una se arma con un formulario:
+
+| Paso | Opciones |
+|---|---|
+| Nombre | El que quiera ("Martes de barba") |
+| Cuándo aplica | Siempre · al completar N visitas · en el cumpleaños · primera visita · cliente que no vuelve hace N días |
+| Qué gana | % de descuento · valor fijo en pesos · servicio gratis |
+| Sobre qué | Todos los servicios o los que elija |
+| Vigencia | Fechas, días de la semana, horas y número máximo de usos |
+
+Ejemplos:
+- Sellos: al completar 6 visitas, 50 %; los sellos vencen a los 12 meses.
+- Cumpleaños: 20 % desde 3 días antes hasta 3 días después.
+- Martes de barba: $5.000 menos en barba, solo los martes.
+
+- Trae la de sellos y la de cumpleaños como plantillas para no empezar de cero.
+- Antes de guardar muestra un resumen en una frase ("Al completar 6 visitas, 50 % en cualquier servicio").
+- Cambiar o apagar una promoción no altera cobros ya hechos ni borra sellos ganados.
+- La app sugiere el descuento y dice el motivo; quien cobra lo confirma.
+- Hecho cuando: el administrador crea una promoción nueva y se aplica sin tocar código.
+- Primera versión: las combinaciones de la tabla. Otras formas (como 2x1 entre dos personas) se agregan después.
+
+### R3. Descuento puntual
+- El dueño o encargado pone un % a un servicio concreto, con motivo. Queda registrado.
+
+### R4. Tarjeta del cliente
+- La app muestra "lleva 2 de 6". Si el cliente olvida la tarjeta física, manda la app.
+
+### R5. Calificación después del servicio
+- Al terminar, el cliente recibe un enlace por WhatsApp para calificar su experiencia.
+- El dueño ve las calificaciones.
+
+### R6. Factura electrónica al correo (más adelante)
+- Solo para quien la pide. En Colombia requiere integrarse con la facturación de la DIAN: se evalúa aparte.
+
+## Antes de construir
+- Guardar historial y cumpleaños son datos personales (Ley 1581): pedir autorización y actualizar la política de privacidad.
+- Enviar el enlace de calificación por WhatsApp fuera de las 24 horas necesita una plantilla aprobada por Meta.
+- R2 a R5 necesitan saber cuándo un servicio se realizó de verdad, no solo que se agendó.
+
+## Decisiones (26 dic 2026, por lógica; confirmar con ella cuando se pueda)
+1. Al usar el premio, los sellos vuelven a cero.
+2. Los sellos vencen a los 12 meses por defecto; cada barbería lo cambia o lo quita.
+3. Los descuentos no se suman: se aplica el mayor. Cada barbería puede permitir sumarlos.
+4. "Referido" es el barbero que atendió al cliente (interpretación del dueño del proyecto).
+5. Una visita da un sello, aunque sea un combo.
+6. Los descuentos los da el dueño o encargado.
+
+Referencias: otros programas reinician la tarjeta al canjear ([StampMe](https://www.stampme.com/case-studies/seven-hair-body)) y dejan configurar cuántos sellos se necesitan ([Booksy](https://biz.booksy.com/features/digital-loyalty-cards)). No se encontró una regla común sobre sumar descuentos.

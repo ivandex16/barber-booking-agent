@@ -1262,6 +1262,10 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 
 **SEC-10 cerrado en el SaaS (26 dic):** migración 19 aplicada en Neon `develop`, PR #74 desplegado y entrada al panel comprobada. Falta todo SEC-10 en la demo, cuando se promueva (aplicar antes la migración 19).
 
+## 2026-12-26 · Requisitos de fidelización (rama `docs/requisitos-fidelizacion`)
+
+`docs/REQUISITOS.md`: ficha del cliente, promociones configurables por barbería, sellos, calificación y factura. `CLAUDE.md`: reglas para seguir desde otra herramienta.
+
 ## Pendientes técnicos (deuda)
 
 
