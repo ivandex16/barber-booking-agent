@@ -17,6 +17,10 @@ export { LOGIN_EMAIL_CEILING, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MIN } from "./att
 export type { AuthErrorCode, AuthResult } from "./auth.errors";
 
 export const SESSION_DAYS = 30;
+/** SEC-10: sin usarla este tiempo, la sesión se cierra aunque no hayan pasado los SESSION_DAYS. */
+export const SESSION_IDLE_DAYS = 7;
+/** El último uso se anota como mucho una vez en este lapso, para no escribir en cada petición. */
+const SESSION_TOUCH_MS = 3_600_000;
 export const RESET_TTL_MIN = 60;
 
 export interface OwnerShop {
@@ -134,7 +138,7 @@ export async function createSession(ownerId: string, userAgent: string | undefin
   const { token, hash } = newToken();
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
   await pool.query(
-    `INSERT INTO owner_sessions (token_hash, owner_id, created_at, expires_at, user_agent) VALUES ($1, $2, $3, $4, $5)`,
+    `INSERT INTO owner_sessions (token_hash, owner_id, created_at, last_seen_at, expires_at, user_agent) VALUES ($1, $2, $3, $3, $4, $5)`,
     [hash, ownerId, now, expiresAt, userAgent?.slice(0, 200) ?? null],
   );
   return { token, expiresAt };
@@ -157,13 +161,16 @@ export async function shopsOf(ownerId: string): Promise<OwnerShop[]> {
 /** El dueño de una sesión válida (no vencida), con sus barberías. undefined si no hay sesión. */
 export async function ownerFromSession(token: string | undefined, now: Date = new Date()): Promise<OwnerView | undefined> {
   if (!token) return undefined;
-  const { rows } = await pool.query<{ id: string; name: string; email: string }>(
-    `SELECT o.id, o.name, o.email FROM owner_sessions s JOIN owners o ON o.id = s.owner_id
-     WHERE s.token_hash = $1 AND s.expires_at > $2`,
-    [hashToken(token), now],
+  const { rows } = await pool.query<{ id: string; name: string; email: string; lastSeenAt: Date }>(
+    `SELECT o.id, o.name, o.email, s.last_seen_at AS "lastSeenAt" FROM owner_sessions s JOIN owners o ON o.id = s.owner_id
+     WHERE s.token_hash = $1 AND s.expires_at > $2 AND s.last_seen_at > $3`,
+    [hashToken(token), now, new Date(now.getTime() - SESSION_IDLE_DAYS * 86_400_000)],
   );
-  const owner = rows[0];
-  if (!owner) return undefined;
+  if (!rows[0]) return undefined;
+  const { lastSeenAt, ...owner } = rows[0];
+  if (now.getTime() - lastSeenAt.getTime() >= SESSION_TOUCH_MS) {
+    await pool.query(`UPDATE owner_sessions SET last_seen_at = $2 WHERE token_hash = $1`, [hashToken(token), now]);
+  }
   return { ...owner, shops: await shopsOf(owner.id) };
 }
 

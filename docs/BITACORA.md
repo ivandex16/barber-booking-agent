@@ -1254,6 +1254,12 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **`verify-full` (26 dic):** `DATABASE_URL` del SaaS en Render quedó con `sslmode=verify-full`; arranca sin el aviso de `pg` y lee la base. Falta en la demo, cuando se promueva. De SEC-10 queda cerrar sesiones sin actividad.
 
+## 2026-12-26 · SEC-10: sesiones sin uso (rama `feat/sec10-sesiones-inactivas`)
+
+La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierra tras 7 días sin uso (`SESSION_IDLE_DAYS`); el último uso se anota como mucho una vez por hora.
+
+**Migración `db/19-session-idle.sql`** (solo agrega `owner_sessions.last_seen_at`). Hay que aplicarla **antes** de desplegar el código. Las sesiones abiertas no se cierran al aplicarla. En un Postgres local ya creado se aplica a mano.
+
 ## Pendientes técnicos (deuda)
 
 
