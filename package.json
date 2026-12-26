@@ -12,6 +12,7 @@
     "api": "tsx --env-file-if-exists=.env src/api/server.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "owner:create": "tsx --env-file-if-exists=.env scripts/create-owner.ts",
+    "auditoria:ver": "tsx --env-file-if-exists=.env scripts/ver-registro.ts",
     "db:respaldo": "tsx --env-file-if-exists=.env scripts/db-respaldo.ts",
     "db:probar-copia": "tsx scripts/db-probar-copia.ts",
     "db:restaurar": "tsx scripts/db-restaurar.ts",
