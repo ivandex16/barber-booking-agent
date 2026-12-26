@@ -1222,6 +1222,18 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Antes de mergear:** aplicar la migración 17 en Neon `develop`.
 
+## Seguridad · SEC-04: la API sin el usuario dueño (rama `feat/sec04-rol-api`)
+
+**Problema.** La API entraba como `neondb_owner`: dueño de las tablas, con `BYPASSRLS` y permiso para crear roles.
+
+**Qué hay ahora** (pasos en `docs/USUARIO-API.md`):
+- `db/18-api-user.sql`: usuario `api_user`, solo lectura y escritura de filas, miembro de `app_user`.
+- Las tareas que miran todas las barberías (alta, limpieza, borrado de un cliente, enlaces) tienen la política `api_all`; sin ella no darían error, simplemente no encontrarían filas.
+- Las pruebas corren con la API como `api_user`; `resetDb` usa aparte al dueño.
+- La restauración de copias crea también el rol `api_user`.
+
+**Falta:** activarlo en Neon `develop` y cambiar `DATABASE_URL` en Render.
+
 ## Pendientes técnicos (deuda)
 
 
