@@ -1231,3 +1231,17 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Qué pasa si pones `'unsafe-inline'` en `script-src`?"* → La CSP deja de frenar el ataque más común, el script inyectado en la propia página.
 
 **Para leer más:** [MDN: Content-Security-Policy](https://developer.mozilla.org/es/docs/Web/HTTP/Guides/CSP), [OWASP Secure Headers](https://owasp.org/www-project-secure-headers/).
+
+## 49. Dependencias: el código que no escribiste también es tuyo ⭐
+
+**La idea.** Instalas 10 paquetes y llegan cientos. Un fallo en cualquiera viaja con tu aplicación.
+
+**Leer `npm audit` con criterio.** Dos preguntas: ¿llega a producción o solo se usa al programar? (`--omit=dev`) y ¿tu código usa la parte afectada? No todo lo rojo urge igual.
+
+**`--force` no es un arreglo gratis.** Puede cambiar una versión mayor y romper cosas.
+
+**Automatizar.** El CI frena lo grave y Dependabot propone las actualizaciones; tú revisas y mergeas.
+
+**Pregunta de entrevista.** *"`npm audit` muestra 19 vulnerabilidades. ¿Qué haces?"* → Separo producción de desarrollo, priorizo por gravedad y alcance, arreglo lo compatible y documento lo que dejo.
+
+**Para leer más:** [npm audit](https://docs.npmjs.com/cli/commands/npm-audit), [Dependabot](https://docs.github.com/es/code-security/dependabot).
