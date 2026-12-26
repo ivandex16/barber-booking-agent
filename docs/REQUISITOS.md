@@ -15,18 +15,28 @@ Salen de una conversación del 26 dic 2026 con una persona que administró una b
 - Hecho cuando: al buscar un cliente se ve cuándo vino, qué servicio se hizo y con qué barbero.
 - Debe permitir atender sin dar datos (cliente de paso o extranjero).
 
-### R2. Promociones que configura cada barbería
-El dueño las crea, cambia y apaga desde el panel, **sin depender del desarrollador**. Tres tipos:
+### R2. El administrador crea sus propias promociones
+Desde el panel crea todas las que quiera, las edita, pausa y apaga, **sin depender del desarrollador**. Cada una se arma con un formulario:
 
-| Tipo | Qué configura | Valor inicial propuesto |
-|---|---|---|
-| Sellos | visitas necesarias, % de premio, vigencia | 6 visitas, 50 %, 12 meses desde el primer sello |
-| Cumpleaños | % y cuántos días antes y después vale | apagada; el dueño elige el % |
-| Temporada | nombre, %, servicios, fechas y días de la semana | apagada |
+| Paso | Opciones |
+|---|---|
+| Nombre | El que quiera ("Martes de barba") |
+| Cuándo aplica | Siempre · al completar N visitas · en el cumpleaños · primera visita · cliente que no vuelve hace N días |
+| Qué gana | % de descuento · valor fijo en pesos · servicio gratis |
+| Sobre qué | Todos los servicios o los que elija |
+| Vigencia | Fechas, días de la semana, horas y número máximo de usos |
 
-- Hecho cuando: el dueño cambia "6 visitas" por "8" y la app lo aplica sin tocar código.
-- Cambiar una promoción no altera cobros ya hechos ni borra sellos ganados.
+Ejemplos:
+- Sellos: al completar 6 visitas, 50 %; los sellos vencen a los 12 meses.
+- Cumpleaños: 20 % desde 3 días antes hasta 3 días después.
+- Martes de barba: $5.000 menos en barba, solo los martes.
+
+- Trae la de sellos y la de cumpleaños como plantillas para no empezar de cero.
+- Antes de guardar muestra un resumen en una frase ("Al completar 6 visitas, 50 % en cualquier servicio").
+- Cambiar o apagar una promoción no altera cobros ya hechos ni borra sellos ganados.
 - La app sugiere el descuento y dice el motivo; quien cobra lo confirma.
+- Hecho cuando: el administrador crea una promoción nueva y se aplica sin tocar código.
+- Primera versión: las combinaciones de la tabla. Otras formas (como 2x1 entre dos personas) se agregan después.
 
 ### R3. Descuento puntual
 - El dueño o encargado pone un % a un servicio concreto, con motivo. Queda registrado.
