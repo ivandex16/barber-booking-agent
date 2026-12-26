@@ -1297,3 +1297,15 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Esto evita una inyección SQL?"* → No la evita; limita el daño. Se evita con consultas con parámetros.
 
 **Para leer más:** [Roles en Neon](https://neon.com/docs/manage/roles).
+
+## 54. Tiempos límite y registros: fallar a tiempo y sin datos ⭐
+
+**La idea.** Todo lo que se espera de afuera (la base, un modelo, otra API) necesita un plazo. Sin él, una demora ajena se vuelve tu caída.
+
+**Cortar de verdad.** Se avisa que se cancele (`AbortSignal`) y además se deja de esperar (`Promise.race`).
+
+**Los errores sueltos tumban Node.** Un `EventEmitter` que emite `error` sin quien lo atienda detiene el proceso; el Pool de `pg` es uno.
+
+**Registrar no es copiar.** Un log dice qué pasó, no con qué datos: es otra base de datos que casi nadie limpia.
+
+**Pregunta de entrevista.** *"¿Por qué no basta un timeout en la consulta?"* → La conexión puede quedar ocupada; hay que descartarla.

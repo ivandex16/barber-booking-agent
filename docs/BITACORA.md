@@ -1236,6 +1236,16 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Visto de paso:** una respuesta de Gemini tardó 119 s en WhatsApp (no fue la base). Si se repite, poner un tiempo límite y ofrecer el enlace sin esperar.
 
+## 2026-12-26 · SEC-10: endurecimientos (rama `feat/sec10-endurecimiento`)
+
+**Qué se arregló:**
+- Los registros del agente copiaban los argumentos y la respuesta de cada herramienta (al reservar por chat, nombre y celular). Ahora solo dicen la herramienta, el resultado y el tiempo.
+- Gemini no tenía tiempo límite (se vieron 119 s y 52 s para un mensaje). Cada llamada se corta a los 25 s y el cliente recibe la disculpa de siempre.
+- Un corte de la base en una conexión en reposo podía tumbar la API. Ahora se anota y sigue. Conectar tiene 10 s y cada consulta 15 s; una conexión trabada se descarta.
+- La clave de verificación del webhook se compara en tiempo constante.
+
+**Queda:** `sslmode=verify-full` en Render (sin código) y cerrar sesiones del panel sin actividad (necesita migración). Los registros viejos de Render conservan lo que ya anotaron hasta que venzan.
+
 ## Pendientes técnicos (deuda)
 
 

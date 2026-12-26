@@ -84,7 +84,34 @@ export const DEFAULT_HOURS = { days: [2, 3, 4, 5, 6] as Weekday[], startMin: 9 *
 /** Si no hay DATABASE_URL, usa el Postgres de docker-compose.yml. */
 export const DEFAULT_DATABASE_URL = 'postgres://barberia:barberia@localhost:5432/barberia';
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL });
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL,
+  // SEC-10: sin límites, una base que no contesta deja las peticiones esperando para siempre.
+  connectionTimeoutMillis: 10_000, // alcanza para que Neon despierte
+  query_timeout: 15_000,
+});
+guardPool(pool);
+
+/**
+ * SEC-10: si la base corta una conexión (Neon se duerme o reinicia), pg emite 'error'. Sin quien lo atienda,
+ * Node tumba la API. Aquí solo se anota: el Pool descarta esa conexión y abre otra cuando haga falta.
+ */
+export function guardPool(target: pg.Pool, log: (line: string) => void = (line) => console.error(line)): void {
+  target.on('error', (err) => log(`[base] se cortó una conexión en reposo: ${err.message}`));
+  // Mientras una conexión está prestada a una transacción, el Pool no la escucha.
+  target.on('connect', (client) => client.on('error', (err) => log(`[base] se cortó una conexión en uso: ${err.message}`)));
+}
+
+/**
+ * Deshace la transacción. Devuelve true si ni eso respondió: esa conexión quedó trabada y hay que
+ * descartarla (client.release(true)) en vez de devolverla al Pool.
+ */
+export function rollbackFailed(client: Pick<pg.PoolClient, 'query'>): Promise<boolean> {
+  return client.query('ROLLBACK').then(
+    () => false,
+    () => true,
+  );
+}
 
 /** Lo que necesitan las funciones de abajo: un Pool o un cliente dentro de una transacción. */
 export type Db = Pick<pg.PoolClient, 'query'>;
@@ -102,16 +129,17 @@ export async function withShop<T>(shopId: string, fn: (db: Db) => Promise<T>): P
   // El uuid va dentro del texto (una sola ida a Postgres en vez de tres): por eso se valida antes.
   if (!UUID.test(shopId)) throw new Error(`shopId inválido: '${shopId}'`);
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query(`BEGIN; SET LOCAL ROLE app_user; SELECT set_config('app.shop_id', '${shopId}', true)`);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    broken = await rollbackFailed(client);
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 

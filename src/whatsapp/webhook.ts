@@ -12,7 +12,7 @@
 import express, { Router, type Request, type Response } from "express";
 import { maskPhone } from "./phone";
 import { extractMessages, recordInbound, WebhookPayload, type InboundMessage } from "./inbound";
-import { isValidSignature, SIGNATURE_HEADER } from "./signature";
+import { isValidSignature, sameSecret, SIGNATURE_HEADER } from "./signature";
 
 export interface WebhookOptions {
   /** Texto que tú inventas y pegas también en Meta al configurar el webhook. */
@@ -38,7 +38,7 @@ export function createWhatsAppWebhook(options: WebhookOptions): Router {
     const mode = req.query["hub.mode"];
     const token = req.query["hub.verify_token"];
     const challenge = req.query["hub.challenge"];
-    if (mode === "subscribe" && token === options.verifyToken && typeof challenge === "string") {
+    if (mode === "subscribe" && typeof token === "string" && sameSecret(token, options.verifyToken) && typeof challenge === "string") {
       log("[webhook] verificado por Meta");
       res.status(200).type("text/plain").send(challenge);
       return;

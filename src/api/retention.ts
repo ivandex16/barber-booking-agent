@@ -11,7 +11,7 @@
 // Los plazos están publicados en web/public/privacidad.html: si cambian aquí, cambian allá.
 
 import { audit } from "./audit";
-import { pool } from "./db";
+import { pool, rollbackFailed } from "./db";
 
 export const INBOUND_DAYS = 8;
 export const BOOKING_SESSION_DAYS = 30;
@@ -61,6 +61,7 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
     throw new Error("Escribe un celular colombiano de 10 dígitos (3xxxxxxxxx).");
   }
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     // Primero los enlaces: apuntan a las citas.
@@ -85,9 +86,9 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
       inbound: inbound.rowCount ?? 0,
     };
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
+    broken = await rollbackFailed(client);
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }

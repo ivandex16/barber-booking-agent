@@ -9,7 +9,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { clearFailures, KEY_SEP, lockedFor, recordFailure } from "./attempts";
 import { fail, tooManyAttempts, type AuthResult } from "./auth.errors";
-import { pool } from "./db";
+import { pool, rollbackFailed } from "./db";
 import { hashToken, newToken, verifyPassword } from "./passwords";
 import { canEncrypt, decryptSecret, encryptSecret } from "./secrets";
 import { base32Encode, matchTotp, newTotpSecret, otpauthUrl } from "./totp";
@@ -96,6 +96,7 @@ export async function enableMfa(
   const wait = await lockedFor(subject, ip, now);
   if (wait) return tooManyAttempts(wait);
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     const { rows } = await client.query<{ secret: string; confirmedAt: Date | null }>(
@@ -124,10 +125,10 @@ export async function enableMfa(
     await clearFailures(subject, ip);
     return { ok: true, data: { recoveryCodes: codes } };
   } catch (err) {
-    await client.query("ROLLBACK");
+    broken = await rollbackFailed(client);
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 
