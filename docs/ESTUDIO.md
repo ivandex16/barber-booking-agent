@@ -1217,3 +1217,17 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"¿Por qué no basta con un límite por conversación?"* → Porque la conversación es algo que el propio usuario puede reiniciar. El límite debe colgar de algo que no controle.
 
 **Para leer más:** [OWASP API4:2023, consumo sin restricciones](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/).
+
+## 48. Cabeceras de seguridad: decirle al navegador qué no debe hacer ⭐
+
+**La idea.** El servidor manda reglas con la página y el navegador las cumple. La principal es la CSP: una lista de dónde puede venir cada cosa. Si alguien inyecta `<script src="https://otro.sitio/robo.js">`, no se ejecuta.
+
+**Clickjacking.** Ponen tu panel invisible dentro de su página y haces clic en "borrar" creyendo tocar otra cosa. `frame-ancestors 'none'` lo impide.
+
+**Empezar estricto y probar.** `script-src 'self'` sin `'unsafe-inline'`: si algo legítimo se rompe, se ve en la consola y se permite solo eso.
+
+**Lo que no hace.** No arregla un fallo en tu código: reduce lo que puede hacer quien lo encuentre.
+
+**Pregunta de entrevista.** *"¿Qué pasa si pones `'unsafe-inline'` en `script-src`?"* → La CSP deja de frenar el ataque más común, el script inyectado en la propia página.
+
+**Para leer más:** [MDN: Content-Security-Policy](https://developer.mozilla.org/es/docs/Web/HTTP/Guides/CSP), [OWASP Secure Headers](https://owasp.org/www-project-secure-headers/).

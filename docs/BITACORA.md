@@ -1143,7 +1143,21 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Límites conocidos.** Las ventanas son fijas, así que en el cambio de hora pueden salir hasta 6 enlaces seguidos. Los mensajes del menú (sin IA) no tienen tope.
 
-## Pendientes técnicos (deuda)
+## Seguridad · SEC-05: cabeceras de seguridad (rama `fix/sec05-cabeceras`)
+
+**Problema.** Ni la web ni la API mandaban cabeceras de protección: otra página podía meter el panel en un `iframe` (clickjacking) y, si alguien lograba inyectar un script, el navegador lo ejecutaba.
+
+**Web** (`web/vercel.json`, todo menos `/api/*`):
+- `Content-Security-Policy`: scripts solo del propio sitio; estilos y fuentes además de Google Fonts; imágenes además de `data:` (QR), `blob:` (vista previa) y Neon Object Storage (`*.aws.neon.tech`); nadie puede incrustar la página.
+- `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`.
+
+**API** (`src/api/security-headers.ts`): `default-src 'none'`, sin incrustar, `nosniff`, `no-referrer`, HSTS, y `no-store` en `/auth` y `/panel`. La página del simulador conserva su script.
+
+**Cómo se probó.** Web compilada servida en local con las cabeceras de `vercel.json`: registro, Ajustes, QR, subida de imagen y página de reserva sin violaciones; un script externo y uno en línea quedaron bloqueados.
+
+**Ojo al cambiar la web:** un recurso nuevo de otro dominio (mapa, analítica, otro almacenamiento o `MEDIA_PUBLIC_URL`) hay que añadirlo a la política o no cargará.
+
+
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
 - `.gitattributes` con `* text=auto eol=lf` para acabar con el ruido de CRLF (commit propio).
