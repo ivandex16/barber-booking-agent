@@ -1259,3 +1259,17 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"Un usuario pide borrar sus datos, ¿qué haces con sus facturas o citas?"* → Anonimizo lo que el negocio debe conservar, borro el resto y explico el plazo en la política.
 
 **Para leer más:** [SIC: protección de datos personales](https://www.sic.gov.co/tema/proteccion-de-datos-personales).
+
+## 51. Copias de seguridad: solo cuenta la que has restaurado ⭐
+
+**La idea.** Volver atrás en el proveedor sirve para el error de hace una hora, no para el que descubres el lunes.
+
+**Cifrada.** La copia contiene todos los datos personales. Con AES-GCM, sin la clave no se lee y un archivo alterado se rechaza.
+
+**Probar la restauración.** Un archivo que existe no es un archivo que sirve. Se restaura y se cuentan las filas.
+
+**Las claves van aparte.** La copia guarda secretos cifrados; sin `MFA_KEY` no se pueden leer.
+
+**Pregunta de entrevista.** *"¿Qué son RPO y RTO?"* → Cuántos datos aceptas perder (el tiempo desde la última copia) y cuánto tardas en volver a funcionar.
+
+**Para leer más:** [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html).
