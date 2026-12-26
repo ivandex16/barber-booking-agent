@@ -1232,7 +1232,9 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 - Las pruebas corren con la API como `api_user`; `resetDb` usa aparte al dueño.
 - La restauración de copias crea también el rol `api_user`.
 
-**Falta:** activarlo en Neon `develop` y cambiar `DATABASE_URL` en Render.
+**Activado en el SaaS (25 dic 2026):** migración 18 en Neon `develop`, contraseña generada desde la consola de Neon y `DATABASE_URL` de Render con `api_user` (conexión con pooler). Comprobado: inicio de sesión, cita creada y cancelada desde la agenda, y el asistente de WhatsApp. Falta en `production`, cuando se promueva a la demo.
+
+**Visto de paso:** una respuesta de Gemini tardó 119 s en WhatsApp (no fue la base). Si se repite, poner un tiempo límite y ofrecer el enlace sin esperar.
 
 ## Pendientes técnicos (deuda)
 
