@@ -1169,6 +1169,33 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Pendiente.** Las imágenes de Docker van fijadas solo por versión mayor (`node:22-alpine`, `postgres:18-alpine`), no por huella.
 
+## Seguridad · SEC-08: retención de datos personales (rama `fix/sec08-retencion`)
+
+**Problema.** Los celulares de mensajes y enlaces se guardaban para siempre; la política prometía borrar datos a pedido sin herramienta para hacerlo, y no estaba publicada en el SaaS.
+
+**Plazos** (aprobados; validar con quien sepa de la Ley 1581):
+
+| Dato | Se borra |
+|---|---|
+| `whatsapp_inbound` (celular, sin texto) | a los 8 días (Meta reintenta hasta 7) |
+| Enlaces de reserva | 30 días después de vencer |
+| Sesiones de dueño y enlaces de contraseña | 7 días después de vencer |
+| Citas | se conservan |
+
+La API limpia al arrancar y cada 6 horas (`src/api/retention.ts`). En un plan que se duerme, corre cuando despierta.
+
+**Si un cliente pide borrar sus datos:**
+
+```powershell
+npm run datos:borrar -- --celular 3XXXXXXXXX
+```
+
+Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se puede deshacer**. Borra enlaces y registros de mensajes y anonimiza las citas en todas las barberías. Usa la base de `DATABASE_URL`: para Neon hay que ponerla en la terminal, nunca en un chat. Responder en máximo 15 días hábiles.
+
+**Política.** `web/public/privacidad.html` (copiada de `main`, con los plazos) y sus estilos en `privacidad.css`, porque la CSP bloquea los estilos en línea.
+
+**No cubre:** datos de cuentas de dueños activas, ni lo que guarden Meta, Google o los registros del servidor.
+
 ## Pendientes técnicos (deuda)
 
 

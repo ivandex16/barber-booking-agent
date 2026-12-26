@@ -1245,3 +1245,17 @@ CREATE POLICY shop_isolation ON barbers
 **Pregunta de entrevista.** *"`npm audit` muestra 19 vulnerabilidades. ¿Qué haces?"* → Separo producción de desarrollo, priorizo por gravedad y alcance, arreglo lo compatible y documento lo que dejo.
 
 **Para leer más:** [npm audit](https://docs.npmjs.com/cli/commands/npm-audit), [Dependabot](https://docs.github.com/es/code-security/dependabot).
+
+## 50. Retención de datos: lo que no guardas no se puede filtrar ⭐
+
+**La idea.** Cada dato personal tiene una razón para existir y una fecha en que deja de tenerla. La Ley 1581 pide usarlo solo para lo que se recogió y atender a quien pide borrarlo.
+
+**El plazo sale de la necesidad.** El registro de mensajes existe para no procesar dos veces un reenvío; Meta reintenta hasta 7 días, así que 8 bastan.
+
+**Borrar o anonimizar.** La cita es historial del negocio: se le quita el nombre y el celular, y queda la hora y el servicio.
+
+**Simulacro primero.** Un borrado no tiene deshacer: el comando muestra qué haría y pide `--confirmar`.
+
+**Pregunta de entrevista.** *"Un usuario pide borrar sus datos, ¿qué haces con sus facturas o citas?"* → Anonimizo lo que el negocio debe conservar, borro el resto y explico el plazo en la política.
+
+**Para leer más:** [SIC: protección de datos personales](https://www.sic.gov.co/tema/proteccion-de-datos-personales).
