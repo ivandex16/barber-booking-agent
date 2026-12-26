@@ -1,5 +1,7 @@
 // A1: sesiones de reserva con token (el enlace que manda el bot de WhatsApp).
 
+import pg from "pg";
+import { TEST_DATABASE_URL } from "./setup/test-db-url";
 import request from "supertest";
 import { createApp } from "../src/api/app";
 import { AppointmentResponse, SessionResponse } from "../src/api/contract";
@@ -135,7 +137,9 @@ describe("POST /sessions/:token/appointments", () => {
   test("si falla marcar el enlace como usado, la cita tampoco queda guardada (todo o nada)", async () => {
     const { token } = await sesion();
     // Simula una falla justo en el UPDATE used_at (lo último que hace reservarConSesion).
-    await pool.query(`
+    // Crear un disparador es cosa del dueño, no de api_user (SEC-04).
+    const owner = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 1 });
+    await owner.query(`
       CREATE FUNCTION falla_used_at() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'falla simulada al marcar la sesión'; END $$;
       CREATE TRIGGER falla_used_at BEFORE UPDATE OF used_at ON booking_sessions
@@ -143,7 +147,8 @@ describe("POST /sessions/:token/appointments", () => {
     try {
       await expect(reservarConSesion(token, cuerpo("10:00"))).rejects.toThrow("falla simulada");
     } finally {
-      await pool.query(`DROP TRIGGER falla_used_at ON booking_sessions; DROP FUNCTION falla_used_at();`);
+      await owner.query(`DROP TRIGGER falla_used_at ON booking_sessions; DROP FUNCTION falla_used_at();`);
+      await owner.end();
     }
     // Ni cita ni enlace gastado: antes la cita quedaba guardada y el enlace seguía sirviendo.
     expect(await countAppointments()).toBe(0);

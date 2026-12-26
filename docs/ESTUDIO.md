@@ -1285,3 +1285,15 @@ CREATE POLICY shop_isolation ON barbers
 **Tiene plazo.** La IP es un dato personal: se guarda lo necesario y se borra.
 
 **Pregunta de entrevista.** *"¿Qué limita un registro guardado en la misma base?"* → Quien controle la base puede alterarlo; para evitarlo se envía también a un sistema aparte.
+
+## 53. Mínimo privilegio en la base ⭐
+
+**La idea.** El programa entra con los permisos que necesita para trabajar, no con los de quien construyó la base.
+
+**Dueño y API son distintos.** El dueño migra y respalda; la API solo lee y escribe.
+
+**La trampa.** El dueño se salta RLS. Al cambiar de usuario, una consulta global no falla: devuelve cero filas. Por eso las pruebas corren con el usuario limitado.
+
+**Pregunta de entrevista.** *"¿Esto evita una inyección SQL?"* → No la evita; limita el daño. Se evita con consultas con parámetros.
+
+**Para leer más:** [Roles en Neon](https://neon.com/docs/manage/roles).
