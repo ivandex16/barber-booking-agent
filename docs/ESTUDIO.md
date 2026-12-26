@@ -1309,3 +1309,15 @@ CREATE POLICY shop_isolation ON barbers
 **Registrar no es copiar.** Un log dice qué pasó, no con qué datos: es otra base de datos que casi nadie limpia.
 
 **Pregunta de entrevista.** *"¿Por qué no basta un timeout en la consulta?"* → La conexión puede quedar ocupada; hay que descartarla.
+
+## 55. Sesiones: dos relojes ⭐
+
+**La idea.** Una sesión vence por dos motivos: cumplió su plazo máximo, o lleva demasiado sin usarse.
+
+**Por qué los dos.** El de inactividad cubre el equipo que quedó abierto; el máximo cubre la cookie robada que alguien sigue usando.
+
+**Sin escribir de más.** El último uso se guarda cada hora, no en cada petición.
+
+**Orden al desplegar.** Primero la columna, después el código que la lee.
+
+**Pregunta de entrevista.** *"¿Basta con que la cookie venza en el navegador?"* → No: el plazo lo tiene que hacer cumplir el servidor.

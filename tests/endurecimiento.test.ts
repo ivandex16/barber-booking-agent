@@ -2,8 +2,10 @@
 
 import type { GoogleGenAI } from '@google/genai';
 import pg from 'pg';
+import { createSession, ownerFromSession } from '../src/api/auth.service';
+import { hashPassword } from '../src/api/passwords';
 import { BookingAgent, type AgentOptions } from '../src/agent/agent';
-import { resetDb, rollbackFailed, guardPool } from '../src/api/db';
+import { resetDb, rollbackFailed, guardPool, pool } from '../src/api/db';
 import { sameSecret } from '../src/whatsapp/signature';
 import { extractMessages, WebhookPayload } from '../src/whatsapp/inbound';
 
@@ -98,6 +100,33 @@ test('un mensaje cuyo contacto viene sin nombre de perfil no se pierde', () => {
 
   expect(extractMessages(payload, (r) => skipped.push(r))).toMatchObject([{ text: 'hola', profileName: null }]);
   expect(skipped).toEqual([]);
+});
+
+describe('sesiones sin uso', () => {
+  const dias = (n: number) => new Date(Date.parse('2026-12-01T12:00:00Z') + n * 86_400_000);
+
+  async function sesion() {
+    const { rows } = await pool.query(
+      "INSERT INTO owners (email, name, password_hash) VALUES ('sesiones@example.invalid', 'Dueño', $1) RETURNING id",
+      [await hashPassword('clave-solo-pruebas')],
+    );
+    return (await createSession(rows[0].id, 'prueba', dias(0))).token;
+  }
+
+  test('se cierra si pasan 7 días sin usarla', async () => {
+    const token = await sesion();
+
+    await expect(ownerFromSession(token, dias(7.1))).resolves.toBeUndefined();
+  });
+
+  test('usarla la mantiene abierta, pero nunca más de 30 días', async () => {
+    const token = await sesion();
+    for (const d of [6, 12, 18, 24, 29.9]) {
+      await expect(ownerFromSession(token, dias(d))).resolves.toMatchObject({ email: 'sesiones@example.invalid' });
+    }
+
+    await expect(ownerFromSession(token, dias(30.1))).resolves.toBeUndefined();
+  });
 });
 
 test('la clave del webhook se compara completa', () => {
