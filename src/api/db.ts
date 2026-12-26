@@ -604,40 +604,51 @@ export async function setAppointmentStatus(shopId: string, id: string, status: A
  * a ser A001) y deja solo la barbería 'filo' con sus datos de ejemplo (las pruebas crean otras).
  */
 export async function resetDb(): Promise<void> {
+  // Vaciar tablas es cosa del dueño: las pruebas entran como api_user y le pasan ADMIN_DATABASE_URL.
+  const adminUrl = process.env.ADMIN_DATABASE_URL;
+  const db = adminUrl ? new Pool({ connectionString: adminUrl, max: 1 }) : pool;
+  try {
+    await seedDb(db);
+  } finally {
+    if (db !== pool) await db.end();
+  }
+}
+
+async function seedDb(db: pg.Pool): Promise<void> {
   // booking_sessions apunta a appointments: se limpian juntas o Postgres no deja hacer TRUNCATE.
-  await pool.query(`TRUNCATE appointments, booking_sessions, whatsapp_inbound`);
-  await pool.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
-  await pool.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
-  await pool.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
-  await pool.query(`DELETE FROM shops WHERE slug <> 'filo'`);
+  await db.query(`TRUNCATE appointments, booking_sessions, whatsapp_inbound`);
+  await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
+  await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
+  await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
+  await db.query(`DELETE FROM shops WHERE slug <> 'filo'`);
   // Filo vuelve a sus 3 barberos, activos y con el horario de la demo (las pruebas lo cambian).
-  await pool.query(`DELETE FROM barbers WHERE id NOT IN ('carlos', 'andres', 'luis')`);
-  await pool.query(`UPDATE barbers SET active = true`);
+  await db.query(`DELETE FROM barbers WHERE id NOT IN ('carlos', 'andres', 'luis')`);
+  await db.query(`UPDATE barbers SET active = true`);
   // Servicios de la demo: activos, con su precio, y todos los barberos los hacen.
-  await pool.query(`DELETE FROM services WHERE id NOT IN ('corte', 'barba', 'corte-barba')`);
-  await pool.query(
+  await db.query(`DELETE FROM services WHERE id NOT IN ('corte', 'barba', 'corte-barba')`);
+  await db.query(
     `UPDATE services s SET active = true, name = d.name, duration_min = d.duration, price_cop = d.price
      FROM (VALUES ('corte', 'Corte', 30, 25000), ('barba', 'Barba', 20, 15000), ('corte-barba', 'Corte + barba', 50, 35000)) AS d (id, name, duration, price)
      WHERE s.id = d.id`,
   );
-  await pool.query(`TRUNCATE barber_services, service_components`);
-  await pool.query(
+  await db.query(`TRUNCATE barber_services, service_components`);
+  await db.query(
     `INSERT INTO service_components (shop_id, service_id, component_id)
      SELECT shop_id, 'corte-barba', id FROM services WHERE id IN ('corte', 'barba')`,
   );
-  await pool.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT b.shop_id, b.id, s.id FROM barbers b JOIN services s ON s.shop_id = b.shop_id`);
-  await pool.query(`TRUNCATE barber_hours, barber_time_off`);
-  await pool.query(
+  await db.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT b.shop_id, b.id, s.id FROM barbers b JOIN services s ON s.shop_id = b.shop_id`);
+  await db.query(`TRUNCATE barber_hours, barber_time_off`);
+  await db.query(
     `INSERT INTO barber_hours (shop_id, barber_id, weekday, start_min, end_min)
      SELECT b.shop_id, b.id, d, 540, 1140 FROM barbers b
      JOIN (VALUES ('carlos', '{2,3,4,5,6}'::int[]), ('andres', '{2,3,4,5}'::int[]), ('luis', '{3,4,5,6}'::int[])) AS demo (id, days)
        ON demo.id = b.id, unnest(demo.days) AS d`,
   );
-  await pool.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL`);
-  await pool.query(`UPDATE barbers SET photo_url = '/img/barbers/' || id || '.webp'`);
-  await pool.query(`UPDATE services SET image_url = '/img/services/' || id || '.webp'`);
+  await db.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL`);
+  await db.query(`UPDATE barbers SET photo_url = '/img/barbers/' || id || '.webp'`);
+  await db.query(`UPDATE services SET image_url = '/img/services/' || id || '.webp'`);
   // Perfil de la demo (db/11-shop-profile.sql) como recién instalada.
-  await pool.query(
+  await db.query(
     `UPDATE shops SET name = 'Filo Barber Club', address = 'Calle 30 # 8-15, Getsemaní, Cartagena (dirección ficticia)',
             maps_url = NULL, phone = NULL, whatsapp = NULL, instagram = NULL, tiktok = NULL, about = NULL,
             hours_note = NULL, theme = 'mafia'

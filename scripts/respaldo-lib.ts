@@ -138,10 +138,12 @@ export async function askPassphrase(question: string): Promise<string> {
 
 /** Restaura en una base que ya existe y está vacía, y compara las filas con las que tenía al copiarla. */
 export async function restoreInto(env: Record<string, string>, backup: Backup) {
-  // El rol de las barberías (db/05-rls.sql) vive en el servidor, no dentro de la copia.
-  const role = `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF; END $$`;
-  const made = await inContainer(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", role], env);
-  if (made.code !== 0) throw new Error(made.stderr.trim());
+  // Los roles (db/05-rls.sql y 18-api-user.sql) viven en el servidor, no dentro de la copia.
+  for (const name of ["app_user", "api_user"]) {
+    const role = `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${name}') THEN CREATE ROLE ${name} NOLOGIN; END IF; END $$`;
+    const made = await inContainer(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-c", role], env);
+    if (made.code !== 0) throw new Error(made.stderr.trim());
+  }
   const restore = await inContainer(["pg_restore", "--no-owner", "-d", env.PGDATABASE!], env, backup.dump);
   const restored = await countRows(env);
   const wrong = Object.entries(backup.counts).filter(([table, n]) => restored[table] !== n);

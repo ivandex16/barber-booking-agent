@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
-import { TEST_DATABASE_URL } from './test-db-url';
+import { API_USER_PASSWORD, TEST_DATABASE_URL } from './test-db-url';
 
 export default async function globalSetup(): Promise<void> {
   const url = new URL(TEST_DATABASE_URL);
@@ -36,5 +36,7 @@ export default async function globalSetup(): Promise<void> {
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.query(readFileSync(join(dir, file), 'utf8'));
   }
+  // Solo en el Postgres local de pruebas: api_user nace sin contraseña (db/18-api-user.sql).
+  await db.query(`ALTER ROLE api_user LOGIN PASSWORD '${API_USER_PASSWORD}'`);
   await db.end();
 }
