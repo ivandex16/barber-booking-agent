@@ -54,7 +54,7 @@ const Change = z.object({
   field: z.string(),
   value: z.object({
     metadata: z.object({ phone_number_id: z.string() }).optional(),
-    contacts: z.array(z.object({ wa_id: z.string().optional(), profile: z.object({ name: z.string() }).optional() })).optional(),
+    contacts: z.array(z.object({ wa_id: z.string().optional(), profile: z.object({ name: z.string().optional() }).optional() })).optional(),
     messages: z.array(Message).optional(),
   }),
 });
