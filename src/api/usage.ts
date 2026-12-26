@@ -5,7 +5,7 @@
 // El día es el de Bogotá (UTC-5). Las ventanas son fijas (empiezan en punto), no deslizantes.
 
 import { createHash } from "node:crypto";
-import { pool } from "./db";
+import { pool, rollbackFailed } from "./db";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -31,6 +31,7 @@ const rule = (key: string, limit: number, size: number, now: number): UsageRule 
  */
 export async function takeAll(rules: UsageRule[]): Promise<boolean> {
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     for (const r of rules) {
@@ -47,10 +48,10 @@ export async function takeAll(rules: UsageRule[]): Promise<boolean> {
     await client.query("COMMIT");
     return true;
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
+    broken = await rollbackFailed(client);
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 

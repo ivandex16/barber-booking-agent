@@ -14,6 +14,8 @@ import { TIME_ZONE, todayInBogota } from '../api/time';
 import { functionDeclarations, REQUIRES_CONFIRMATION, runTool, validateArgs, type ToolName } from './tools';
 
 export const MAX_STEPS = 6;
+/** SEC-10: lo máximo que se espera cada respuesta de Gemini (con sus reintentos incluidos). */
+export const GEMINI_TIMEOUT_MS = 25_000;
 
 /** Muestra el resumen al usuario y devuelve true solo si confirma. La implementa el CLI. */
 export type ConfirmFn = (summary: string) => Promise<boolean>;
@@ -52,6 +54,19 @@ export interface AgentOptions {
   guardArgs?: (name: ToolName, args: Record<string, unknown>) => Promise<GuardResult>;
   /** Se llama después de ejecutar una herramienta (ej. reservarCita OK → mandar la tarjeta). Sus errores solo van al log. */
   onToolResult?: (name: ToolName, args: Record<string, unknown>, output: unknown) => void | Promise<void>;
+  /** Tiempo límite de cada llamada a Gemini. Por defecto GEMINI_TIMEOUT_MS; las pruebas usan uno corto. */
+  timeoutMs?: number;
+}
+
+/**
+ * Qué pasó con una herramienta, para el log: "ok" o el código del error. Nunca los argumentos ni la
+ * respuesta completa: traen el nombre y el celular del cliente (SEC-10).
+ */
+function outcome(output: unknown): string {
+  const o = (output ?? {}) as { ok?: unknown; error?: unknown; cancelled_by_user?: unknown };
+  if (o.cancelled_by_user) return 'cancelada';
+  if (typeof o.error === 'string') return `error ${o.error}`;
+  return o.ok === false ? 'error' : 'ok';
 }
 
 // ---------------------------------------------------------------------------
@@ -222,10 +237,21 @@ export class BookingAgent {
 
   private async callModel(model: string, step: number): Promise<GenerateContentResponse> {
     const t0 = Date.now();
-    const res = await this.ai.models.generateContent({
+    // El abortSignal corta la petición; la carrera garantiza que dejamos de esperar aunque el SDK siga reintentando.
+    const limit = this.options.timeoutMs ?? GEMINI_TIMEOUT_MS;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        abort.abort();
+        reject(new Error(`Gemini no respondió en ${limit} ms`));
+      }, limit);
+    });
+    const request = this.ai.models.generateContent({
       model,
       contents: this.history,
       config: {
+        abortSignal: abort.signal,
         systemInstruction: this.options.extraInstructions
           ? `${buildSystemPrompt()}\n${this.options.extraInstructions}`
           : buildSystemPrompt(),
@@ -243,6 +269,7 @@ export class BookingAgent {
         ],
       },
     });
+    const res = await Promise.race([request, expired]).finally(() => clearTimeout(timer));
     const u = res.usageMetadata;
     this.log(
       `paso ${step} [${model}]: ${Date.now() - t0} ms, tokens in=${u?.promptTokenCount ?? '?'} out=${u?.candidatesTokenCount ?? '?'} total=${u?.totalTokenCount ?? '?'}`,
@@ -270,12 +297,12 @@ export class BookingAgent {
     const extra = this.options.extraTools?.find((t) => t.name === name);
     if (extra) {
       const output = await extra.run();
-      this.log(`${name}() -> ${JSON.stringify(output).slice(0, 200)}`);
+      this.log(`${name} -> ${outcome(output)}`);
       return output;
     }
     const v = validateArgs(name, call.args);
     if (!v.ok) {
-      this.log(`${name}(${JSON.stringify(call.args)}) -> validación FALLÓ: ${JSON.stringify(v.output.details)}`);
+      this.log(`${name} -> validación FALLÓ`);
       return v.output; // el modelo recibe el error y puede corregirse; no se ejecuta nada
     }
 
@@ -285,7 +312,7 @@ export class BookingAgent {
     if (this.options.guardArgs) {
       const g = await this.options.guardArgs(v.name, args);
       if (!g.ok) {
-        this.log(`${v.name}(${JSON.stringify(args)}) -> bloqueada: ${g.output.error}`);
+        this.log(`${v.name} -> bloqueada: ${g.output.error}`);
         return g.output;
       }
       args = g.args;
@@ -302,7 +329,7 @@ export class BookingAgent {
 
     const t0 = Date.now();
     const output = await runTool(shopId, v.name, args);
-    this.log(`${v.name}(${JSON.stringify(args)}) -> ${Date.now() - t0} ms ${JSON.stringify(output).slice(0, 200)}`);
+    this.log(`${v.name} -> ${outcome(output)} en ${Date.now() - t0} ms`);
     if (this.options.onToolResult) {
       try {
         await this.options.onToolResult(v.name, args, output);

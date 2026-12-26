@@ -1,0 +1,79 @@
+// SEC-10: lo que no debe salir en los registros y lo que no debe dejar colgada a la API.
+
+import type { GoogleGenAI } from '@google/genai';
+import pg from 'pg';
+import { BookingAgent, type AgentOptions } from '../src/agent/agent';
+import { resetDb, rollbackFailed, guardPool } from '../src/api/db';
+import { sameSecret } from '../src/whatsapp/signature';
+
+beforeEach(() => resetDb());
+
+function agente(generateContent: jest.Mock, options: AgentOptions = {}) {
+  const lines: string[] = [];
+  const ai = { models: { generateContent } } as unknown as GoogleGenAI;
+  const agent = new BookingAgent(ai, 'modelo', async () => true, (l) => lines.push(l), undefined, options);
+  return { agent, lines };
+}
+
+function pide(name: string, args: Record<string, unknown>) {
+  const functionCall = { id: 'c1', name, args };
+  return { functionCalls: [functionCall], candidates: [{ content: { role: 'model', parts: [{ functionCall }] } }] };
+}
+const responde = (text: string) => ({ text, candidates: [{ content: { role: 'model', parts: [{ text }] } }] });
+
+describe('registros del agente', () => {
+  const datos = { barberId: 'carlos', serviceId: 'corte', clientName: 'Nombre Secreto', clientPhone: '3009998877' };
+
+  test.each([
+    ['una reserva', { ...datos, start: '2099-12-01T10:00:00-05:00' }],
+    ['unos datos inválidos', { ...datos, start: 'mañana' }],
+  ])('con %s no se anota el nombre ni el celular', async (_caso, args) => {
+    const generateContent = jest.fn().mockResolvedValueOnce(pide('reservarCita', args)).mockResolvedValueOnce(responde('listo'));
+    const { agent, lines } = agente(generateContent);
+
+    await agent.send('reserva');
+
+    const todo = lines.join('\n');
+    expect(todo).toContain('reservarCita ->');
+    expect(todo).not.toContain('Nombre Secreto');
+    expect(todo).not.toContain('3009998877');
+  });
+});
+
+describe('tiempo límite de Gemini', () => {
+  test('si no responde, se corta la petición y el cliente recibe la disculpa', async () => {
+    const generateContent = jest.fn().mockReturnValue(new Promise(() => {}));
+    const { agent, lines } = agente(generateContent, { timeoutMs: 50 });
+
+    await expect(agent.send('hola')).resolves.toContain('tuve un problema');
+
+    expect(generateContent.mock.calls[0][0].config.abortSignal.aborted).toBe(true);
+    expect(lines.join('\n')).toContain('no respondió en 50 ms');
+  });
+});
+
+describe('cortes de la base', () => {
+  test('un error en una conexión en reposo o prestada se anota y no tumba el proceso', () => {
+    const lines: string[] = [];
+    const target = new pg.Pool();
+    guardPool(target, (l) => lines.push(l));
+    const client = new pg.Client();
+
+    target.emit('connect', client);
+
+    expect(() => target.emit('error', new Error('terminada'), client)).not.toThrow();
+    expect(() => client.emit('error', new Error('terminada'))).not.toThrow();
+    expect(lines).toHaveLength(2);
+  });
+
+  test('si ni el ROLLBACK responde, la conexión se marca para descartar', async () => {
+    await expect(rollbackFailed({ query: jest.fn().mockResolvedValue({}) })).resolves.toBe(false);
+    await expect(rollbackFailed({ query: jest.fn().mockRejectedValue(new Error('trabada')) })).resolves.toBe(true);
+  });
+});
+
+test('la clave del webhook se compara completa', () => {
+  expect(sameSecret('clave', 'clave')).toBe(true);
+  expect(sameSecret('clav', 'clave')).toBe(false);
+  expect(sameSecret('', 'clave')).toBe(false);
+});

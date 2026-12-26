@@ -10,7 +10,7 @@
 
 import { clearFailures, KEY_SEP, lockedFor, recordFailure } from "./attempts";
 import { fail, tooManyAttempts, type AuthResult } from "./auth.errors";
-import { pool } from "./db";
+import { pool, rollbackFailed } from "./db";
 import { dummyHash, hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
 
 export { LOGIN_EMAIL_CEILING, LOGIN_MAX_FAILURES, LOGIN_WINDOW_MIN } from "./attempts";
@@ -59,6 +59,7 @@ export async function register(input: {
   const email = normalizeEmail(input.email);
   const passwordHash = await hashPassword(input.password); // antes de abrir la transacción: tarda
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     const exists = await client.query(`SELECT 1 FROM owners WHERE email = $1`, [email]);
@@ -89,14 +90,14 @@ export async function register(input: {
     await client.query("COMMIT");
     return { ok: true, data: { ownerId: owner[0]!.id, shop: { ...shop[0]!, role: "owner", setupDone: false } } };
   } catch (err) {
-    await client.query("ROLLBACK");
+    broken = await rollbackFailed(client);
     // Dos registros con el mismo correo al mismo tiempo: el UNIQUE detiene al segundo.
     if ((err as { code?: string }).code === "23505" && String((err as { constraint?: string }).constraint).startsWith("owners_email")) {
       return fail("EMAIL_TAKEN", "Ya hay una cuenta con ese correo. Inicia sesión o recupera tu contraseña.");
     }
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 
@@ -187,6 +188,7 @@ export async function requestPasswordReset(emailInput: string, now: Date = new D
 export async function resetPassword(token: string, password: string, now: Date = new Date()): Promise<AuthResult<{ ownerId: string }>> {
   const passwordHash = await hashPassword(password);
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     // FOR UPDATE: dos clics al mismo enlace no lo usan dos veces.
@@ -213,9 +215,9 @@ export async function resetPassword(token: string, password: string, now: Date =
     await client.query("COMMIT");
     return { ok: true, data: { ownerId: reset.ownerId } };
   } catch (err) {
-    await client.query("ROLLBACK");
+    broken = await rollbackFailed(client);
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
