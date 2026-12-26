@@ -52,6 +52,21 @@ describe('tiempo límite de Gemini', () => {
   });
 });
 
+describe('modelo de respaldo', () => {
+  test('si el principal no responde a tiempo, contesta el de respaldo', async () => {
+    const generateContent = jest
+      .fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(responde('aquí estoy'));
+    const ai = { models: { generateContent } } as unknown as GoogleGenAI;
+    const agent = new BookingAgent(ai, 'principal', async () => true, () => {}, 'respaldo', { timeoutMs: 50 });
+
+    await expect(agent.send('hola')).resolves.toBe('aquí estoy');
+
+    expect(generateContent.mock.calls.map((c) => c[0].model)).toEqual(['principal', 'respaldo']);
+  });
+});
+
 describe('cortes de la base', () => {
   test('un error en una conexión en reposo o prestada se anota y no tumba el proceso', () => {
     const lines: string[] = [];

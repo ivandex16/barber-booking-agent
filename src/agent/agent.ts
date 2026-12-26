@@ -17,6 +17,13 @@ export const MAX_STEPS = 6;
 /** SEC-10: lo máximo que se espera cada respuesta de Gemini (con sus reintentos incluidos). */
 export const GEMINI_TIMEOUT_MS = 25_000;
 
+/** SEC-10: Gemini no contestó a tiempo. */
+class GeminiTimeoutError extends Error {
+  constructor(limitMs: number) {
+    super(`Gemini no respondió en ${limitMs} ms`);
+  }
+}
+
 /** Muestra el resumen al usuario y devuelve true solo si confirma. La implementa el CLI. */
 export type ConfirmFn = (summary: string) => Promise<boolean>;
 /** Recibe una línea de log (herramientas, validación, tiempos, tokens). */
@@ -213,7 +220,7 @@ export class BookingAgent {
 
   /**
    * Llama a Gemini. Los reintentos con backoff exponencial los hace el SDK (retryOptions en cli.ts).
-   * Si aun así el modelo está saturado (429 o 5xx), se pasa al modelo de respaldo, pero SOLO:
+   * Si aun así el modelo está saturado (429 o 5xx) o no contesta a tiempo, se pasa al modelo de respaldo, pero SOLO:
    *   - en el paso 1 del turno (todavía no hay functionCall de este turno en el historial), y
    *   - una vez por sesión (después no se vuelve a cambiar).
    * Si falla a mitad del bucle, no se cambia de modelo: el error sube y send() responde con una disculpa.
@@ -222,10 +229,11 @@ export class BookingAgent {
     try {
       return await this.callModel(this.activeModel, step);
     } catch (err) {
-      const canFallBack = step === 1 && !this.usingFallback && !!this.fallbackModel && isOverloaded(err);
+      const slow = err instanceof GeminiTimeoutError;
+      const canFallBack = step === 1 && !this.usingFallback && !!this.fallbackModel && (slow || isOverloaded(err));
       if (!canFallBack) throw err;
       this.log(
-        `modelo ${this.activeModel} no disponible (HTTP ${(err as ApiError).status}); ` +
+        `modelo ${this.activeModel} no disponible (${slow ? 'sin respuesta a tiempo' : `HTTP ${(err as ApiError).status}`}); ` +
           `usando modelo de respaldo ${this.fallbackModel} el resto de la sesión`,
       );
       this.usingFallback = true;
@@ -244,7 +252,7 @@ export class BookingAgent {
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         abort.abort();
-        reject(new Error(`Gemini no respondió en ${limit} ms`));
+        reject(new GeminiTimeoutError(limit));
       }, limit);
     });
     const request = this.ai.models.generateContent({
