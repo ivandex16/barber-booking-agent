@@ -129,7 +129,7 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-02 | Alto | Límite de peticiones por IP, scrypt sin tope, registro abierto | ✅ `fix/sec02-develop` (pendiente de merge) |
 | SEC-03a | Alto | Bloqueo de login por correo (DoS de cuenta) → por correo + IP con techo | ✅ `fix/sec03a-login-lockout` (pendiente de merge) |
 | SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | ✅ API (PR #59) · panel (PR #60) |
-| SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | En curso: `feat/sec04-rol-api`; falta activarlo en Neon y Render |
+| SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | ✅ PR #68; activado en el SaaS (falta en la demo) |
 | SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | ✅ PR #62 |
 | SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | ✅ PR #61 |
 | SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | En curso: copias (PR #65, #66) y registro de acciones (PR #67); falta el correo (no hay dominio) |
