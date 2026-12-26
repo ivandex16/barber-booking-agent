@@ -5,6 +5,7 @@ import pg from 'pg';
 import { BookingAgent, type AgentOptions } from '../src/agent/agent';
 import { resetDb, rollbackFailed, guardPool } from '../src/api/db';
 import { sameSecret } from '../src/whatsapp/signature';
+import { extractMessages, WebhookPayload } from '../src/whatsapp/inbound';
 
 beforeEach(() => resetDb());
 
@@ -85,6 +86,18 @@ describe('cortes de la base', () => {
     await expect(rollbackFailed({ query: jest.fn().mockResolvedValue({}) })).resolves.toBe(false);
     await expect(rollbackFailed({ query: jest.fn().mockRejectedValue(new Error('trabada')) })).resolves.toBe(true);
   });
+});
+
+test('un mensaje cuyo contacto viene sin nombre de perfil no se pierde', () => {
+  const value = {
+    contacts: [{ wa_id: '573001234567', profile: {} }],
+    messages: [{ id: 'wamid.1', from: '573001234567', timestamp: '1800000000', type: 'text', text: { body: 'hola' } }],
+  };
+  const payload = WebhookPayload.parse({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value }] }] });
+  const skipped: string[] = [];
+
+  expect(extractMessages(payload, (r) => skipped.push(r))).toMatchObject([{ text: 'hola', profileName: null }]);
+  expect(skipped).toEqual([]);
 });
 
 test('la clave del webhook se compara completa', () => {

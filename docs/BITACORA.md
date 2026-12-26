@@ -1248,7 +1248,9 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **Probado en el SaaS (26 dic):** Gemini respondió 503 en un intento y superó los 25 s en otro. El modelo de respaldo solo entraba con errores; ahora también entra cuando hay demora (rama `fix/gemini-respaldo-demora`), y en Render se define `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`. Peor caso: unos 50 s.
 
-**Visto de paso:** el webhook descarta avisos con contacto sin nombre de perfil (`profile.name: invalid_type`); un mensaje que llegara así se perdería. Pendiente.
+**Comprobado (26 dic):** reserva y cancelación por chat con el modelo de respaldo; los registros solo muestran herramienta y resultado.
+
+**Arreglado:** el webhook descartaba avisos con contacto sin nombre de perfil (`profile.name: invalid_type`); un mensaje que llegara así se habría perdido. Ahora el nombre es opcional (rama `fix/webhook-contacto-sin-nombre`).
 
 ## Pendientes técnicos (deuda)
 
