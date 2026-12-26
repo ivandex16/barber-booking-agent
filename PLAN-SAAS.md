@@ -132,7 +132,7 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
 | SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | ✅ PR #62 |
 | SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | ✅ PR #61 |
-| SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | Pendiente |
-| SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | ✅ `fix/sec08-retencion` (pendiente de merge; validar plazos con un especialista) |
+| SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | En curso: copias en `feat/sec07-respaldos`; faltan auditoría y correo |
+| SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | ✅ PR #64 (validar plazos con un especialista) |
 | SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | ✅ PR #63 (Dependabot se activa al llegar a `main`) |
 | SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | Pendiente |

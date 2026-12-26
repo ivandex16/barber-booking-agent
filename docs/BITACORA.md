@@ -1196,6 +1196,19 @@ Eso solo muestra qué se haría; con `--confirmar` al final lo hace y **no se pu
 
 **No cubre:** datos de cuentas de dueños activas, ni lo que guarden Meta, Google o los registros del servidor.
 
+## Seguridad · SEC-07 (parte 1): copias de seguridad (rama `feat/sec07-respaldos`)
+
+**Problema.** Neon (plan gratis) solo permite volver 6 horas atrás y no había ninguna copia propia ni pasos de recuperación.
+
+**Qué hay ahora** (pasos en `docs/RESPALDOS.md`):
+- `npm run db:respaldo`: `pg_dump` desde el contenedor local, cifrado con AES-256-GCM, fuera del proyecto. La copia sin cifrar no toca el disco.
+- `npm run db:probar-copia`: restaura en local y compara las filas.
+- `npm run db:restaurar`: recupera en una base vacía; si tiene tablas, se niega.
+
+**Probado** con la base de pruebas local: copia, restauración con las 20 tablas coincidiendo, clave equivocada rechazada. **Falta probarlo con una copia real de Neon.**
+
+**Pendiente de SEC-07:** registro de acciones y proveedor de correo.
+
 ## Pendientes técnicos (deuda)
 
 
