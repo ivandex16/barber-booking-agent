@@ -7,6 +7,7 @@ import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
 import { createPanelRouter } from "./panel.routes";
 import { rateLimit, type RateLimitConfig } from "./rate-limit";
 import { createRouter, type RouterOptions } from "./routes";
+import { securityHeaders } from "./security-headers";
 
 export interface AppOptions extends RouterOptions {
   /** Webhook de WhatsApp (src/whatsapp/webhook.ts). Si no se pasa, la ruta no existe. */
@@ -29,6 +30,7 @@ export function createApp(options: AppOptions = {}) {
   // req.ip sale del X-Forwarded-For contando desde la derecha: solo se confía en los N proxies propios.
   app.set("trust proxy", options.trustProxy ?? (Number(process.env.TRUST_PROXY) || 1));
   app.disable("x-powered-by");
+  app.use(securityHeaders);
   // El webhook va ANTES de express.json(): necesita el body crudo para verificar la firma de Meta.
   if (options.whatsappWebhook) app.use("/webhook/whatsapp", options.whatsappWebhook);
   if (options.whatsappSimulator) app.use("/dev/whatsapp", options.whatsappSimulator);
