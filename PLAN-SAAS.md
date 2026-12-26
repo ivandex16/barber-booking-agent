@@ -130,9 +130,9 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-03a | Alto | Bloqueo de login por correo (DoS de cuenta) → por correo + IP con techo | ✅ `fix/sec03a-login-lockout` (pendiente de merge) |
 | SEC-03b | Alto | Verificación en dos pasos (TOTP) del dueño | ✅ API (PR #59) · panel (PR #60) |
 | SEC-04 | Medio | La API usa el rol dueño de Neon (RLS depende de `SET ROLE`) | Pendiente (consultar antes) |
-| SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | ✅ `fix/sec05-cabeceras` (pendiente de merge) |
+| SEC-05 | Medio | Cabeceras de seguridad (CSP, anti-iframe, nosniff) | ✅ PR #62 |
 | SEC-06 | Medio | Tope de costo de Gemini y de enlaces por número en WhatsApp real | ✅ PR #61 |
 | SEC-07 | Medio | Backups probados, runbook de restauración, auditoría de acciones, proveedor de correo | Pendiente |
 | SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | Pendiente (parte legal: validar con especialista) |
-| SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | Pendiente |
+| SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | ✅ `fix/sec09-dependencias` (pendiente de merge; Dependabot se activa al llegar a `main`) |
 | SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | Pendiente |

@@ -1157,6 +1157,20 @@ Se vio también un 500 aislado con 70 logins en paralelo directo a Render (sin e
 
 **Ojo al cambiar la web:** un recurso nuevo de otro dominio (mapa, analítica, otro almacenamiento o `MEDIA_PUBLIC_URL`) hay que añadirlo a la política o no cargará.
 
+## Seguridad · SEC-09: dependencias (rama `fix/sec09-dependencias`)
+
+**Hallazgo.** `npm audit` en la API: 1 crítica y 18 moderadas. La crítica (`cross-spawn`, vía `@modelcontextprotocol/sdk`) llegaba a producción; sus avisos son sobre ejecutar comandos en Windows. La web: 0.
+
+**Arreglo.** `npm audit fix` sin saltos de versión (`cross-spawn` 7.0.6 → 7.1.2). Las 18 moderadas son de Jest (solo pruebas) y se dejan: arreglarlas con `--force` cambia la versión de Jest.
+
+**Para que no vuelva a pasar.**
+- El CI falla con fallos altos o críticos en dependencias de producción (API y web) y ahora también compila la web.
+- `.github/dependabot.yml` propone actualizaciones semanales contra `develop`. **GitHub lo lee desde `main`:** no funciona hasta que llegue ahí.
+
+**Pendiente.** Las imágenes de Docker van fijadas solo por versión mayor (`node:22-alpine`, `postgres:18-alpine`), no por huella.
+
+## Pendientes técnicos (deuda)
+
 
 
 - "Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp.
