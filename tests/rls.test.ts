@@ -30,6 +30,21 @@ beforeEach(async () => {
 const cita = { barberId: "carlos", serviceId: "corte", start: `${MARTES}T10:00:00-05:00`, clientName: "Ana", clientPhone: "3001234567" };
 
 describe("consultas sin WHERE shop_id dentro de withShop", () => {
+  test("un celular compartido tiene fichas independientes y no se puede enlazar la ficha ajena", async () => {
+    expect((await reservarCita(FILO, cita, NOW)).ok).toBe(true);
+    expect((await reservarCita(NORTE, { ...cita, clientName: "Beto" }, NOW)).ok).toBe(true);
+    const visibles = (id: string) => withShop(id, (db) => db.query("SELECT id, name, phone FROM clients"));
+    const filo = await visibles(FILO);
+    const norte = await visibles(NORTE);
+    expect(filo.rows).toMatchObject([{ name: "Ana", phone: cita.clientPhone }]);
+    expect(norte.rows).toMatchObject([{ name: "Beto", phone: cita.clientPhone }]);
+    expect(filo.rows[0].id).not.toBe(norte.rows[0].id);
+    // En INSERT el trigger recalcula el id. En UPDATE la clave compuesta debe impedir el cruce.
+    await expect(withShop(FILO, (db) =>
+      db.query("UPDATE appointments SET client_id = $1", [norte.rows[0].id]),
+    )).rejects.toMatchObject({ code: "23503" });
+  });
+
   test("SELECT de todos los barberos: cada barbería ve solo los suyos", async () => {
     const enFilo = await withShop(FILO, (db) => db.query<{ name: string }>(`SELECT name FROM barbers ORDER BY name`));
     const enNorte = await withShop(NORTE, (db) => db.query<{ name: string }>(`SELECT name FROM barbers ORDER BY name`));

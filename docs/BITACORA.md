@@ -1285,6 +1285,17 @@ Hecha por Codex y revisada por Claude.
 - `tests/whatsapp.assistant.test.ts` cubre reserva, cancelación, ausencia de enlace y resumen largo. Pasaron las 489 pruebas, la comprobación de tipos y la compilación.
 - En el simulador con Gemini simulado y Postgres temporal se verificaron los dos mensajes y los estados de la cita. La parte 3 registrará la autorización.
 
+## 2026-12-27 · R1, parte 3: fichas, autorización y borrado (rama `feat/r1-clientes-base`)
+
+Hecha por Codex y revisada por Claude.
+- `db/20-clients.sql` agrega la ficha por barbería y celular. El trigger enlaza las citas nuevas, conserva el nombre real y evita duplicados aunque dos reservas lleguen juntas. La clave compuesta impide enlazar una ficha de otra barbería.
+- Web y WhatsApp fijan el canal en el servidor. Solo se registra la primera autorización y se revierte si falla la transacción. El esquema de MCP y del modelo descarta el canal.
+- `datos:borrar` informa cuántas fichas se eliminarían. Al confirmar, desenlaza y anonimiza las citas y borra las fichas en la misma transacción.
+- La base local habitual estaba vacía. En una copia local con 42 citas ficticias de dos barberías, la migración creó 10 fichas y enlazó 36 citas. Las 6 anonimizadas quedaron sin enlace. Ninguna ficha recibió autorización retroactiva.
+- Corrección tras la revisión. La limpieza de la demo elimina las fichas 399… que quedan sin citas. La prueba en Postgres comprueba que sobreviven la ficha con una cita reciente y la ficha ajena a la demo sin citas.
+- `src/api/privacy.ts` reúne la versión de la política y los canales de autorización sin importar otros módulos. Así `db.ts` ya no depende de `retention.ts`.
+- Pasaron TypeScript, la compilación y Jest (509/509 pruebas, 39 archivos). Sin cambios en Neon. Pendientes la validación legal y el despliegue coordinado de la migración y el código de borrado.
+
 ## Pendientes técnicos (deuda)
 
 

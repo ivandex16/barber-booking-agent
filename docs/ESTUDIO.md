@@ -1327,3 +1327,13 @@ CREATE POLICY shop_isolation ON barbers
 En `src/whatsapp/assistant.ts`, `confirmBody` prepara primero el final del mensaje según la herramienta. Para una reserva con enlace incluye el aviso y «¿Confirmas?». Para una cancelación solo incluye la pregunta.
 
 Si el final ocupa 120 caracteres, quedan 904 de los 1024 para el resumen. Recortar el resumen antes de unir las dos partes evita perder el enlace o la pregunta. La prueba con un resumen largo comprueba tanto el límite como el texto final.
+
+## 57. Una ficha por celular y barbería, incluso con reservas simultáneas
+
+En `db/20-clients.sql`, dos reservas pueden intentar crear la misma ficha a la vez. La restricción `UNIQUE (shop_id, phone)` permite una sola fila y `ON CONFLICT … DO UPDATE RETURNING id` devuelve el mismo identificador a ambas citas. Cada cita conserva el nombre con el que se reservó.
+
+RLS limita qué fichas puede ver la barbería. La clave foránea `(shop_id, client_id)` impide enlazar una cita con una ficha ajena. En `tests/rls.test.ts` se intenta el cruce con un `UPDATE` porque el trigger recalcula el enlace en cada `INSERT`.
+
+En `insertAppointment`, el registro de autorización comparte la transacción de la cita. Si falla la reserva, el cambio se revierte. La condición `consent_at IS NULL` conserva la primera autorización cuando el cliente vuelve.
+
+En `deleteOldDemoData`, borrar una cita antigua no basta para decidir si se puede eliminar la ficha de la demo. Después del borrado, `NOT EXISTS` comprueba si queda alguna cita con el mismo `shop_id` y `client_id`. Una sola cita reciente conserva la ficha. El filtro por prefijo protege las fichas ajenas a la demo incluso cuando no tienen citas.

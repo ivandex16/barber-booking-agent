@@ -13,6 +13,8 @@
 import { audit } from "./audit";
 import { pool, rollbackFailed } from "./db";
 
+export { PRIVACY_VERSION, type ConsentSource } from "./privacy";
+
 export const INBOUND_DAYS = 8;
 export const BOOKING_SESSION_DAYS = 30;
 export const OWNER_TOKEN_DAYS = 7;
@@ -54,7 +56,7 @@ export function scheduleRetention(log: (line: string) => void = (line) => consol
 
 /**
  * Atiende la solicitud de un cliente de borrar sus datos, en todas las barberías: elimina sus enlaces y registros de
- * mensajes y anonimiza sus citas. Sin `apply` solo cuenta (no cambia nada).
+ * mensajes, desenlaza y anonimiza sus citas y elimina sus fichas. Sin `apply` solo cuenta (no cambia nada).
  */
 export async function eraseClient(phone: string, { apply = false, now = new Date() }: { apply?: boolean; now?: Date } = {}) {
   if (!/^3\d{9}$/.test(phone) || phone === ERASED_PHONE) {
@@ -71,15 +73,17 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
       `SELECT count(*)::int AS n FROM appointments WHERE client_phone = $1 AND status = 'booked' AND start_at > $2`,
       [phone, now],
     );
-    const appointments = await client.query(`UPDATE appointments SET client_name = $2, client_phone = $3 WHERE client_phone = $1`, [
+    const appointments = await client.query(`UPDATE appointments SET client_id = NULL, client_name = $2, client_phone = $3 WHERE client_phone = $1`, [
       phone,
       ERASED_NAME,
       ERASED_PHONE,
     ]);
+    const clients = await client.query(`DELETE FROM clients WHERE phone = $1`, [phone]);
     await client.query(apply ? "COMMIT" : "ROLLBACK");
     // Sin celular ni nombre: solo consta que se atendió una solicitud.
     if (apply) await audit({ action: "client.erase" });
     return {
+      clients: clients.rowCount ?? 0,
       appointments: appointments.rowCount ?? 0,
       upcoming: upcoming.rows[0]!.n,
       bookingSessions: sessions.rowCount ?? 0,

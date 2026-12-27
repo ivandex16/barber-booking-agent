@@ -18,6 +18,7 @@ console.log(`Base: ${url.hostname}${url.pathname}`);
 try {
   const r = await eraseClient(phone, { apply });
   console.log(apply ? "Hecho:" : "Simulacro (no se cambió nada). Con --confirmar se haría:");
+  console.log(`  fichas borradas: ${r.clients}`);
   console.log(`  citas anonimizadas: ${r.appointments} (por venir: ${r.upcoming})`);
   console.log(`  enlaces de reserva borrados: ${r.bookingSessions}`);
   console.log(`  registros de mensajes borrados: ${r.inbound}`);

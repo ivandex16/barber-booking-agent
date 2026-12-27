@@ -396,8 +396,8 @@ describe("reglas del celular (el modelo no puede saltárselas)", () => {
   }
 
   test("reservarCita: siempre con el celular de quien escribe", async () => {
-    const g = await guard("reservarCita", { barberId: "carlos", clientName: "Mateo", clientPhone: "3119998877" });
-    expect(g).toEqual({ ok: true, args: { barberId: "carlos", clientName: "Mateo", clientPhone: "3001234567" } });
+    const g = await guard("reservarCita", { barberId: "carlos", clientName: "Mateo", clientPhone: "3119998877", consentSource: "panel" });
+    expect(g).toEqual({ ok: true, args: { barberId: "carlos", clientName: "Mateo", clientPhone: "3001234567", consentSource: "whatsapp" } });
   });
 
   test("reservarCita sin nombre: usa el del perfil", async () => {
