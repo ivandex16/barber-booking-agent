@@ -1,0 +1,150 @@
+# Plan R1: ficha e historial del cliente
+
+Estado: **aprobado** (26 dic 2026); falta la validación legal (ver *Autorización de datos*). Requisito: [`REQUISITOS.md`](./REQUISITOS.md), R1.
+
+**Hecho cuando:** al buscar un cliente en el panel se ve cuándo vino, qué servicio se hizo y con qué barbero (se cumple al terminar la parte 5). Las partes 6 a 8 completan el resto de R1.
+
+## Reparto
+
+| # | Parte | Rama | Migración | Agente | Depende de |
+|---|---|---|---|---|---|
+| 1 | Política de privacidad y aviso en la web | `feat/r1-privacidad-web` | — | Antigravity | — |
+| 2 | Aviso en WhatsApp | `feat/r1-privacidad-whatsapp` | — | Codex | 1 |
+| 3 | Tabla de clientes, autorización y borrado | `feat/r1-clientes-base` | `db/20-clients.sql` | Codex | 1 y 2 |
+| 4 | API: buscar, ver, crear y corregir | `feat/r1-clientes-api` | — | Codex | 3 |
+| 5 | Panel: buscar y ver historial | `feat/r1-clientes-panel` | — | Codex | 4 |
+| 6 | Panel: crear y corregir ficha | `feat/r1-clientes-editar` | — | Codex | 5 |
+| 7 | Reconocer al cliente al agendar | `feat/r1-clientes-agenda` | — | Codex | 5 |
+| 8 | Cliente de paso, sin datos | `feat/r1-cliente-de-paso` | `db/21-walk-in.sql` | Codex | 7 |
+
+Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la vez: comparten `contract.ts`, `db.ts` y las pantallas de citas.
+
+## Cómo funciona
+
+- **Una ficha por celular y barbería.** Tabla `clients`; la misma persona en dos barberías tiene dos fichas separadas.
+- **La crea la base, no el código.** Un trigger al insertar la cita busca o crea la ficha y la enlaza (`appointments.client_id`), igual que hoy se asignan el número y el precio. Cubre web, WhatsApp, panel y MCP, y también las citas que entren entre la migración y el despliegue.
+- **La cita conserva el nombre con que se reservó.** Si alguien agenda para otra persona con su celular, la ficha no cambia de nombre.
+- **"Vino" = cita pasada que no está cancelada ni marcada "No vino".** Hoy no se registra que el servicio se hizo; esa marca la necesita R2 y se diseña allá.
+- **Dueño y empleado** buscan, crean y corrigen fichas. El registro de acciones guarda quién lo hizo (`owner_id`).
+- **Cumpleaños: solo día y mes**, sin año.
+
+## Autorización de datos (Ley 1581)
+
+> **Pendiente:** un especialista en Ley 1581 debe validar esta sección **antes de tener clientes reales**. Hasta entonces, solo datos de prueba.
+
+**Qué se guarda en la ficha:** `consent_at` (cuándo), `consent_source` (`web`, `whatsapp` o `panel`) y `consent_version` (fecha de la política aceptada, la constante `PRIVACY_VERSION`). Los tres van juntos: todos vacíos o todos llenos.
+
+**Cómo se registra en cada canal:**
+
+| Canal | Cómo acepta el cliente | Quién lo anota |
+|---|---|---|
+| Web | Toca "¡Confirmar cita!" con el aviso y el enlace a la política al lado (parte 1) | `reservarConSesion` |
+| WhatsApp (chat) | Toca "✅ Sí, confirmar" en un mensaje que incluye el aviso y el enlace (parte 2) | La herramienta de reserva del asistente |
+| Panel | Quien atiende marca la casilla "El cliente está de acuerdo…" (partes 6 y 7) | La ruta del panel |
+| MCP y scripts | No hay cliente que acepte | Nadie: queda vacío |
+
+- Se anota **en la misma transacción que la cita**: `insertAppointment` recibe el canal y, después del INSERT, llena la autorización si la ficha no la tenía. Si la reserva falla, no queda anotada; si ya existía, no se sobrescribe (cuenta la primera).
+- El canal lo pone el código de cada entrada, **nunca un dato que mande el navegador o el modelo de Gemini**.
+- Reservar por la web o por WhatsApp sería aceptar por "conducta inequívoca" (Decreto 1377 de 2013). Que eso alcance es justo lo que debe confirmar el especialista.
+- Retirar la autorización = pedir el borrado (`datos:borrar`), que elimina la ficha.
+
+**Fichas creadas desde citas anteriores:** quedan **sin autorización registrada** (los tres campos vacíos).
+- El panel las marca "Sin autorización" y muestra su historial, que son las mismas citas que la barbería ya ve en la agenda.
+- No se les puede guardar cumpleaños hasta tener autorización (la base lo impide con un CHECK).
+- Se completa sola en la siguiente reserva por web o WhatsApp, o cuando quien atiende marca la casilla en el panel.
+- **Si el especialista no lo permite:** se quita de `db/20-clients.sql` el paso que crea fichas desde citas anteriores, antes de aplicarla en Neon `develop`. El historial empezaría desde la siguiente visita.
+
+## Partes
+
+### 1. Política de privacidad y aviso en la web
+- `web/public/privacidad.html`: ficha, historial y cumpleaños opcional; para qué se usan, cuánto se guardan y que al pedir el borrado se elimina la ficha. Actualizar la fecha.
+- `web/src/wizard/steps/ReviewStep.tsx`: una línea junto a "¡Confirmar cita!": "Al confirmar aceptas la política de privacidad", con enlace. Solo texto; no cambia la reserva.
+- **Comprobar:** `tests/retention.test.ts` (revisa plazos y que no haya estilos en línea); `typecheck` y `build` de `web/`; vista en móvil y escritorio, en todos los temas.
+
+### 2. Aviso en WhatsApp
+- `src/whatsapp/assistant.ts`: "Al confirmar aceptas la política de privacidad", con el enlace, en el mensaje que pide confirmar la reserva (✅/❌). Quien reserva por chat no pasa por la web.
+- **Pruebas:** `tests/whatsapp.assistant.test.ts`: el aviso sale al reservar y no al cancelar.
+
+### 3. Tabla de clientes, autorización y borrado
+- `db/20-clients.sql`, aditiva:
+  - `clients`: `shop_id`, `id` (UUID), `name`, `phone`, `birth_day` y `birth_month` (opcionales, van juntos), `consent_at`, `consent_source`, `consent_version`, `created_at`. Llave (`shop_id`, `id`); celular único por barbería. CHECK: los tres de autorización van juntos, y sin autorización no hay cumpleaños.
+  - RLS con `shop_isolation` y `api_all`; permisos para `app_user` y `api_user`.
+  - `appointments.client_id` opcional, con llave foránea (`shop_id`, `client_id`) e índice para el historial.
+  - Trigger descrito arriba. Si la ficha se llama "Cliente WhatsApp" (nombre de relleno), toma el nombre real cuando llegue.
+  - Fichas para las citas que ya existen, con el nombre más reciente y sin autorización. Se salta `3000000000`, el celular de las citas anonimizadas.
+- Autorización (ver *Autorización de datos*): `insertAppointment` con el canal; lo pasan `reservarConSesion` (`web`) y la herramienta de reserva de WhatsApp (`whatsapp`). `PRIVACY_VERSION` en `src/api/retention.ts`, igual a la fecha de `privacidad.html`.
+- `src/api/retention.ts` y `scripts/borrar-datos.ts`: `eraseClient` también desenlaza las citas y borra la ficha. **Va en este mismo PR:** si no, un cliente que pide el borrado seguiría en la tabla nueva.
+- `src/api/db.ts`: `resetDb` limpia `clients`.
+- **Pruebas** (`tests/clients-db.test.ts`, `tests/retention.test.ts`, `tests/rls.test.ts`):
+  - dos citas con el mismo celular dan una ficha, también si llegan a la vez;
+  - el mismo celular en dos barberías da dos fichas, y ninguna ve la otra;
+  - una cita no puede enlazarse a la ficha de otra barbería;
+  - si la reserva falla, no queda ficha suelta;
+  - las citas anteriores quedan enlazadas y sin autorización, y las anonimizadas no;
+  - reservar por web y por WhatsApp anota la autorización con su canal y versión; por MCP no; una segunda reserva no la cambia;
+  - la base rechaza cumpleaños sin autorización y autorización incompleta;
+  - `PRIVACY_VERSION` coincide con la fecha de `privacidad.html`;
+  - el simulacro de borrado no cambia nada; confirmar elimina la ficha.
+
+### 4. API: buscar, ver, crear y corregir
+- `src/api/clients.service.ts` (nuevo), `contract.ts`, `panel.routes.ts`. Todas con sesión y barbería propia (`requireOwner`, `requireShop`):
+
+| Ruta (`/panel/api/shops/:slug`) | Qué hace |
+|---|---|
+| `POST /clients/search` | Por nombre (sin importar tildes) o celular; sin texto, los más recientes. Máximo 20, con última visita y barbero |
+| `GET /clients/:id` | Ficha, próximas citas e historial (últimas 50) |
+| `POST /clients` | Crear; exige `consent: true` (fuente `panel`). Si el celular ya existe, responde `CONFLICT` |
+| `PATCH /clients/:id` | Corregir nombre y cumpleaños; `consent: true` registra la autorización si faltaba. Cumpleaños sin autorización: `INVALID_INPUT` |
+
+- La búsqueda va por `POST` para que nombres y celulares no queden en las direcciones que guardan los registros del servidor.
+- `PanelAppointment` suma `clientId` (puede ser `null`). La ficha dice si tiene autorización, cuándo y por qué canal.
+- Crear y corregir quedan en el registro de acciones solo con el id de la ficha.
+- El agente de WhatsApp y el MCP no reciben acceso a las fichas.
+- **Pruebas** (`tests/clients.test.ts`, `tests/panel.test.ts`): sin sesión y con barbería ajena, rechazado; búsqueda con tildes y con `%` o `_`; historial con canceladas y "No vino"; fecha imposible (31 de febrero); celular repetido; respuestas contra el contrato; el registro no contiene nombre ni celular.
+
+### 5. Panel: buscar y ver historial
+- `ClientsPage.tsx` (lista y buscador) y `ClientPage.tsx` (ficha e historial), en `web/src/panel/`; rutas `/panel/$slug/clientes` y `/panel/$slug/clientes/$clientId`.
+- `PanelFrame.tsx`: sección "Clientes" en el menú lateral; en el celular, dentro de "Más".
+- Cada visita muestra fecha, servicio, barbero, precio y estado. Componentes de `ui.tsx` y `status.tsx`.
+- Las fichas sin autorización llevan la marca "Sin autorización" (`Badge`).
+- **Comprobar:** `typecheck` y `build`; con la API local, en móvil y escritorio: cargando, sin resultados, cliente sin visitas y error. El panel siempre usa el tema `oro`.
+
+### 6. Panel: crear y corregir ficha
+- `ClientSheet.tsx`: nombre, celular y cumpleaños opcional (día y mes). Casilla "El cliente está de acuerdo en que guardemos sus datos": obligatoria al crear; al corregir una ficha sin autorización, aparece y se necesita para guardar el cumpleaños.
+- El celular no se edita en R1: es lo que identifica la ficha. Cambiar de número o unir fichas queda para después.
+- **Comprobar:** igual que la parte 5, más celular repetido, cumpleaños vacío, quitar un cumpleaños y autorizar una ficha anterior.
+
+### 7. Reconocer al cliente al agendar
+- `NewAppointmentSheet.tsx`: pide el celular antes que el nombre. Con los 10 dígitos, si hay ficha, completa el nombre y muestra "Última visita: 12 dic, corte con Carlos". Si la búsqueda falla, se puede agendar igual.
+- Si el cliente es nuevo o su ficha no tiene autorización, muestra la casilla de la parte 6 (opcional para agendar). Marcada, `PanelBookingBody` lleva `consent: true` y se anota con fuente `panel` en la misma transacción.
+- `AppointmentSheet.tsx`: enlace "Ver historial" cuando la cita tiene ficha.
+- **Comprobar:** `tests/panel.test.ts` (con y sin casilla); cliente conocido, nuevo, cambio de celular a mitad y sin conexión; móvil y escritorio.
+
+### 8. Cliente de paso, sin datos
+- `db/21-walk-in.sql`: `appointments.client_phone` deja de ser obligatorio. No cambia filas. Sin celular, el trigger no crea ficha.
+- `contract.ts`: solo el cuerpo de la cita **del panel** permite omitir celular y nombre (queda "Cliente de paso"). Web, WhatsApp, agente y MCP siguen exigiéndolos.
+- `NewAppointmentSheet.tsx`: opción "Cliente de paso". `AppointmentSheet.tsx` y `BarberTabs.tsx`: sin celular, no muestran Llamar ni WhatsApp. **Va en el mismo PR:** la pantalla actual falla si el celular viene vacío.
+- **Pruebas** (`tests/panel.test.ts`, `tests/schemas.test.ts` nuevo): cita sin datos creada, cancelada y marcada "No vino"; no crea ficha; no se cruza con otra cita; las demás entradas siguen rechazando la falta de celular.
+- **Límite que ya existe:** no se agenda en el pasado y las horas van cada 10 minutos. Quien llega a las 10:03 queda a las 10:10.
+
+## Migraciones
+1. Probar en el Postgres local (las pruebas las aplican solas; una base local ya creada necesita aplicarlas a mano).
+2. Pedir permiso al dueño y hacer copia de Neon `develop`.
+3. Aplicar en Neon `develop`, anotar en `schema_migrations` y comprobar conteos. **Antes** de que el dueño haga merge.
+4. Entre aplicar la 20 y desplegar la parte 3, no correr `datos:borrar`: la versión vieja no borra la ficha.
+
+Las dos funcionan con el código que ya está desplegado. No se toca `production`.
+
+## En cada parte
+- Rama nueva desde `develop` actualizado; commit y push solo con permiso; PR hacia `develop` con enlace, título y descripción. El merge lo hace el dueño.
+- `npx tsc --noEmit`, `npm test` y `npm run build`; si toca `web/`, también `npm run typecheck` y `npm run build` allí.
+- Actualizar `BITACORA.md`, `ESTUDIO.md` y `PLAN-SAAS.md`, y anotar aquí qué cambió y qué falta.
+- Las simulaciones (`web/src/mocks/`) hoy solo cubren la web de reservas, que no cambia de API en R1.
+
+## Decisiones (26 dic 2026, del dueño del proyecto)
+1. Dueño y empleado crean y corrigen fichas; queda registrado quién fue.
+2. Cumpleaños solo con día y mes.
+3. Aviso con enlace en web y WhatsApp, y casilla en el panel, registrados como dice *Autorización de datos*. Lo valida un especialista en Ley 1581 antes de tener clientes reales.
+
+## Fuera de R1
+Promociones, sellos, calificación, marca de servicio realizado, notas del cliente, unir fichas, exportar y borrar fichas desde el panel.
