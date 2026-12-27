@@ -1,9 +1,9 @@
 // Simulación de la cuenta y la verificación en dos pasos (SEC-03b), solo para `npm run dev` con VITE_USE_MOCKS=true.
-// TODO es falso a propósito: correo @ejemplo.test, clave "SIMULADO…", códigos "FAKE-CODE-…".
+// TODO es falso a propósito: correo @example.invalid, clave "SIMULADO…", códigos "FAKE-CODE-…".
 // No entra al build de producción: main.tsx solo importa ./browser en desarrollo (import.meta.env.DEV).
 //
 // Cómo probar:
-//   correo mfa@ejemplo.test (con verificación) o dueno@ejemplo.test (sin ella), contraseña: clave-de-prueba
+//   correo mfa@example.invalid (con verificación) o dueno@example.invalid (sin ella), contraseña: clave-de-prueba
 //   código 123456 = válido · 000000 = inválido · 999999 = demasiados intentos (Retry-After 30 s)
 //   cualquier código FAKE-CODE-AAAA … FAKE-CODE-AAAJ = de recuperación
 
@@ -50,7 +50,7 @@ export const mfaHandlers = [
     await delay(400);
     const { email, password } = (await request.json()) as { email: string; password: string };
     if (password !== FAKE_PASSWORD) return error(401, "INVALID_CREDENTIALS", "Correo o contraseña incorrectos.");
-    if (email === "mfa@ejemplo.test") {
+    if (email === "mfa@example.invalid") {
       state.enabled = true;
       state.codesLeft ||= 10;
       return HttpResponse.json({ mfaRequired: true, challenge: FAKE_CHALLENGE });
@@ -65,7 +65,7 @@ export const mfaHandlers = [
     if (challenge !== FAKE_CHALLENGE) return error(401, "MFA_CHALLENGE_EXPIRED", "Pasó demasiado tiempo. Vuelve a escribir tu correo y contraseña.");
     const bad = checkCode(code);
     if (bad) return bad;
-    session = "mfa@ejemplo.test";
+    session = "mfa@example.invalid";
     return HttpResponse.json(me(session));
   }),
 

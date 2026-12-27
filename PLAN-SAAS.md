@@ -145,4 +145,6 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 
 [R1, parte 4](docs/PLAN-R1.md) · 27 dic 2026. API de búsqueda, detalle, alta y corrección de fichas implementada para dueños y empleados y probada en Postgres local. Usa la migración 20 de la parte 3. Revisada por Claude.
 
-[R1, parte 5](docs/PLAN-R1.md) · 27 dic 2026. El panel permite buscar clientes por nombre o celular y consultar sus datos, próximas citas e historial. Probado con la API local en móvil y escritorio. Revisada por Claude. Sigue crear y corregir fichas en el panel (parte 6).
+[R1, parte 5](docs/PLAN-R1.md) · 27 dic 2026. El panel permite buscar clientes por nombre o celular y consultar sus datos, próximas citas e historial. Probado con la API local en móvil y escritorio. Revisada por Claude.
+
+[R1, parte 6](docs/PLAN-R1.md) · 27 dic 2026. El panel permite crear fichas y corregir el nombre y el cumpleaños. Se verificaron la autorización y el celular fijo con la API local y se probó el panel con datos simulados. Hecha por Codex y revisada por Claude. Sigue reconocer al cliente al agendar (parte 7).

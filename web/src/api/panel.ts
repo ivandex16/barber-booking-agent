@@ -25,11 +25,13 @@ import {
   type HoursRange,
   type LoginBody,
   type NewBarberBody,
+  type NewClientBody,
   type NewServiceBody,
   type PanelBookingBody,
   type RegisterBody,
   type TimeOffBody,
   type UpdateBarberBody,
+  type UpdateClientBody,
   type UpdateServiceBody,
   type UpdateShopProfileBody,
 } from "@contract";
@@ -64,6 +66,9 @@ export const panelApi = {
 
   searchClients: (slug: string, q: string) => request(z.array(ClientSummary), `${shop(slug)}/clients/search`, post({ q })),
   client: (slug: string, id: string) => request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`),
+  createClient: (slug: string, body: NewClientBody) => request(ClientDetail, `${shop(slug)}/clients`, post(body)),
+  updateClient: (slug: string, id: string, body: UpdateClientBody) =>
+    request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`, send("PATCH", body)),
 
   // Barberos (fase 4). Cambiar horario o agregar una ausencia devuelve las citas que quedan por fuera (conflicts).
   barbers: (slug: string) => request(z.array(PanelBarber), `${shop(slug)}/barbers`),
