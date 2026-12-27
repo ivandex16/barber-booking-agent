@@ -11,11 +11,11 @@ export function ContactActions({ phone }: { phone: string }) {
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={`tel:+57${phone}`} className={contactAction}>
-        <Phone className="size-4 text-accent" aria-hidden="true" />
+        <Phone className="size-4 shrink-0 text-accent" aria-hidden="true" />
         Llamar
       </a>
       <a href={`https://wa.me/57${phone}`} target="_blank" rel="noopener noreferrer" className={contactAction}>
-        <MessageCircle className="size-4 text-accent" aria-hidden="true" />
+        <MessageCircle className="size-4 shrink-0 text-accent" aria-hidden="true" />
         WhatsApp
       </a>
     </div>
@@ -69,7 +69,7 @@ export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputEl
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted">{label}</span>
-      <input {...props} className={`${controlClass} tabular-nums`} />
+      <input {...props} className={`${controlClass} tabular-nums read-only:bg-surface read-only:text-muted`} />
       {hint && <span className="text-xs text-muted">{hint}</span>}
     </label>
   );

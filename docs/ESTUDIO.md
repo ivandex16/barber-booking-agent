@@ -1351,3 +1351,11 @@ Al buscar nombres, se separan las letras de las tildes con NFD. Los parámetros 
 En `useClientSearch`, cada tecla cancela el temporizador anterior. Tras 300 ms sin escribir, el texto pasa a la clave de consulta junto con la barbería. Así, si se escribe «José» de corrido, se hace una sola búsqueda al terminar.
 
 Mientras llega la respuesta, `placeholderData` permite mostrar la lista anterior solo si corresponde a la misma barbería. Al cambiar de local también se reinicia el campo de búsqueda. Cuando cambia una cita, `useAgendaAction` invalida tanto la ficha como las listas porque pueden cambiar el historial, la última visita y el total.
+
+## 60. Distinguir entre conservar y quitar un cumpleaños
+
+Hecha por Codex y revisada por Claude.
+
+Al corregir solo el nombre, `ClientSheet` envía `{ "name": "Ana María Ruiz" }`. La API conserva el cumpleaños al faltar ese campo. Al elegir «Sin cumpleaños» en una ficha que tenía fecha, se envía `{ "birthday": null }` para quitarla. En una ficha anterior sin autorización, guardar el cumpleaños por primera vez requiere incluir `consent: true`.
+
+El contrato valida el día y el mes juntos. Admite el 29 de febrero porque la ficha guarda el cumpleaños sin año. Si se selecciona el 31 de febrero, el panel muestra el error junto a los selectores antes de enviar la petición.

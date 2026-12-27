@@ -139,6 +139,14 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 - `ClientSheet.tsx`: nombre, celular y cumpleaños opcional (día y mes). Casilla "El cliente está de acuerdo en que guardemos sus datos": obligatoria al crear; al corregir una ficha sin autorización, aparece y se necesita para guardar el cumpleaños.
 - El celular no se edita en R1: es lo que identifica la ficha. Cambiar de número o unir fichas queda para después.
 - **Comprobar:** igual que la parte 5, más celular repetido, cumpleaños vacío, quitar un cumpleaños y autorizar una ficha anterior.
+- **Estado (27 dic 2026):** implementada en `feat/r1-clientes-editar` por Codex y revisada por Claude.
+  - «Nuevo cliente» abre la hoja y lleva a la ficha creada. «Editar» conserva el celular, permite cambiar el nombre o quitar el cumpleaños y envía solo los cambios. La casilla enlaza a la política de privacidad. Se pide autorización al crear y al añadir un cumpleaños si falta.
+  - Se corrigieron los dos puntos de la parte 5. Un id mal formado muestra «No encontramos esa ficha» y el listado sin búsqueda aclara el límite de 20 fichas.
+  - Pasaron los tipos y las compilaciones de raíz y web y las 518 pruebas de Jest. En Edge con la API local, a 390 × 844 y 1280 × 800, se comprobó la lista con 25 fichas iniciales, el id inválido, altas con y sin cumpleaños, casilla sin marcar, celular repetido, 31 y 29 de febrero, cambio de nombre, autorización de una ficha anterior y eliminación del cumpleaños. Sin desbordamiento horizontal.
+  - Con `VITE_USE_MOCKS=true` se probaron búsqueda, detalle, alta, conflicto 409 y edición. Los cambios simulados duran hasta recargar la página.
+  - En móvil, «Editar» queda junto a «Volver» y los contactos se reparten otra fila por igual. En Edge se verificaron el nombre largo, la edición y el detalle de cita a 360 × 780, 390 × 844 y 1280 × 800, sin desbordamiento horizontal.
+  - Sigue reconocer al cliente al agendar (parte 7). La validación legal sigue pendiente antes de usar datos reales.
+  - **Para la parte 7 (revisión de Claude):** a 360 px, la opción «Sin cumpleaños» de los selectores de día y mes se corta.
 
 ### 7. Reconocer al cliente al agendar
 - `NewAppointmentSheet.tsx`: pide el celular antes que el nombre. Con los 10 dígitos, si hay ficha, completa el nombre y muestra "Última visita: 12 dic, corte con Carlos". Si la búsqueda falla, se puede agendar igual.

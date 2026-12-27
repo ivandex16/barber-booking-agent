@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  ClientDetail,
   ConnectWhatsAppBody,
   SetupBody,
   HoursRange,
   LoginBody,
   NewBarberBody,
+  NewClientBody,
   NewServiceBody,
   PanelBookingBody,
   RegisterBody,
   TimeOffBody,
   UpdateBarberBody,
+  UpdateClientBody,
   UpdateServiceBody,
   UpdateShopProfileBody,
 } from "@contract";
@@ -136,6 +139,26 @@ export function useClientSearch(slug: string, q: string) {
 export function useClient(slug: string, id: string) {
   return useQuery({ queryKey: ["client", slug, id], queryFn: () => panelApi.client(slug, id), retry });
 }
+
+function useClientAction<T>(slug: string, save: (body: T) => Promise<ClientDetail>, success: string, id?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: save,
+    meta: { success },
+    onSuccess: (client) => qc.setQueryData(["client", slug, client.id], client),
+    onSettled: (client) => {
+      void qc.invalidateQueries({ queryKey: ["clients"] });
+      const clientId = client?.id ?? id;
+      if (clientId) void qc.invalidateQueries({ queryKey: ["client", slug, clientId] });
+    },
+  });
+}
+
+export const useCreateClient = (slug: string) =>
+  useClientAction(slug, (body: NewClientBody) => panelApi.createClient(slug, body), "Ficha creada");
+
+export const useUpdateClient = (slug: string, id: string) =>
+  useClientAction(slug, (body: UpdateClientBody) => panelApi.updateClient(slug, id, body), "Ficha actualizada", id);
 
 /** Crear, cancelar o marcar "no vino" cambia la agenda, los horarios y las fichas. */
 export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta) {

@@ -1312,6 +1312,15 @@ Hecha por Codex y revisada por Claude.
 - Pasaron `npx tsc --noEmit`, `npm test` (518/518 pruebas en 40 archivos con `r1_clientes_panel_codex_test`) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó que el JavaScript principal minificado pesa 633,71 kB.
 - En Edge se verificaron la lista, la ficha y la navegación móvil con datos ficticios locales. A 390 × 844 y 1280 × 800 no hubo desplazamiento horizontal. Se simularon demoras y errores de la API. Sin cambios en Neon.
 
+## 2026-12-27 · R1, parte 6. Crear y corregir fichas en el panel (rama `feat/r1-clientes-editar`)
+
+Hecha por Codex y revisada por Claude.
+- `ClientSheet.tsx` usa los componentes del panel y valida con `NewClientBody` y `UpdateClientBody`. El alta acepta espacios y guiones en el celular. La edición conserva el número y la primera autorización. Guardar actualiza la ficha y las búsquedas.
+- Se corrigieron el mensaje de id inválido y el conteo de las 20 fichas recientes. Se agregaron las cuatro rutas de clientes a MSW y se ajustaron los correos ficticios a `@example.invalid`.
+- Pasaron `npx tsc --noEmit`, `npm test` (518/518 pruebas en 40 archivos, Postgres local `r1editarcodex6_test`) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó que el JavaScript principal minificado pesa 639,16 kB.
+- En Edge se probaron altas, correcciones, validaciones y los dos ajustes de la parte 5 con la API local a 390 × 844 y 1280 × 800. Se verificaron los campos enviados por PATCH y el flujo con MSW. Sin cambios en la API del servidor, migraciones ni acceso a Neon.
+- Ajuste móvil de la ficha. «Editar» mide 44 px de alto, el celular de solo lectura se ve atenuado y los iconos de Llamar y WhatsApp conservan 16 × 16 px en la ficha y en la agenda. Pasaron el chequeo de tipos y la compilación web.
+
 ## Pendientes técnicos (deuda)
 
 

@@ -1,14 +1,15 @@
 // /panel/:slug/clientes — la búsqueda queda en el formulario, nunca en la URL.
-import { Link, useParams } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { ChevronRight, UserPlus } from "lucide-react";
 import { useState } from "react";
 import type { ClientSummary } from "@contract";
 import { dayNumber, monthLabel } from "../dates";
 import { phoneLabel, visitsLabel } from "../format";
 import { errorText } from "./AuthPages";
+import { ClientSheet } from "./ClientSheet";
 import { useClientSearch } from "./hooks";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Avatar, Badge, Card, Empty, Field, FormError, Skeleton } from "./ui";
+import { Avatar, Badge, Button, Card, Empty, Field, FormError, Skeleton } from "./ui";
 
 function ClientRow({ slug, client }: { slug: string; client: ClientSummary }) {
   const last = client.lastVisit;
@@ -43,13 +44,29 @@ function ClientRow({ slug, client }: { slug: string; client: ClientSummary }) {
 }
 
 function ClientList({ slug }: { slug: string }) {
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
   const [q, setQ] = useState("");
   const { data, error, isPending, searching } = useClientSearch(slug, q);
   const count = data?.length ?? 0;
+  const resultLabel = !q.trim() && count === 20
+    ? "Las 20 fichas más recientes. Busca por nombre o celular para encontrar otras."
+    : `${count} ${count === 1 ? "resultado" : "resultados"}`;
 
   return (
     <PageBody>
-      <PageHeader eyebrow="Fichas" title="Clientes" />
+      <PageHeader eyebrow="Fichas" title="Clientes" actions={
+        <Button onClick={() => setCreating(true)}>
+          <UserPlus className="size-4" aria-hidden="true" /> Nuevo cliente
+        </Button>
+      } />
+      {creating && (
+        <ClientSheet
+          slug={slug}
+          onClose={() => setCreating(false)}
+          onSaved={({ id }) => void navigate({ to: "/panel/$slug/clientes/$clientId", params: { slug, clientId: id } })}
+        />
+      )}
       <div className="flex flex-col gap-3">
         <Field
           type="search"
@@ -60,7 +77,7 @@ function ClientList({ slug }: { slug: string }) {
           onChange={(e) => setQ(e.target.value)}
         />
         <p aria-live="polite" className="text-xs text-muted">
-          {searching ? "Buscando…" : !error && `${count} ${count === 1 ? "resultado" : "resultados"}`}
+          {searching ? "Buscando…" : !error && resultLabel}
         </p>
         {isPending && <Skeleton className="h-48" />}
         {error && <FormError message={errorText(error)} />}
