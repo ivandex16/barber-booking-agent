@@ -197,7 +197,7 @@ describe("conversación", () => {
   });
 
   test("mientras espera ✅/❌ no manda el aviso de espera", async () => {
-    const { assistant, sent } = setup(async (_t, ctx) => ((await ctx.confirm(RESUMEN)) ? "ok" : "no"), { slowNoticeMs: 20 });
+    const { assistant, sent } = setup(async (_t, ctx) => ((await ctx.confirm(RESUMEN, "reservarCita")) ? "ok" : "no"), { slowNoticeMs: 20 });
     await assistant.handleText(text("corte"));
     await until(() => sent.length === 1);
     await new Promise((r) => setTimeout(r, 50));
@@ -251,7 +251,7 @@ describe("reiniciar la conversación", () => {
   });
 
   test("con ✅/❌ pendiente, cambiar el nombre no reinicia (no se pierde la confirmación)", async () => {
-    const { assistant, sent, createAgent } = setup(async (_t, ctx) => ((await ctx.confirm(RESUMEN)) ? "Reservado ✅" : "No"));
+    const { assistant, sent, createAgent } = setup(async (_t, ctx) => ((await ctx.confirm(RESUMEN, "reservarCita")) ? "Reservado ✅" : "No"));
     await assistant.handleText(text("corte", FROM, "Mateo"));
     await until(() => sent.length === 1);
     await assistant.handleText(text("sí", FROM, "Ivan"));
@@ -262,7 +262,7 @@ describe("reiniciar la conversación", () => {
 
   test("reset() (botón Limpiar): olvida todo; lo que el agente esperaba cuenta como no y NO se manda al chat", async () => {
     const { assistant, sent, createAgent } = setup(async (t, ctx) =>
-      t === "corte" ? ((await ctx.confirm(RESUMEN)) ? "Reservado" : "No reservé") : "hola",
+      t === "corte" ? ((await ctx.confirm(RESUMEN, "reservarCita")) ? "Reservado" : "No reservé") : "hola",
     );
     await assistant.handleText(text("corte"));
     await until(() => sent.length === 1);
@@ -277,9 +277,49 @@ describe("reiniciar la conversación", () => {
   });
 });
 
+describe("aviso de privacidad", () => {
+  const privacyUrl = "https://reservas.example.invalid/privacidad.html";
+  const ending = `Al confirmar aceptas la política de privacidad: ${privacyUrl}\n\n¿Confirmas?`;
+
+  async function confirmMessage(tool: "reservarCita" | "cancelarCita", summary: string, url?: string) {
+    const { assistant, sent } = setup(async (_t, ctx) => {
+      await ctx.confirm(summary, tool);
+      return "";
+    }, { privacyUrl: url });
+    await assistant.handleText(text("mi cita"));
+    await until(() => assistant.hasPending(FROM));
+    await assistant.handleButton(button(CONFIRM_BUTTONS.no.id));
+    await assistant.whenIdle(FROM);
+    expect(sent[0]!.kind).toBe("buttons");
+    return sent[0]!.body;
+  }
+
+  test("al reservar incluye el enlace antes de la pregunta final", async () => {
+    const body = await confirmMessage("reservarCita", RESUMEN, privacyUrl);
+    expect(body.endsWith(ending)).toBe(true);
+  });
+
+  test("al cancelar omite el aviso aunque haya enlace", async () => {
+    const body = await confirmMessage("cancelarCita", "Vas a CANCELAR esta cita:\n  A001", privacyUrl);
+    expect(body).toBe("*Vas a CANCELAR esta cita:*\n\nA001\n\n¿Confirmas?");
+  });
+
+  test("sin enlace la reserva conserva el formato anterior", async () => {
+    const body = await confirmMessage("reservarCita", RESUMEN);
+    expect(body).toBe("*Vas a RESERVAR esta cita:*\n\nBarbero:  Carlos\nServicio: Corte (30 min)\n\n¿Confirmas?");
+  });
+
+  test("si el resumen es largo, recorta solo el resumen", async () => {
+    const body = await confirmMessage("reservarCita", RESUMEN + "x".repeat(2000), privacyUrl);
+    expect(body.length).toBeLessThanOrEqual(1024);
+    expect(body).toContain("Barbero:  Carlos");
+    expect(body.endsWith(ending)).toBe(true);
+  });
+});
+
 describe("confirmación con botones", () => {
   /** El agente quiere reservar: pide confirmación y responde según el resultado. */
-  const reserva = async (_t: string, ctx: AgentContext) => ((await ctx.confirm(RESUMEN)) ? "Reservado ✅" : "No reservé nada");
+  const reserva = async (_t: string, ctx: AgentContext) => ((await ctx.confirm(RESUMEN, "reservarCita")) ? "Reservado ✅" : "No reservé nada");
 
   test("manda el resumen con botones ✅ / ❌ y espera; ✅ → el agente sigue con 'sí'", async () => {
     const { assistant, sent } = setup(reserva);
@@ -436,7 +476,7 @@ describe("ofrecer la página de reservas", () => {
   });
 
   test("si en el primer turno ya se está confirmando una reserva, NO se ofrece la página", async () => {
-    const { assistant, sent, links } = setupLink(async (_t, ctx) => ((await ctx.confirm(RESUMEN)) ? "Reservado" : "No"));
+    const { assistant, sent, links } = setupLink(async (_t, ctx) => ((await ctx.confirm(RESUMEN, "reservarCita")) ? "Reservado" : "No"));
     await assistant.handleText(text("corte con Carlos mañana a las 10"));
     await until(() => sent.length === 1);
     await assistant.handleButton(button(CONFIRM_BUTTONS.yes.id));
@@ -486,7 +526,7 @@ describe("ofrecer la página de reservas", () => {
   });
 
   test("hasPending: true solo mientras espera ✅/❌", async () => {
-    const { assistant, sent } = setupLink(async (_t, ctx) => ((await ctx.confirm(RESUMEN)) ? "ok" : "no"));
+    const { assistant, sent } = setupLink(async (_t, ctx) => ((await ctx.confirm(RESUMEN, "reservarCita")) ? "ok" : "no"));
     expect(assistant.hasPending(FROM)).toBe(false);
     await assistant.handleText(text("corte"));
     await until(() => sent.length === 1);

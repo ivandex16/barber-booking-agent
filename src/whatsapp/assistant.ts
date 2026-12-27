@@ -62,6 +62,8 @@ export interface AssistantDeps {
   catalog?: () => Promise<string>;
   /** Manda el botón "Reservar cita" (createBookingLinkSender del bot). Sin esto no se ofrece la página. */
   sendBookingLink?: BookingLinkSender;
+  /** Enlace a la política que se muestra al confirmar una reserva por chat. */
+  privacyUrl?: string;
   /** Tarjeta/confirmación de A5–A6 cuando el agente reserva. */
   onBooked?: (appointment: AppointmentView) => Promise<void>;
   /** Conversación sin mensajes por más de esto → se olvida (por defecto 30 min). */
@@ -120,10 +122,13 @@ export function toWhatsAppText(text: string): string {
 }
 
 /** Resumen del agente ("Vas a RESERVAR…") → cuerpo de los botones (máx. 1024). */
-function confirmBody(summary: string): string {
+function confirmBody(summary: string, tool: ToolName, privacyUrl?: string): string {
   const lines = summary.split("\n").map((l) => l.trim());
   const [title, ...rest] = lines;
-  return `*${title}*\n\n${rest.join("\n")}\n\n¿Confirmas?`.slice(0, 1024);
+  const details = `*${title}*\n\n${rest.join("\n")}`;
+  const notice = tool === "reservarCita" && privacyUrl ? `Al confirmar aceptas la política de privacidad: ${privacyUrl}\n\n` : "";
+  const ending = `\n\n${notice}¿Confirmas?`;
+  return details.slice(0, 1024 - ending.length) + ending;
 }
 
 /** Catálogo en texto para el prompt, desde el resultado de listarBarberosYServicios. */
@@ -231,9 +236,13 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
       linkOffered: false,
       turn: { askedConfirm: false, booked: false, linkRequested: false },
     };
-    const confirm: ConfirmFn = async (summary) => {
+    const confirm: ConfirmFn = async (summary, tool) => {
       conv.turn.askedConfirm = true;
-      await deps.wa.sendButtons({ to: msg.from, body: confirmBody(summary), buttons: [CONFIRM_BUTTONS.yes, CONFIRM_BUTTONS.no] });
+      await deps.wa.sendButtons({
+        to: msg.from,
+        body: confirmBody(summary, tool, deps.privacyUrl),
+        buttons: [CONFIRM_BUTTONS.yes, CONFIRM_BUTTONS.no],
+      });
       return new Promise<boolean>((resolve) => {
         const timer = setTimeout(() => settle(conv, false, "sin respuesta"), confirmTimeout);
         conv.pending = { resolve, timer };
