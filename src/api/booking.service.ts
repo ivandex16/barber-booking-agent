@@ -398,6 +398,7 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
+    clientId: a.clientId,
     id: a.id,
     barberId: a.barberId,
     barberName: a.barberName,

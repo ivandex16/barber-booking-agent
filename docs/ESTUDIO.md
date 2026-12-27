@@ -1337,3 +1337,11 @@ RLS limita qué fichas puede ver la barbería. La clave foránea `(shop_id, clie
 En `insertAppointment`, el registro de autorización comparte la transacción de la cita. Si falla la reserva, el cambio se revierte. La condición `consent_at IS NULL` conserva la primera autorización cuando el cliente vuelve.
 
 En `deleteOldDemoData`, borrar una cita antigua no basta para decidir si se puede eliminar la ficha de la demo. Después del borrado, `NOT EXISTS` comprueba si queda alguna cita con el mismo `shop_id` y `client_id`. Una sola cita reciente conserva la ficha. El filtro por prefijo protege las fichas ajenas a la demo incluso cuando no tienen citas.
+
+## 58. Última visita y total de visitas en una consulta
+
+En `searchClients` de `src/api/db.ts`, `LEFT JOIN LATERAL` permite que la consulta de citas use la barbería y el id de cada ficha. Se conserva la ficha aunque nunca haya tenido visitas. Dentro de la consulta, `count(*) OVER ()` cuenta las visitas antes de que `LIMIT 1` elija la más reciente.
+
+Por ejemplo, con 55 citas pasadas, una cancelada y una marcada «No vino», hay 53 visitas. El detalle muestra las 50 citas pasadas más recientes, incluidas las canceladas y las ausencias. Por eso contar las filas visibles daría un resultado incorrecto.
+
+Al buscar nombres, se separan las letras de las tildes con NFD. Los parámetros SQL separan los datos de la consulta. Además hay que escapar `%`, `_` y la barra invertida para que `LIKE` los busque literalmente.

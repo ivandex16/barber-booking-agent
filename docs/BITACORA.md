@@ -1296,6 +1296,14 @@ Hecha por Codex y revisada por Claude.
 - `src/api/privacy.ts` reúne la versión de la política y los canales de autorización sin importar otros módulos. Así `db.ts` ya no depende de `retention.ts`.
 - Pasaron TypeScript, la compilación y Jest (509/509 pruebas, 39 archivos). Sin cambios en Neon. Pendientes la validación legal y el despliegue coordinado de la migración y el código de borrado.
 
+## 2026-12-27 · R1, parte 4: API de clientes (rama `feat/r1-clientes-api`)
+
+Hecha por Codex y revisada por Claude.
+- `panel.routes.ts` y `clients.service.ts` permiten buscar, consultar, crear y corregir fichas a dueños y empleados. La búsqueda usa POST para mantener nombres y celulares fuera de la URL. Las consultas pasan por `withShop`.
+- `contract.ts` valida el día y el mes, incluida la fecha del 29 de febrero. Crear exige autorización. Al corregir, registrar el cumpleaños requiere autorización previa o concedida en ese momento. Se conserva la primera y el celular queda fijo.
+- La restricción única de la parte 3 resuelve las altas simultáneas. La API responde 409 a la duplicada. Las acciones `client.create` y `client.update` llevan el id de la ficha en `target`.
+- Pasaron los tipos y las compilaciones de raíz y web, y Jest (518/518 pruebas, 40 archivos) en `r1_clientes_api_codex_test`. En la primera ejecución, una prueba de confirmación de WhatsApp superó los cinco segundos. Pasó al repetir la suite completa con el mismo límite. Vite avisó que el archivo JavaScript principal minificado pesa 624,93 kB. Sin nuevas migraciones ni cambios en Neon.
+
 ## Pendientes técnicos (deuda)
 
 
