@@ -70,6 +70,10 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 ### 2. Aviso en WhatsApp
 - `src/whatsapp/assistant.ts`: "Al confirmar aceptas la política de privacidad", con el enlace, en el mensaje que pide confirmar la reserva (✅/❌). Quien reserva por chat no pasa por la web.
 - **Pruebas:** `tests/whatsapp.assistant.test.ts`: el aviso sale al reservar y no al cancelar.
+- **Estado (26 dic 2026):** implementado en `feat/r1-privacidad-whatsapp`, pendiente de revisión.
+  - **Qué cambió:** `ConfirmFn` recibe la herramienta. Solo al reservar con `privacyUrl` se muestra el aviso con el enlace a `/privacidad.html` del dominio de reservas. El límite de 1024 recorta solo el resumen y conserva el aviso y «¿Confirmas?».
+  - **Comprobado:** `npx tsc --noEmit`, `npm run build` y `npm test` (489/489, Postgres temporal aislado con Docker Compose). En `/dev/whatsapp`, con Gemini simulado, se confirmó una reserva con aviso y se canceló la misma cita sin aviso.
+  - **Qué falta:** revisión de Claude, registro de la autorización en la parte 3 y validación legal antes de usar datos reales.
 
 ### 3. Tabla de clientes, autorización y borrado
 - `db/20-clients.sql`, aditiva:

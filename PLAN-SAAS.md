@@ -136,3 +136,7 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 | SEC-08 | Medio | Retención de celulares (`whatsapp_inbound`) y Ley 1581 | ✅ PR #64 (validar plazos con un especialista) |
 | SEC-09 | Bajo | Dependencias: `npm audit`, Dependabot, imágenes fijadas | ✅ PR #63 (Dependabot se activa al llegar a `main`) |
 | SEC-10 | Bajo | Endurecimientos menores (verify token, `sslmode=verify-full`, sesiones) | ✅ PR #70, #71, #72, #74; probado en el SaaS (falta en la demo) |
+
+## 6. Clientes e historial
+
+[R1, parte 2](docs/PLAN-R1.md) · 26 dic 2026. Aviso de privacidad en la confirmación de reservas por WhatsApp implementado y probado en el simulador. Revisado por Claude. La parte 3 registrará la autorización. Falta la validación legal antes de usar datos reales.

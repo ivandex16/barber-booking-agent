@@ -25,7 +25,7 @@ class GeminiTimeoutError extends Error {
 }
 
 /** Muestra el resumen al usuario y devuelve true solo si confirma. La implementa el CLI. */
-export type ConfirmFn = (summary: string) => Promise<boolean>;
+export type ConfirmFn = (summary: string, tool: ToolName) => Promise<boolean>;
 /** Recibe una línea de log (herramientas, validación, tiempos, tokens). */
 export type LogFn = (line: string) => void;
 
@@ -328,7 +328,7 @@ export class BookingAgent {
 
     const shopId = this.options.shopId ?? (await defaultShopId());
     if (REQUIRES_CONFIRMATION.has(v.name)) {
-      const ok = await this.confirm(await buildConfirmationSummary(shopId, v.name, args));
+      const ok = await this.confirm(await buildConfirmationSummary(shopId, v.name, args), v.name);
       if (!ok) {
         this.log(`${v.name} -> cancelada por el usuario`);
         return { cancelled_by_user: true };

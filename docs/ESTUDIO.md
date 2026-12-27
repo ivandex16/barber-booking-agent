@@ -1321,3 +1321,9 @@ CREATE POLICY shop_isolation ON barbers
 **Orden al desplegar.** Primero la columna, después el código que la lee.
 
 **Pregunta de entrevista.** *"¿Basta con que la cookie venza en el navegador?"* → No: el plazo lo tiene que hacer cumplir el servidor.
+
+## 56. Cómo conservar el final de un mensaje con límite de longitud
+
+En `src/whatsapp/assistant.ts`, `confirmBody` prepara primero el final del mensaje según la herramienta. Para una reserva con enlace incluye el aviso y «¿Confirmas?». Para una cancelación solo incluye la pregunta.
+
+Si el final ocupa 120 caracteres, quedan 904 de los 1024 para el resumen. Recortar el resumen antes de unir las dos partes evita perder el enlace o la pregunta. La prueba con un resumen largo comprueba tanto el límite como el texto final.

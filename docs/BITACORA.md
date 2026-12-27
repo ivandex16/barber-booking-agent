@@ -1278,6 +1278,13 @@ Hecha por Antigravity y revisada por Claude.
 - Comprobado: `tests/retention.test.ts`, `typecheck` y `build` de `web/`; paso 4 en móvil y escritorio con los cinco temas.
 - Para el especialista: la política no dice que las fichas se arman también con citas anteriores.
 
+## 2026-12-26 · R1, parte 2: aviso en WhatsApp (rama `feat/r1-privacidad-whatsapp`)
+
+Hecha por Codex y revisada por Claude.
+- Quien reserva por chat ve la política antes de confirmar. El agente pasa la herramienta al asistente para distinguir la reserva de la cancelación. El enlace usa el dominio de reservas.
+- `tests/whatsapp.assistant.test.ts` cubre reserva, cancelación, ausencia de enlace y resumen largo. Pasaron las 489 pruebas, la comprobación de tipos y la compilación.
+- En el simulador con Gemini simulado y Postgres temporal se verificaron los dos mensajes y los estados de la cita. La parte 3 registrará la autorización.
+
 ## Pendientes técnicos (deuda)
 
 

@@ -194,6 +194,7 @@ export function createShopRuntimes(options: {
       ? createWhatsAppAssistant({
           wa,
           onBooked: notify,
+          privacyUrl: `${webUrl.replace(/\/$/, "")}/privacidad.html`,
           sendBookingLink: createBookingLinkSender({ wa, ...botDeps }),
           findAppointment: (id) => findAppointment(shopId, id),
           catalog: async () => catalogForPrompt((await listarBarberosYServicios(shopId)).data),
