@@ -82,6 +82,18 @@ export function ReviewStep({
           <PrimaryButton loading={submitting} disabled={unavailable} onClick={onConfirm}>
             {submitting ? "Reservando…" : "¡Confirmar cita!"}
           </PrimaryButton>
+          <p className="text-center text-xs text-muted">
+            Al confirmar aceptas la{" "}
+            <a
+              href="/privacidad.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-accent underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-text"
+            >
+              política de privacidad
+            </a>
+            .
+          </p>
           {wa && <p className="text-center text-xs text-muted">Si necesitas moverla, escríbenos por WhatsApp.</p>}
         </div>
       }

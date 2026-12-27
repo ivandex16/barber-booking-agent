@@ -1270,6 +1270,14 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 
 `docs/PLAN-R1.md`: ocho partes con su PR, pruebas, migraciones (`db/20-clients.sql`, `db/21-walk-in.sql`) y agente. Decisiones: dueño y empleado editan fichas, cumpleaños sin año, y la autorización de datos se anota con fecha, canal y versión de la política. Las fichas creadas desde citas anteriores quedan sin autorización hasta la siguiente reserva. **Pendiente:** que un especialista en Ley 1581 lo valide antes de tener clientes reales.
 
+## 2026-12-26 · R1, parte 1: política de privacidad y aviso en la web (rama `feat/r1-privacidad-web`)
+
+Hecha por Antigravity y revisada por Claude.
+- `web/public/privacidad.html`: ficha del cliente (nombre, celular, cumpleaños con día y mes), historial, cómo se autoriza (al confirmar en la web o en WhatsApp, o diciéndolo en el local) y que el borrado elimina la ficha. Fecha: 26 de diciembre de 2026, que será `PRIVACY_VERSION` en la parte 3.
+- `ReviewStep.tsx`: "Al confirmar aceptas la política de privacidad" debajo del botón, con enlace en otra pestaña.
+- Comprobado: `tests/retention.test.ts`, `typecheck` y `build` de `web/`; paso 4 en móvil y escritorio con los cinco temas.
+- Para el especialista: la política no dice que las fichas se arman también con citas anteriores.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1280,3 +1288,4 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 - `DATABASE_URL` de **la demo** con `sslmode=require` (el SaaS ya usa `verify-full`): `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
+- Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
