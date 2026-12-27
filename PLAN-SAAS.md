@@ -141,4 +141,6 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 
 [R1, parte 2](docs/PLAN-R1.md) · 26 dic 2026. Aviso de privacidad en la confirmación de reservas por WhatsApp implementado y probado en el simulador. Revisado por Claude.
 
-[R1, parte 3](docs/PLAN-R1.md) · 27 dic 2026. Fichas por barbería, autorización en web y WhatsApp y borrado verificados en Postgres local. En una copia local con 42 citas ficticias de dos barberías, la migración creó 10 fichas y enlazó 36 citas. Las 6 anonimizadas quedaron sin enlace. Ninguna ficha recibió autorización retroactiva. Parte revisada por Claude. La limpieza de la demo también elimina las fichas 399… sin citas. Pendientes la validación legal y la migración de Neon `develop` con permiso. Sigue la API de fichas (parte 4).
+[R1, parte 3](docs/PLAN-R1.md) · 27 dic 2026. Fichas por barbería, autorización en web y WhatsApp y borrado verificados en Postgres local. En una copia local con 42 citas ficticias de dos barberías, la migración creó 10 fichas y enlazó 36 citas. Las 6 anonimizadas quedaron sin enlace. Ninguna ficha recibió autorización retroactiva. Parte revisada por Claude. La limpieza de la demo también elimina las fichas 399… sin citas. Pendientes la validación legal y la migración de Neon `develop` con permiso.
+
+[R1, parte 4](docs/PLAN-R1.md) · 27 dic 2026. API de búsqueda, detalle, alta y corrección de fichas implementada para dueños y empleados y probada en Postgres local. Usa la migración 20 de la parte 3. Revisada por Claude. Sigue la consulta del historial en el panel (parte 5).

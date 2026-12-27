@@ -8,6 +8,12 @@
 //   POST /panel/api/shops/:slug/appointments/:id/cancel     cancelar
 //   POST /panel/api/shops/:slug/appointments/:id/no-show    "no vino"
 //
+// Clientes (R1, dueño y empleado):
+//   POST  …/clients/search          buscar por nombre o celular
+//   GET   …/clients/:clientId       ficha, próximas citas e historial
+//   POST  …/clients                 crear con autorización
+//   PATCH …/clients/:clientId       corregir nombre, cumpleaños o registrar autorización
+//
 // Barberos (fase 4, solo el rol owner):
 //   GET    …/barbers                               todos, con horario, ausencias y citas por delante
 //   POST   …/barbers                               nuevo (id generado del nombre)
@@ -46,6 +52,8 @@ import type { OwnerShop, OwnerView } from "./auth.service";
 import { audit } from "./audit";
 import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
+import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
+import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
@@ -86,7 +94,7 @@ async function done<T>(req: Request, res: Response, result: Result<T>, action: s
   send(res, result, okStatus);
 }
 
-/** Solo el dueño (rol owner) cambia barberos y horarios; un empleado (staff) solo ve y agenda. */
+/** Solo el dueño (rol owner) cambia barberos y horarios; un empleado (staff) también gestiona clientes. */
 function requireOwnerRole(_req: Request, res: Response, next: NextFunction) {
   if ((res.locals.shop as OwnerShop).role !== "owner") {
     res.status(403).json({ error: "FORBIDDEN", message: "Solo el dueño puede cambiar barberos y horarios." });
@@ -131,6 +139,34 @@ export function createPanelRouter(): Router {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
     await done(req, res, await marcarNoVino(shopIdOf(res), args.appointmentId), "appointment.no_show", args.appointmentId);
+  });
+
+  // --- Clientes (R1) ----------------------------------------------------------------------
+  const ClientParams = z.object({ clientId: z.uuid() });
+
+  router.post(`${base}/clients/search`, ...guard, async (req, res) => {
+    const body = parse(ClientSearchBody, req.body, res);
+    if (!body) return;
+    res.json(await buscarClientes(shopIdOf(res), body.q));
+  });
+
+  router.get(`${base}/clients/:clientId`, ...guard, async (req, res) => {
+    const p = parse(ClientParams, req.params, res);
+    if (!p) return;
+    send(res, await detalleCliente(shopIdOf(res), p.clientId));
+  });
+
+  router.post(`${base}/clients`, ...guard, async (req, res) => {
+    const body = parse(NewClientBody, req.body, res);
+    if (!body) return;
+    await done(req, res, await crearCliente(shopIdOf(res), body), "client.create", undefined, 201);
+  });
+
+  router.patch(`${base}/clients/:clientId`, ...guard, async (req, res) => {
+    const p = parse(ClientParams, req.params, res);
+    const body = p && parse(UpdateClientBody, req.body, res);
+    if (!p || !body) return;
+    await done(req, res, await actualizarCliente(shopIdOf(res), p.clientId, body), "client.update", p.clientId);
   });
 
   // --- Barberos (fase 4) -----------------------------------------------------------------

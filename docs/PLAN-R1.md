@@ -116,6 +116,11 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 - Crear y corregir quedan en el registro de acciones solo con el id de la ficha.
 - El agente de WhatsApp y el MCP no reciben acceso a las fichas.
 - **Pruebas** (`tests/clients.test.ts`, `tests/panel.test.ts`): sin sesión y con barbería ajena, rechazado; búsqueda con tildes y con `%` o `_`; historial con canceladas y "No vino"; fecha imposible (31 de febrero); celular repetido; respuestas contra el contrato; el registro no contiene nombre ni celular.
+- **Estado (27 dic 2026):** implementada en `feat/r1-clientes-api` y revisada por Claude.
+  - **Qué cambió:** dueño y empleado pueden buscar, consultar, crear y corregir fichas de su barbería. La búsqueda admite nombres sin tildes o fragmentos de celular. Ordena por la fecha de inicio de la cita más reciente o, si no hay citas, por la creación de la ficha. Devuelve hasta 20 resultados.
+  - El detalle separa próximas citas activas e historial de las últimas 50 citas pasadas. Las visitas cuentan todas las citas pasadas con estado `booked`. Las citas del panel incluyen `clientId`. Al editar se conserva la primera autorización y el registro de acciones solo usa el id como destino.
+  - **Comprobado:** tipos y compilación de raíz y web. Jest (518/518 pruebas, 40 archivos) en Postgres local aislado, incluida la concurrencia, los permisos por barbería y las respuestas contra el contrato.
+  - **Qué falta:** revisión de Claude y las pantallas de consulta y edición (partes 5 y 6). Sigue pendiente la validación legal antes de usar datos reales.
 
 ### 5. Panel: buscar y ver historial
 - `ClientsPage.tsx` (lista y buscador) y `ClientPage.tsx` (ficha e historial), en `web/src/panel/`; rutas `/panel/$slug/clientes` y `/panel/$slug/clientes/$clientId`.

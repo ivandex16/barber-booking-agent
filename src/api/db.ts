@@ -9,6 +9,7 @@
 // Postgres igual solo devuelve las filas de esa barbería.
 
 import pg from 'pg';
+import type { NewClientBody, UpdateClientBody } from './contract';
 import { PRIVACY_VERSION, type ConsentSource } from './privacy';
 
 const { Pool } = pg;
@@ -59,6 +60,7 @@ export type AppointmentStatus = 'booked' | 'cancelled' | 'no_show';
 /** Una cita con el nombre del barbero y los datos del servicio (viene de un JOIN). */
 export interface Appointment {
   id: string;
+  clientId: string | null;
   barberId: string;
   barberName: string;
   /** Foto del barbero (para la tarjeta de WhatsApp). */
@@ -252,6 +254,7 @@ const APPOINTMENT_SELECT = `
          a.service_id   AS "serviceId",
          s.name         AS "serviceName",
          a.price_cop    AS "priceCOP",
+         a.client_id    AS "clientId",
          a.client_name  AS "clientName",
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
@@ -262,6 +265,123 @@ const APPOINTMENT_SELECT = `
   JOIN services s ON s.shop_id = a.shop_id AND s.id = a.service_id`;
 
 const fromAppointments = APPOINTMENT_SELECT.replace('%SOURCE%', 'appointments');
+
+// ---------------------------------------------------------------------------
+// Clientes (R1)
+// ---------------------------------------------------------------------------
+
+interface ClientSearchRow {
+  id: string;
+  name: string;
+  phone: string;
+  hasConsent: boolean;
+  visits: number;
+  lastStart: Date | null;
+  barberName: string | null;
+  serviceName: string | null;
+}
+
+export async function searchClients(shopId: string, q: string, now: Date): Promise<ClientSearchRow[]> {
+  // LIKE debe buscar los caracteres que escribió el usuario, incluso %, _ y la barra invertida.
+  const text = q.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const pattern = '%' + text.replace(/[\\%_]/g, '\\$&') + '%';
+  const field = /^\d+$/.test(q.trim())
+    ? 'c.phone'
+    : `lower(regexp_replace(normalize(c.name, NFD) COLLATE "C", '[\u0300-\u036f]', '', 'g'))`;
+
+  return withShop(shopId, async (db) => {
+    // Ordenar por la última cita de cualquier estado. Solo las pasadas y booked cuentan como visitas.
+    const { rows } = await db.query<ClientSearchRow>(
+      `SELECT c.id, c.name, c.phone, c.consent_at IS NOT NULL AS "hasConsent",
+              coalesce(v.visits, 0) AS visits, v.start_at AS "lastStart",
+              b.name AS "barberName", s.name AS "serviceName"
+       FROM clients c
+       LEFT JOIN LATERAL (
+         SELECT a.start_at, a.barber_id, a.service_id, (count(*) OVER ())::int AS visits
+         FROM appointments a
+         WHERE a.shop_id = c.shop_id AND a.client_id = c.id AND a.status = 'booked' AND a.start_at < $2
+         ORDER BY a.start_at DESC, a.id DESC LIMIT 1
+       ) v ON true
+       LEFT JOIN barbers b ON b.shop_id = c.shop_id AND b.id = v.barber_id
+       LEFT JOIN services s ON s.shop_id = c.shop_id AND s.id = v.service_id
+       WHERE c.shop_id = $1 AND ($3::text IS NULL OR ${field} LIKE $3 ESCAPE '\\')
+       ORDER BY coalesce((SELECT max(a.start_at) FROM appointments a
+                          WHERE a.shop_id = c.shop_id AND a.client_id = c.id), c.created_at) DESC, c.id
+       LIMIT 20`,
+      [shopId, now, text ? pattern : null],
+    );
+    return rows;
+  });
+}
+
+interface ClientRow {
+  id: string;
+  name: string;
+  phone: string;
+  birthDay: number | null;
+  birthMonth: number | null;
+  consentAt: Date | null;
+  consentSource: ConsentSource | null;
+  createdAt: Date;
+  visits: number;
+}
+
+export async function findClient(shopId: string, id: string, now: Date): Promise<ClientRow | undefined> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<ClientRow>(
+      `SELECT c.id, c.name, c.phone, c.birth_day AS "birthDay", c.birth_month AS "birthMonth",
+              c.consent_at AS "consentAt", c.consent_source AS "consentSource", c.created_at AS "createdAt",
+              (SELECT count(*)::int FROM appointments a WHERE a.shop_id = c.shop_id AND a.client_id = c.id
+                 AND a.status = 'booked' AND a.start_at < $3) AS visits
+       FROM clients c WHERE c.shop_id = $1 AND c.id = $2`,
+      [shopId, id, now],
+    );
+    return rows[0];
+  });
+}
+
+export async function clientAppointments(shopId: string, id: string, now: Date) {
+  return withShop(shopId, async (db) => {
+    const sql = `${fromAppointments} WHERE a.shop_id = $1 AND a.client_id = $2`;
+    const params = [shopId, id, now];
+    const upcoming = await db.query<Appointment>(
+      `${sql} AND a.status = 'booked' AND a.start_at >= $3 ORDER BY a.start_at, a.id`, params,
+    );
+    const history = await db.query<Appointment>(
+      `${sql} AND a.start_at < $3 ORDER BY a.start_at DESC, a.id DESC LIMIT 50`, params,
+    );
+    return { upcoming: upcoming.rows, history: history.rows };
+  });
+}
+
+export async function insertClient(shopId: string, input: NewClientBody): Promise<string> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO clients (shop_id, name, phone, birth_day, birth_month, consent_at, consent_source, consent_version)
+       VALUES ($1, $2, $3, $4, $5, now(), 'panel', $6) RETURNING id`,
+      [shopId, input.name, input.phone, input.birthday?.day, input.birthday?.month, PRIVACY_VERSION],
+    );
+    return rows[0]!.id;
+  });
+}
+
+export async function updateClient(shopId: string, id: string, input: UpdateClientBody): Promise<boolean> {
+  return withShop(shopId, async (db) => {
+    // Omitir birthday conserva el dato. Enviar null borra día y mes.
+    const result = await db.query(
+      `UPDATE clients SET name = coalesce($3, name),
+         birth_day = CASE WHEN $4 THEN $5 ELSE birth_day END,
+         birth_month = CASE WHEN $4 THEN $6 ELSE birth_month END,
+         consent_at = CASE WHEN $7 AND consent_at IS NULL THEN now() ELSE consent_at END,
+         consent_source = CASE WHEN $7 AND consent_at IS NULL THEN 'panel' ELSE consent_source END,
+         consent_version = CASE WHEN $7 AND consent_at IS NULL THEN $8 ELSE consent_version END
+       WHERE shop_id = $1 AND id = $2`,
+      [shopId, id, input.name, input.birthday !== undefined, input.birthday?.day, input.birthday?.month,
+       input.consent === true, PRIVACY_VERSION],
+    );
+    return result.rowCount === 1;
+  });
+}
 
 export async function findAppointment(shopId: string, id: string): Promise<Appointment | undefined> {
   return withShop(shopId, async (db) => {
@@ -618,9 +738,8 @@ export async function insertAppointment(
       // En la misma transacción, solo la primera autorización de la ficha que eligió el trigger.
       await db.query(
         `UPDATE clients SET consent_at = now(), consent_source = $3, consent_version = $4
-         WHERE shop_id = $1 AND consent_at IS NULL
-           AND id = (SELECT client_id FROM appointments WHERE shop_id = $1 AND id = $2)`,
-        [input.shopId, appointment.id, input.consentSource, PRIVACY_VERSION],
+         WHERE shop_id = $1 AND consent_at IS NULL AND id = $2`,
+        [input.shopId, appointment.clientId, input.consentSource, PRIVACY_VERSION],
       );
     }
     return appointment;

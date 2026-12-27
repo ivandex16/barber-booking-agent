@@ -239,6 +239,7 @@ export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
 
 /** Una cita en la agenda: con ids (para las acciones) además de los nombres. */
 export const PanelAppointment = z.object({
+  clientId: z.uuid().nullable(),
   id: z.string().regex(/^A\d+$/),
   barberId: z.string(),
   barberName: z.string(),
@@ -252,6 +253,65 @@ export const PanelAppointment = z.object({
   status: AppointmentStatus,
 });
 export type PanelAppointment = z.infer<typeof PanelAppointment>;
+
+// ---------------------------------------------------------------------------
+// Clientes (R1). Solo para el panel de la barbería.
+// ---------------------------------------------------------------------------
+
+export const Birthday = z
+  .object({ day: z.int().min(1).max(31), month: z.int().min(1).max(12) })
+  // El año 2000 es bisiesto. El día cero del mes siguiente es el último del mes pedido.
+  .refine(({ day, month }) => day <= new Date(Date.UTC(2000, month, 0)).getUTCDate(), "El día no existe en ese mes.");
+export type Birthday = z.infer<typeof Birthday>;
+
+export const ClientConsent = z.object({
+  at: z.iso.datetime({ offset: true }),
+  source: z.enum(["web", "whatsapp", "panel"]),
+}).nullable();
+export type ClientConsent = z.infer<typeof ClientConsent>;
+
+const ClientBase = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phone: ReservarCitaArgs.shape.clientPhone,
+  visits: z.int().nonnegative(),
+});
+
+export const ClientSummary = ClientBase.extend({
+  hasConsent: z.boolean(),
+  lastVisit: z.object({ start: BogotaDateTime, barberName: z.string(), serviceName: z.string() }).nullable(),
+});
+export type ClientSummary = z.infer<typeof ClientSummary>;
+
+export const ClientDetail = ClientBase.extend({
+  birthday: Birthday.nullable(),
+  consent: ClientConsent,
+  createdAt: z.iso.datetime({ offset: true }),
+  upcoming: z.array(PanelAppointment),
+  history: z.array(PanelAppointment).max(50),
+});
+export type ClientDetail = z.infer<typeof ClientDetail>;
+
+export const ClientSearchBody = z.object({ q: z.string().trim().max(60).optional() });
+export type ClientSearchBody = z.infer<typeof ClientSearchBody>;
+
+const ClientName = z.string().trim().min(2).max(60);
+export const NewClientBody = z.object({
+  name: ClientName,
+  phone: ClientBase.shape.phone,
+  birthday: Birthday.optional(),
+  consent: z.literal(true),
+});
+export type NewClientBody = z.infer<typeof NewClientBody>;
+
+export const UpdateClientBody = z
+  .object({
+    name: ClientName.optional(),
+    birthday: Birthday.nullable().optional(),
+    consent: z.literal(true).optional(),
+  })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), "Indica al menos un cambio.");
+export type UpdateClientBody = z.infer<typeof UpdateClientBody>;
 
 // ---------------------------------------------------------------------------
 // Horarios y ausencias de los barberos (fase 4 de PLAN-SAAS.md)
