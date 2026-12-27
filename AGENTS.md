@@ -39,10 +39,19 @@ Identifica qué agente eres y sigue solo tu rol, salvo que el usuario te pida ot
 - Puede editar textos, estilos y documentación, si el plan o el usuario se lo asignan.
 - No toca la base de datos, la API, el inicio de sesión ni los permisos.
 
+## Delegación
+Claude coordina: reparte cada parte del plan al agente que corresponda según los roles de arriba, usando la orquestación de Orca, sin que el usuario tenga que elegir.
+- Antes de empezar, muestra el reparto (parte y agente) y espera la aprobación del usuario.
+- Código: Codex. Consultas y cosas menores: Antigravity. Plan y revisión: Claude.
+- Solo un agente edita a la vez en la misma carpeta.
+- Codex y Antigravity no delegan.
+- Claude revisa lo que entregan y lo muestra antes de pasar a la siguiente parte.
+- Los agentes delegados cumplen los mismos permisos; delegar no autoriza commit, push ni cambios en la base.
+- Si un agente no está disponible o no le queda cupo, avisa; no lo reemplaces sin preguntar.
+
 ## Reglas para todos
 - Responde en español.
 - Solo un agente edita a la vez en la misma carpeta.
-- No delegues en otros agentes si el usuario no lo pide.
 - Haz cambios pequeños y respeta el estilo existente.
 - No muestres ni guardes claves, contraseñas o tokens.
 - No digas que algo funciona sin haberlo comprobado.
@@ -52,7 +61,7 @@ Identifica qué agente eres y sigue solo tu rol, salvo que el usuario te pida ot
 - Borrar archivos o datos.
 - Instalar o actualizar dependencias.
 - Cambiar la base de datos.
-- Hacer push o publicar. El commit en tu rama no necesita permiso.
+- Hacer commit, push o publicar.
 
 ## Al terminar
 - Actualiza `docs/BITACORA.md`, `docs/ESTUDIO.md` y `PLAN-SAAS.md`, como pide `CLAUDE.md`.
