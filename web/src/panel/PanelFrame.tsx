@@ -1,10 +1,10 @@
 // Marco de las páginas del panel de una barbería: revisa la sesión y que la barbería sea tuya.
 //   - Computador (lg+): menú lateral fijo (marca, barbería, secciones, usuario y salir).
 //   - Celular: barra arriba (barbería y usuario) y pestañas abajo (Inicio, Agenda, Barberos, Más).
-// Diseño: design/stitch (Stitch). Las secciones de fases futuras (Servicios, Clientes, Ajustes) se agregan cuando existan.
+//   - Más reúne Clientes, Servicios y Ajustes. En computador todas las secciones van en el menú lateral.
 
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, ChevronRight, ChevronsUpDown, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, ChevronsUpDown, Contact, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
@@ -13,11 +13,12 @@ import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
 export type PanelShop = OwnerResponse["shops"][number];
-export type Section = "inicio" | "agenda" | "barberos" | "servicios" | "ajustes";
+export type Section = "inicio" | "agenda" | "clientes" | "barberos" | "servicios" | "ajustes";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
   { id: "inicio", label: "Inicio", icon: LayoutDashboard },
   { id: "agenda", label: "Agenda", icon: CalendarDays },
+  { id: "clientes", label: "Clientes", icon: Contact },
   { id: "barberos", label: "Barberos", icon: Users },
   { id: "servicios", label: "Servicios", icon: Scissors },
   { id: "ajustes", label: "Ajustes", icon: Settings },
@@ -32,6 +33,7 @@ function SectionLink({ slug, id, className, children, current }: { slug: string;
   const common = { className, "aria-current": current ? ("page" as const) : undefined };
   if (id === "inicio") return <Link to="/panel/$slug/inicio" params={{ slug }} {...common}>{children}</Link>;
   if (id === "agenda") return <Link to="/panel/$slug/agenda" params={{ slug }} search={{}} {...common}>{children}</Link>;
+  if (id === "clientes") return <Link to="/panel/$slug/clientes" params={{ slug }} {...common}>{children}</Link>;
   if (id === "servicios") return <Link to="/panel/$slug/servicios" params={{ slug }} {...common}>{children}</Link>;
   if (id === "ajustes") return <Link to="/panel/$slug/ajustes" params={{ slug }} {...common}>{children}</Link>;
   return <Link to="/panel/$slug/barberos" params={{ slug }} {...common}>{children}</Link>;

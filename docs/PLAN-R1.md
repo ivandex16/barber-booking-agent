@@ -128,6 +128,12 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 - Cada visita muestra fecha, servicio, barbero, precio y estado. Componentes de `ui.tsx` y `status.tsx`.
 - Las fichas sin autorización llevan la marca "Sin autorización" (`Badge`).
 - **Comprobar:** `typecheck` y `build`; con la API local, en móvil y escritorio: cargando, sin resultados, cliente sin visitas y error. El panel siempre usa el tema `oro`.
+- **Estado (27 dic 2026):** implementada en `feat/r1-clientes-panel` y revisada por Claude.
+  - La lista busca por nombre o celular y muestra la última visita y el total. La API admite celulares con espacios o guiones. La ficha muestra contacto, cumpleaños, autorización, próximas citas e historial de solo lectura. Los cambios en la agenda actualizan la lista y la ficha.
+  - Pasaron los tipos y la compilación de la raíz y de `web/`, y las 518 pruebas en Postgres local aislado.
+  - En Edge, con la API local y datos ficticios, se revisaron ambas pantallas a 390 × 844 y 1280 × 800. Se probaron búsquedas con tildes y celular con espacios, resultados vacíos, barbería sin fichas, historial, fichas sin visitas o sin autorización, ficha inexistente y nombres largos. Se simuló una carga lenta y errores de la API. En móvil se volvió a Clientes desde «Más». El desbordamiento horizontal fue de 0 px en ambos tamaños.
+  - Falta crear y corregir fichas desde el panel (parte 6). Sigue pendiente la validación legal antes de usar datos reales.
+  - **Para la parte 6 (revisión de Claude):** un id mal formado en la dirección muestra «Revisa los datos del formulario.» en vez de «No encontramos esa ficha». Sin buscar, con más de 20 fichas la lista dice «20 resultados»; debe aclarar que son las 20 más recientes.
 
 ### 6. Panel: crear y corregir ficha
 - `ClientSheet.tsx`: nombre, celular y cumpleaños opcional (día y mes). Casilla "El cliente está de acuerdo en que guardemos sus datos": obligatoria al crear; al corregir una ficha sin autorización, aparece y se necesita para guardar el cumpleaños.

@@ -5,6 +5,10 @@ const copFormatter = new Intl.NumberFormat("es-CO", { style: "currency", currenc
 /** 25000 -> "$25.000" (Intl pone un espacio después de "$"; se quita para que se vea como en la referencia). */
 export const cop = (value: number) => copFormatter.format(value).replace(/\s/g, "");
 
+export const phoneLabel = (phone: string) => phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
+
+export const visitsLabel = (count: number) => `${count} ${count === 1 ? "visita" : "visitas"}`;
+
 /** 50 -> "50 min", 90 -> "1 h 30 min" */
 export function duration(min: number): string {
   if (min < 60) return `${min} min`;

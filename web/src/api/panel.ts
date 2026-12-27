@@ -3,6 +3,8 @@
 
 import {
   AgendaResponse,
+  ClientDetail,
+  ClientSummary,
   ImageResponse,
   WhatsAppStatus,
   type ConnectWhatsAppBody,
@@ -59,6 +61,9 @@ export const panelApi = {
   create: (slug: string, body: PanelBookingBody) => request(PanelAppointment, `${shop(slug)}/appointments`, post(body)),
   cancel: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/cancel`, post()),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
+
+  searchClients: (slug: string, q: string) => request(z.array(ClientSummary), `${shop(slug)}/clients/search`, post({ q })),
+  client: (slug: string, id: string) => request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`),
 
   // Barberos (fase 4). Cambiar horario o agregar una ausencia devuelve las citas que quedan por fuera (conflicts).
   barbers: (slug: string) => request(z.array(PanelBarber), `${shop(slug)}/barbers`),

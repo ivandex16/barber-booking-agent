@@ -1,8 +1,26 @@
 // Piezas visuales del panel. Diseño: Stitch (design/stitch, sistema "FILO BARBER CLUB"):
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
-import { Scissors, X } from "lucide-react";
+import { MessageCircle, Phone, Scissors, X } from "lucide-react";
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+
+const contactAction =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-4 text-sm font-medium hover:border-muted";
+
+export function ContactActions({ phone }: { phone: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <a href={`tel:+57${phone}`} className={contactAction}>
+        <Phone className="size-4 text-accent" aria-hidden="true" />
+        Llamar
+      </a>
+      <a href={`https://wa.me/57${phone}`} target="_blank" rel="noopener noreferrer" className={contactAction}>
+        <MessageCircle className="size-4 text-accent" aria-hidden="true" />
+        WhatsApp
+      </a>
+    </div>
+  );
+}
 
 /** Insignia de la marca: tijeras sobre dorado + nombre. */
 export function Brand({ compact }: { compact?: boolean }) {

@@ -1,17 +1,13 @@
 // Detalle de una cita: datos del cliente (llamar / WhatsApp) y acciones (cancelar, "no vino").
 // En el celular sube desde abajo; en computador es un panel a la derecha.
 
-import { MessageCircle, Phone } from "lucide-react";
 import { useState } from "react";
 import type { PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
-import { cop } from "../format";
+import { cop, phoneLabel } from "../format";
 import { useCancelAppointment, useNoShow } from "./hooks";
 import { StatusBadge } from "./status";
-import { Avatar, Button, Sheet } from "./ui";
-
-const action =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-4 text-sm font-medium hover:border-muted";
+import { Avatar, Button, ContactActions, Sheet } from "./ui";
 
 export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: string; appointment: PanelAppointment; onClose: () => void }) {
   const cancel = useCancelAppointment(slug);
@@ -24,7 +20,7 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
     ["Hora", `${clockLabelWithPeriod(minutesOf(a.start))} – ${clockLabelWithPeriod(minutesOf(a.end))}`],
     ["Servicio", a.serviceName],
     ["Precio", cop(a.priceCOP)],
-    ["Celular", a.clientPhone.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")],
+    ["Celular", phoneLabel(a.clientPhone)],
   ];
 
   return (
@@ -38,16 +34,7 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
       }
       onClose={onClose}
     >
-      <div className="grid grid-cols-2 gap-2">
-        <a href={`tel:+57${a.clientPhone}`} className={action}>
-          <Phone className="size-4 text-accent" aria-hidden="true" />
-          Llamar
-        </a>
-        <a href={`https://wa.me/57${a.clientPhone}`} target="_blank" rel="noopener noreferrer" className={action}>
-          <MessageCircle className="size-4 text-accent" aria-hidden="true" />
-          WhatsApp
-        </a>
-      </div>
+      <ContactActions phone={a.clientPhone} />
 
       <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-border bg-surface-raised p-3">
         <Avatar name={a.barberName} />
