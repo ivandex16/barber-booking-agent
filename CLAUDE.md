@@ -11,9 +11,9 @@ SaaS de reservas para barberías (WhatsApp, web y panel). Node + TypeScript + Ex
 - Decir qué se va a hacer antes de cambiar algo. Archivos con saltos CRLF.
 
 ## Permisos
-**Puede sin preguntar:** leer código, editar archivos en su rama, correr pruebas y el Postgres local, hacer commit.
+**Puede sin preguntar:** leer código, editar archivos en su rama, correr pruebas y el Postgres local.
 
-**Preguntar antes:** subir ramas (`push`), instalar dependencias, aplicar migraciones, cambiar variables de entorno o ajustes de Render, Vercel, Neon o Meta, y borrar archivos o ramas.
+**Preguntar antes:** hacer commit, subir ramas (`push`), instalar dependencias, aplicar migraciones, cambiar variables de entorno o ajustes de Render, Vercel, Neon o Meta, y borrar archivos o ramas.
 
 **Nunca:** hacer merge, `push --force`, tocar `main` o `production`, leer o mostrar el contenido de `.env`, enviar mensajes a clientes reales.
 
