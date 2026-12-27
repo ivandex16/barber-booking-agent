@@ -38,6 +38,11 @@ Ejemplos:
 - Hecho cuando: el administrador crea una promoción nueva y se aplica sin tocar código.
 - Primera versión: las combinaciones de la tabla. Otras formas (como 2x1 entre dos personas) se agregan después.
 
+**Opcional para cada barbería:** en Ajustes hay un interruptor "Usar promociones", apagado por defecto.
+- Apagado: no aparecen sellos, descuentos (incluido el puntual de R3) ni el "lleva 2 de 6". La ficha y el historial (R1) siguen funcionando.
+- Encendido: se muestran las plantillas y el administrador activa las que quiera.
+- Apagar no borra nada; al volver a encender, los sellos ganados siguen ahí. El tiempo apagado cuenta para su vencimiento.
+
 ### R3. Descuento puntual
 - El dueño o encargado pone un % a un servicio concreto, con motivo. Queda registrado.
 
@@ -47,6 +52,8 @@ Ejemplos:
 ### R5. Calificación después del servicio
 - Al terminar, el cliente recibe un enlace por WhatsApp para calificar su experiencia.
 - El dueño ve las calificaciones.
+
+- Opcional: interruptor "Pedir calificación" en Ajustes, apagado por defecto.
 
 ### R6. Factura electrónica al correo (más adelante)
 - Solo para quien la pide. En Colombia requiere integrarse con la facturación de la DIAN: se evalúa aparte.
