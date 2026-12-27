@@ -121,7 +121,8 @@ type Query = (sql: string, params?: unknown[]) => Promise<{ rowCount: number | n
 
 /**
  * Borra lo que dejó la demo hace más de `olderThanHours`: citas y sesiones de los celulares 399…
- * y los mensajes recibidos (idempotencia del webhook). Primero las sesiones: apuntan a las citas.
+ * y los mensajes recibidos (idempotencia del webhook). Primero las sesiones, que apuntan a las citas.
+ * Después de las citas, elimina solo las fichas 399… sin citas en su barbería.
  */
 export async function deleteOldDemoData(query: Query, olderThanHours = 24): Promise<number> {
   const cutoff = "now() - make_interval(hours => $1)";
@@ -131,6 +132,10 @@ export async function deleteOldDemoData(query: Query, olderThanHours = 24): Prom
     [olderThanHours],
   );
   const appts = await query(`DELETE FROM appointments WHERE client_phone LIKE '${DEMO_PHONE_PREFIX}%' AND created_at < ${cutoff}`, [olderThanHours]);
+  await query(
+    `DELETE FROM clients c WHERE c.phone LIKE '${DEMO_PHONE_PREFIX}%'
+       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.shop_id = c.shop_id AND a.client_id = c.id)`,
+  );
   await query(`DELETE FROM whatsapp_inbound WHERE from_phone LIKE '57${DEMO_PHONE_PREFIX}%' AND received_at < ${cutoff}`, [olderThanHours]);
   return appts.rowCount ?? 0;
 }

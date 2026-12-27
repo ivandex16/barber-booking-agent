@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pool, resetDb } from "../src/api/db";
+import { PRIVACY_VERSION } from "../src/api/privacy";
 import {
   BOOKING_SESSION_DAYS,
   deleteExpiredData,
@@ -69,20 +70,31 @@ test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza
   await appointment(PHONE, ago(10));
   await appointment(PHONE, ago(-10));
   await appointment(OTHER, ago(20));
-  const expected = { appointments: 2, upcoming: 1, bookingSessions: 1, inbound: 1 };
+  await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte')");
+  await pool.query("INSERT INTO clients (shop_id, name, phone) SELECT id, 'Ana', $1 FROM shops WHERE slug = 'norte'", [PHONE]);
+  const snapshot = async () => ({
+    clients: (await pool.query("SELECT * FROM clients ORDER BY id")).rows,
+    appointments: (await pool.query("SELECT * FROM appointments ORDER BY id")).rows,
+  });
+  const before = await snapshot();
+  expect(before.clients).toHaveLength(3);
+  const expected = { clients: 2, appointments: 2, upcoming: 1, bookingSessions: 1, inbound: 1 };
 
   expect(await eraseClient(PHONE, { now: NOW })).toEqual(expected);
+  expect(await snapshot()).toEqual(before);
   expect(await count("booking_sessions")).toBe(2);
   expect(await count("whatsapp_inbound")).toBe(2);
 
   expect(await eraseClient(PHONE, { apply: true, now: NOW })).toEqual(expected);
-  const { rows } = await pool.query<{ name: string; phone: string }>(
-    `SELECT client_name AS name, client_phone AS phone FROM appointments ORDER BY client_phone`,
+  const after = await snapshot();
+  expect(after.clients).toEqual(before.clients.filter((c) => c.phone === OTHER));
+  const { rows } = await pool.query(
+    `SELECT client_name AS name, client_phone AS phone, client_id FROM appointments ORDER BY client_phone`,
   );
   expect(rows).toEqual([
-    { name: ERASED_NAME, phone: ERASED_PHONE },
-    { name: ERASED_NAME, phone: ERASED_PHONE },
-    { name: "Ana", phone: OTHER },
+    { name: ERASED_NAME, phone: ERASED_PHONE, client_id: null },
+    { name: ERASED_NAME, phone: ERASED_PHONE, client_id: null },
+    { name: "Ana", phone: OTHER, client_id: after.clients[0].id },
   ]);
   expect(await count("booking_sessions")).toBe(1);
   expect(await count("whatsapp_inbound")).toBe(1);
@@ -94,6 +106,8 @@ test.each(["", "12345", "573001234567", ERASED_PHONE])("rechaza el celular %j", 
 
 test("la política publica los mismos plazos y no usa estilos en línea (la CSP los bloquea)", () => {
   const html = readFileSync(path.join(__dirname, "..", "web", "public", "privacidad.html"), "utf8");
+  const date = new Date(PRIVACY_VERSION).toLocaleDateString("es-CO", { dateStyle: "long", timeZone: "UTC" });
+  expect(html).toContain(date);
   expect(html).toContain(`${INBOUND_DAYS} días`);
   expect(html).toContain(`${BOOKING_SESSION_DAYS} días`);
   expect(html).not.toMatch(/<style|<script| style=/);

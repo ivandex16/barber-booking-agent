@@ -184,7 +184,12 @@ export function createWhatsAppAssistant(deps: AssistantDeps) {
         case "reservarCita":
           return {
             ok: true,
-            args: { ...args, clientPhone: phone, clientName: String(args.clientName || name || FALLBACK_CLIENT_NAME) },
+            args: {
+              ...args,
+              clientPhone: phone,
+              clientName: String(args.clientName || name || FALLBACK_CLIENT_NAME),
+              consentSource: "whatsapp",
+            },
           };
         case "misCitas":
           return { ok: true, args: { ...args, clientPhone: phone } };

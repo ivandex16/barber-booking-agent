@@ -70,7 +70,7 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 ### 2. Aviso en WhatsApp
 - `src/whatsapp/assistant.ts`: "Al confirmar aceptas la política de privacidad", con el enlace, en el mensaje que pide confirmar la reserva (✅/❌). Quien reserva por chat no pasa por la web.
 - **Pruebas:** `tests/whatsapp.assistant.test.ts`: el aviso sale al reservar y no al cancelar.
-- **Estado (26 dic 2026):** implementado en `feat/r1-privacidad-whatsapp`, pendiente de revisión.
+- **Estado (26 dic 2026):** implementado en `feat/r1-privacidad-whatsapp` y revisado por Claude (PR #81).
   - **Qué cambió:** `ConfirmFn` recibe la herramienta. Solo al reservar con `privacyUrl` se muestra el aviso con el enlace a `/privacidad.html` del dominio de reservas. El límite de 1024 recorta solo el resumen y conserva el aviso y «¿Confirmas?».
   - **Comprobado:** `npx tsc --noEmit`, `npm run build` y `npm test` (489/489, Postgres temporal aislado con Docker Compose). En `/dev/whatsapp`, con Gemini simulado, se confirmó una reserva con aviso y se canceló la misma cita sin aviso.
   - **Qué falta:** revisión de Claude, registro de la autorización en la parte 3 y validación legal antes de usar datos reales.
@@ -82,7 +82,7 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
   - `appointments.client_id` opcional, con llave foránea (`shop_id`, `client_id`) e índice para el historial.
   - Trigger descrito arriba. Si la ficha se llama "Cliente WhatsApp" (nombre de relleno), toma el nombre real cuando llegue.
   - Fichas para las citas que ya existen, con el nombre más reciente y sin autorización. Se salta `3000000000`, el celular de las citas anonimizadas.
-- Autorización (ver *Autorización de datos*): `insertAppointment` con el canal; lo pasan `reservarConSesion` (`web`) y la herramienta de reserva de WhatsApp (`whatsapp`). `PRIVACY_VERSION` en `src/api/retention.ts`, igual a la fecha de `privacidad.html`.
+- Autorización (ver *Autorización de datos*): `insertAppointment` con el canal; lo pasan `reservarConSesion` (`web`) y la herramienta de reserva de WhatsApp (`whatsapp`). `PRIVACY_VERSION` en `src/api/privacy.ts`, igual a la fecha de `privacidad.html`.
 - `src/api/retention.ts` y `scripts/borrar-datos.ts`: `eraseClient` también desenlaza las citas y borra la ficha. **Va en este mismo PR:** si no, un cliente que pide el borrado seguiría en la tabla nueva.
 - `src/api/db.ts`: `resetDb` limpia `clients`.
 - **Pruebas** (`tests/clients-db.test.ts`, `tests/retention.test.ts`, `tests/rls.test.ts`):
@@ -95,6 +95,11 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
   - la base rechaza cumpleaños sin autorización y autorización incompleta;
   - `PRIVACY_VERSION` coincide con la fecha de `privacidad.html`;
   - el simulacro de borrado no cambia nada; confirmar elimina la ficha.
+- **Estado (27 dic 2026):** implementada en `feat/r1-clientes-base` y revisada por Claude.
+  - **Qué cambió:** la migración 20 crea fichas por barbería y celular con RLS y enlaza las citas. Web y WhatsApp registran la primera autorización en la transacción de reserva con la versión `2026-12-26`. El borrado desenlaza y anonimiza las citas, elimina las fichas de todas las barberías e informa el total.
+  - **Corrección tras la revisión:** `deleteOldDemoData` elimina las fichas de la demo (prefijo 399) que quedan sin citas en su barbería. `PRIVACY_VERSION` y `ConsentSource` pasan a `src/api/privacy.ts` para evitar la dependencia circular entre `db.ts` y `retention.ts`.
+  - **Comprobado:** `npx tsc --noEmit`, `npm run build` y `npm test` (509/509 pruebas, 39 archivos en `r1_clientes_codex_test`). En una copia local con 42 citas ficticias de dos barberías, la migración creó 10 fichas y enlazó 36 citas. Las 6 anonimizadas quedaron sin enlace. Ninguna ficha recibió autorización retroactiva.
+  - **Qué falta:** validación legal del tratamiento de las citas anteriores. Neon sigue sin cambios. Antes del despliegue, con permiso, hacer copia de Neon `develop`, aplicar y registrar la migración y verificar los conteos. La API de fichas corresponde a la parte 4.
 
 ### 4. API: buscar, ver, crear y corregir
 - `src/api/clients.service.ts` (nuevo), `contract.ts`, `panel.routes.ts`. Todas con sesión y barbería propia (`requireOwner`, `requireShop`):

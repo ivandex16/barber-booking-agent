@@ -9,6 +9,7 @@
 // Postgres igual solo devuelve las filas de esa barbería.
 
 import pg from 'pg';
+import { PRIVACY_VERSION, type ConsentSource } from './privacy';
 
 const { Pool } = pg;
 
@@ -595,6 +596,7 @@ export async function insertAppointment(
     serviceId: string;
     clientName: string;
     clientPhone: string;
+    consentSource?: ConsentSource;
     start: Date;
     end: Date;
   },
@@ -611,7 +613,17 @@ export async function insertAppointment(
        ${APPOINTMENT_SELECT.replace('%SOURCE%', 'new_row')}`,
       [input.shopId, input.barberId, input.serviceId, input.clientName, input.clientPhone, input.start, input.end],
     );
-    return rows[0]!;
+    const appointment = rows[0]!;
+    if (input.consentSource) {
+      // En la misma transacción, solo la primera autorización de la ficha que eligió el trigger.
+      await db.query(
+        `UPDATE clients SET consent_at = now(), consent_source = $3, consent_version = $4
+         WHERE shop_id = $1 AND consent_at IS NULL
+           AND id = (SELECT client_id FROM appointments WHERE shop_id = $1 AND id = $2)`,
+        [input.shopId, appointment.id, input.consentSource, PRIVACY_VERSION],
+      );
+    }
+    return appointment;
   };
   // El tx ya viene de un withShop: RLS ya está puesto (rol app_user + app.shop_id de esa barbería).
   return tx ? run(tx) : withShop(input.shopId, run);
@@ -644,7 +656,7 @@ export async function resetDb(): Promise<void> {
 
 async function seedDb(db: pg.Pool): Promise<void> {
   // booking_sessions apunta a appointments: se limpian juntas o Postgres no deja hacer TRUNCATE.
-  await db.query(`TRUNCATE appointments, booking_sessions, whatsapp_inbound`);
+  await db.query(`TRUNCATE appointments, clients, booking_sessions, whatsapp_inbound`);
   await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);

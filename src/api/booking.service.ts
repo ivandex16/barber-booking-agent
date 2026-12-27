@@ -3,6 +3,7 @@
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 // Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
+import type { ConsentSource } from "./privacy";
 import type { AgendaResponse, PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
@@ -305,6 +306,7 @@ export async function reservarCita(
     start: string;
     clientName: string;
     clientPhone: string;
+    consentSource?: ConsentSource;
   },
   now: Date = new Date(),
   /**
@@ -350,6 +352,7 @@ export async function reservarCita(
         serviceId: service.id,
         clientName: input.clientName,
         clientPhone: input.clientPhone,
+        consentSource: input.consentSource,
         start,
         end,
       },

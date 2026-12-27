@@ -1,8 +1,10 @@
-// Demo pública del simulador (WHATSAPP_SIMULATOR=demo). Sin Postgres ni Gemini: el "bot" es un eco.
+// Demo pública del simulador (WHATSAPP_SIMULATOR=demo). El bot es un eco. Solo la prueba de limpieza usa Postgres.
 // Lo importante: un visitante no puede ver, escribir como ni borrar la conversación de otro.
 
 import express from "express";
 import request from "supertest";
+import { pool, resetDb } from "../src/api/db";
+import { filoShopId } from "./setup/shop";
 import {
   createDailyBudget,
   createRateLimiter,
@@ -92,13 +94,45 @@ describe("limpieza de datos de la demo", () => {
     const calls: string[] = [];
     const n = await deleteOldDemoData(async (sql, params) => {
       calls.push(sql.replace(/\s+/g, " "));
-      expect(params).toEqual([24]);
+      expect(params).toEqual(sql.startsWith("DELETE FROM clients") ? undefined : [24]);
       return { rowCount: 3 };
     });
     expect(n).toBe(3);
     expect(calls[0]).toMatch(/^DELETE FROM booking_sessions WHERE client_phone LIKE '399%'/);
     expect(calls[1]).toMatch(/^DELETE FROM appointments WHERE client_phone LIKE '399%'/);
-    expect(calls[2]).toMatch(/^DELETE FROM whatsapp_inbound WHERE from_phone LIKE '57399%'/);
+    expect(calls[2]).toMatch(/^DELETE FROM clients c WHERE c.phone LIKE '399%'/);
+    expect(calls[3]).toMatch(/^DELETE FROM whatsapp_inbound WHERE from_phone LIKE '57399%'/);
+  });
+
+  test("borra la ficha de demo solo si ya no tiene citas y conserva las ajenas a la demo", async () => {
+    await resetDb();
+    const shopId = await filoShopId();
+    const old = "3991111111";
+    const recent = "3992222222";
+    const other = "3001234567";
+    const appointment = async (phone: string, hoursAgo: number) => {
+      const { rows } = await pool.query(
+        `INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at, created_at)
+         SELECT $1, 'carlos', 'corte', 'Ana', $2, t, t + interval '30 minutes', t
+         FROM (SELECT now() - make_interval(hours => $3) AS t) AS slot
+         RETURNING id, client_id`,
+        [shopId, phone, hoursAgo],
+      );
+      return rows[0];
+    };
+
+    await appointment(old, 48);
+    await appointment(recent, 36);
+    const keep = await appointment(recent, 1);
+    // Sin citas, para que solo el prefijo proteja esta ficha.
+    await pool.query("INSERT INTO clients (shop_id, phone, name) VALUES ($1, $2, 'Bea')", [shopId, other]);
+    const profiles = async () => (await pool.query("SELECT * FROM clients ORDER BY phone")).rows;
+    const before = await profiles();
+    expect(before.map((c) => c.phone)).toEqual([other, old, recent]);
+
+    expect(await deleteOldDemoData((sql, params) => pool.query(sql, params))).toBe(2);
+    expect((await pool.query("SELECT id, client_id FROM appointments")).rows).toEqual([keep]);
+    expect(await profiles()).toEqual(before.filter((c) => c.phone !== old));
   });
 });
 

@@ -139,6 +139,7 @@ export async function reservarConSesion(
         ...body,
         clientName: row!.clientName ?? FALLBACK_CLIENT_NAME,
         clientPhone: row!.clientPhone,
+        consentSource: "web",
       },
       now,
       client,

@@ -6,7 +6,8 @@ import type { Express } from "express";
 import request from "supertest";
 import { BookingAgent } from "../src/agent/agent";
 import { createApp } from "../src/api/app";
-import { countAppointments, findAppointment, resetDb } from "../src/api/db";
+import { countAppointments, findAppointment, pool, resetDb } from "../src/api/db";
+import { PRIVACY_VERSION } from "../src/api/privacy";
 import { crearSesion } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 import { CONFIRM_BUTTONS, createWhatsAppAssistant } from "../src/whatsapp/assistant";
@@ -57,6 +58,7 @@ function setup(ai: GoogleGenAI) {
     wa,
     findAppointment: (id) => findAppointment(SHOP, id),
     onBooked: notify,
+    privacyUrl: "http://web.test/privacidad.html",
     sendBookingLink: createBookingLinkSender({ wa, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} }),
     createAgent: ({ confirm, ...options }) => new BookingAgent(ai, "fake", confirm, () => {}, undefined, options),
     log: () => {},
@@ -92,6 +94,7 @@ test("texto libre → botones Sí/No → ✅ → cita con el celular de quien es
   // 1) Llegan los botones con el resumen, y todavía no hay cita
   const confirm = await waitForOut(sim, (e) => json(e).includes(CONFIRM_BUTTONS.yes.id));
   expect(json(confirm)).toContain("Vas a RESERVAR");
+  expect(json(confirm)).toContain("http://web.test/privacidad.html");
   expect(json(confirm)).toContain("3001234567");
   expect(await countAppointments()).toBe(0);
 
@@ -103,6 +106,11 @@ test("texto libre → botones Sí/No → ✅ → cita con el celular de quien es
   await waitForOut(sim, (e) => json(e).includes("Tu cita quedó agendada"));
   const cita = await findAppointment(SHOP, "A001");
   expect(cita).toMatchObject({ clientPhone: "3001234567", barberId: "carlos" });
+
+  const { rows } = await pool.query("SELECT consent_at, consent_source, consent_version FROM clients WHERE shop_id = $1 AND phone = $2", [
+    SHOP, "3001234567",
+  ]);
+  expect(rows).toEqual([{ consent_at: expect.any(Date), consent_source: "whatsapp", consent_version: PRIVACY_VERSION }]);
 
   // El system prompt llevaba las reglas del canal
   expect(generateContent.mock.calls[0][0].config.systemInstruction).toContain("Canal: WhatsApp.");
