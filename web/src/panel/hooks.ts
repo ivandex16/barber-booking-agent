@@ -1,5 +1,6 @@
 // Hooks del panel (TanStack Query). La sesión vive en una cookie httpOnly: la web solo pregunta /auth/me.
 
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ConnectWhatsAppBody,
@@ -115,7 +116,28 @@ export function usePanelSlots(slug: string, q: { barberId?: string; serviceId?: 
   });
 }
 
-/** Crear, cancelar o "no vino": al terminar se vuelve a pedir la agenda (y los horarios libres). */
+export function useClientSearch(slug: string, q: string) {
+  const [term, setTerm] = useState(q);
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(q), 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const query = useQuery({
+    queryKey: ["clients", slug, term],
+    queryFn: () => panelApi.searchClients(slug, term),
+    // Mientras llega la respuesta, conservar solo resultados de esta barbería.
+    placeholderData: (previous, last) => last?.queryKey[1] === slug ? previous : undefined,
+    retry,
+  });
+  return { ...query, searching: term !== q || query.isFetching };
+}
+
+export function useClient(slug: string, id: string) {
+  return useQuery({ queryKey: ["client", slug, id], queryFn: () => panelApi.client(slug, id), retry });
+}
+
+/** Crear, cancelar o marcar "no vino" cambia la agenda, los horarios y las fichas. */
 export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta) {
   const qc = useQueryClient();
   return useMutation({
@@ -124,6 +146,8 @@ export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: Feedbac
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["agenda"] });
       void qc.invalidateQueries({ queryKey: ["panel-slots"] });
+      void qc.invalidateQueries({ queryKey: ["client"] });
+      void qc.invalidateQueries({ queryKey: ["clients"] });
     },
   });
 }

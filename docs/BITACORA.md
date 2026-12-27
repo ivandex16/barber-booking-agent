@@ -1304,6 +1304,14 @@ Hecha por Codex y revisada por Claude.
 - La restricción única de la parte 3 resuelve las altas simultáneas. La API responde 409 a la duplicada. Las acciones `client.create` y `client.update` llevan el id de la ficha en `target`.
 - Pasaron los tipos y las compilaciones de raíz y web, y Jest (518/518 pruebas, 40 archivos) en `r1_clientes_api_codex_test`. En la primera ejecución, una prueba de confirmación de WhatsApp superó los cinco segundos. Pasó al repetir la suite completa con el mismo límite. Vite avisó que el archivo JavaScript principal minificado pesa 624,93 kB. Sin nuevas migraciones ni cambios en Neon.
 
+## 2026-12-27 · R1, parte 5. Clientes e historial en el panel (rama `feat/r1-clientes-panel`)
+
+Hecha por Codex y revisada por Claude.
+- Se agregó Clientes al menú lateral y a «Más» en el celular. La lista y la ficha comparten el formato del celular con la agenda. La ficha y el detalle de cita usan los mismos botones para llamar y abrir WhatsApp.
+- La búsqueda espera 300 ms y conserva los resultados anteriores de la misma barbería. Se probaron en la API los formatos `300 123 4567` y `300-123`.
+- Pasaron `npx tsc --noEmit`, `npm test` (518/518 pruebas en 40 archivos con `r1_clientes_panel_codex_test`) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó que el JavaScript principal minificado pesa 633,71 kB.
+- En Edge se verificaron la lista, la ficha y la navegación móvil con datos ficticios locales. A 390 × 844 y 1280 × 800 no hubo desplazamiento horizontal. Se simularon demoras y errores de la API. Sin cambios en Neon.
+
 ## Pendientes técnicos (deuda)
 
 

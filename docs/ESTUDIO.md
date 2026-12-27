@@ -1345,3 +1345,9 @@ En `searchClients` de `src/api/db.ts`, `LEFT JOIN LATERAL` permite que la consul
 Por ejemplo, con 55 citas pasadas, una cancelada y una marcada «No vino», hay 53 visitas. El detalle muestra las 50 citas pasadas más recientes, incluidas las canceladas y las ausencias. Por eso contar las filas visibles daría un resultado incorrecto.
 
 Al buscar nombres, se separan las letras de las tildes con NFD. Los parámetros SQL separan los datos de la consulta. Además hay que escapar `%`, `_` y la barra invertida para que `LIKE` los busque literalmente.
+
+## 59. Buscar sin perder de vista los resultados
+
+En `useClientSearch`, cada tecla cancela el temporizador anterior. Tras 300 ms sin escribir, el texto pasa a la clave de consulta junto con la barbería. Así, si se escribe «José» de corrido, se hace una sola búsqueda al terminar.
+
+Mientras llega la respuesta, `placeholderData` permite mostrar la lista anterior solo si corresponde a la misma barbería. Al cambiar de local también se reinicia el campo de búsqueda. Cuando cambia una cita, `useAgendaAction` invalida tanto la ficha como las listas porque pueden cambiar el historial, la última visita y el total.

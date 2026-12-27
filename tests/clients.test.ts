@@ -96,7 +96,7 @@ test("busca sin tildes, por parte del celular y con %, _ y barra invertida liter
   await create({ ...input, name: "Luz 50%", phone: "3100000001" });
   await create({ ...input, name: "Ana_María", phone: "3100000002" });
   await create({ ...input, name: "Sol\\Mar", phone: "3100000003" });
-  for (const q of ["jose", "  PENA ", "JoSÉ", "12345"]) {
+  for (const q of ["jose", "  PENA ", "JoSÉ", "12345", "300 123 4567", "300-123"]) {
     expect((await search(q)).map((c) => c.name)).toEqual([input.name]);
   }
   expect((await search("%")).map((c) => c.name)).toEqual(["Luz 50%"]);

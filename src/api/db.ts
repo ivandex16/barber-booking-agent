@@ -283,9 +283,11 @@ interface ClientSearchRow {
 
 export async function searchClients(shopId: string, q: string, now: Date): Promise<ClientSearchRow[]> {
   // LIKE debe buscar los caracteres que escribió el usuario, incluso %, _ y la barra invertida.
-  const text = q.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const compact = q.replace(/[\s-]/g, '');
+  const byPhone = /^\d+$/.test(compact);
+  const text = byPhone ? compact : q.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const pattern = '%' + text.replace(/[\\%_]/g, '\\$&') + '%';
-  const field = /^\d+$/.test(q.trim())
+  const field = byPhone
     ? 'c.phone'
     : `lower(regexp_replace(normalize(c.name, NFD) COLLATE "C", '[\u0300-\u036f]', '', 'g'))`;
 

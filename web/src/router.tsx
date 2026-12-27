@@ -11,6 +11,8 @@ import { AgendaPage } from "./panel/AgendaPage";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
 import { BarberPage } from "./panel/BarberPage";
 import { BarbersPage } from "./panel/BarbersPage";
+import { ClientPage } from "./panel/ClientPage";
+import { ClientsPage } from "./panel/ClientsPage";
 import { InicioPage } from "./panel/InicioPage";
 import { ServicesPage } from "./panel/ServicesPage";
 import { SettingsPage } from "./panel/SettingsPage";
@@ -71,6 +73,8 @@ const agendaRoute = createRoute({
 });
 
 const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/inicio", component: InicioPage });
+const clientsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes", component: ClientsPage });
+const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes/$clientId", component: ClientPage });
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
@@ -94,6 +98,8 @@ const routeTree = rootRoute.addChildren([
   resetRoute,
   inicioRoute,
   agendaRoute,
+  clientsRoute,
+  clientRoute,
   barbersRoute,
   barberRoute,
   servicesRoute,
