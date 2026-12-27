@@ -1266,6 +1266,10 @@ La sesión del panel duraba 30 días aunque no se usara. Ahora también se cierr
 
 `docs/REQUISITOS.md`: ficha del cliente, promociones configurables por barbería, sellos, calificación y factura. `CLAUDE.md`: reglas para seguir desde otra herramienta.
 
+## 2026-12-26 · Plan de R1: ficha e historial del cliente (rama `docs/plan-r1`)
+
+`docs/PLAN-R1.md`: ocho partes con su PR, pruebas, migraciones (`db/20-clients.sql`, `db/21-walk-in.sql`) y agente. Decisiones: dueño y empleado editan fichas, cumpleaños sin año, y la autorización de datos se anota con fecha, canal y versión de la política. Las fichas creadas desde citas anteriores quedan sin autorización hasta la siguiente reserva. **Pendiente:** que un especialista en Ley 1581 lo valide antes de tener clientes reales.
+
 ## Pendientes técnicos (deuda)
 
 
