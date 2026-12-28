@@ -220,6 +220,7 @@ export const OwnerShopResponse = z.object({
   role: z.enum(["owner", "staff"]),
   /** false = barbería recién creada que aún no pasa por el alta guiada (fase 7a). */
   setupDone: z.boolean(),
+  promotionsEnabled: z.boolean(),
 });
 
 /** GET /auth/me → 200 · 401 UNAUTHENTICATED */
@@ -606,3 +607,183 @@ export const PanelBookingBody = z.discriminatedUnion("walkIn", [
   BookingSlot.extend({ walkIn: z.literal(true), clientName: ClientName.optional() }).strict(),
 ]);
 export type PanelBookingBody = z.infer<typeof PanelBookingBody>;
+
+// ---------------------------------------------------------------------------
+// Promociones (R2). POST y PUT reemplazan el formulario completo. null indica «sin restricción».
+// GET …/promotions → PromotionsResponse (también para empleados). Las escrituras son del dueño.
+// POST …/promotions → 201 Promotion. PUT …/promotions/:id y PATCH …/:id/status → 200 Promotion.
+// PUT …/promotions/enabled → { enabled }. 400 invalid_arguments o INVALID_INPUT, 403 FORBIDDEN,
+// 404 NOT_FOUND (promoción inexistente o ajena), 409 CONFLICT (límite de promociones).
+// ---------------------------------------------------------------------------
+
+export const MAX_PROMOTIONS = 100;
+export const PromotionStatus = z.enum(["active", "paused", "off"], "Elige un estado válido.");
+export const PromotionStatusBody = z.object({ status: PromotionStatus });
+export const PromotionsEnabledBody = z.object({ enabled: z.boolean() });
+const ConditionKind = z.enum(["always", "visits", "birthday", "first_visit", "win_back", "advance"], "Elige cuándo aplica.");
+const RewardKind = z.enum(["percent", "amount", "fixed_price", "free"], "Elige qué gana el cliente.");
+
+export function promotionKind(conditionKind: z.infer<typeof ConditionKind>) {
+  return conditionKind === "always" || conditionKind === "advance" ? "calendar" : "personal";
+}
+
+const promoInteger = z.int32("Escribe un número entero válido.");
+const uses = promoInteger.min(1, "El máximo debe ser de al menos un uso.").nullable().default(null);
+const minute = promoInteger.min(0, "Elige una hora válida.").max(1440, "Elige una hora válida.").nullable().default(null);
+const promoDate = z.iso.date("Elige una fecha válida.").nullable().default(null);
+const promotionIdList = (message: string) => z.array(
+  z.custom<string>((id) => Slug.safeParse(id).success, "Elige una opción válida."),
+  message,
+).min(1, message)
+  .transform((ids) => [...new Set(ids)].sort()).nullable().default(null);
+
+export const PromotionBody = z.object({
+  name: z.string("Escribe el nombre.").trim().min(2, "Usa al menos 2 caracteres.").max(60, "Usa máximo 60 caracteres."),
+  conditionKind: ConditionKind,
+  conditionValue: promoInteger.nullable().default(null),
+  rewardKind: RewardKind,
+  rewardValue: promoInteger.nullable().default(null),
+  serviceIds: promotionIdList("Elige al menos un servicio."),
+  barberIds: promotionIdList("Elige al menos un barbero."),
+  validFrom: promoDate,
+  validTo: promoDate,
+  weekdays: z.array(promoInteger.min(0, "Elige un día válido.").max(6, "Elige un día válido."), "Elige días válidos.")
+    .min(1, "Elige al menos un día.").transform((days) => [...new Set(days)].sort((a, b) => a - b)).nullable().default(null),
+  startMin: minute,
+  endMin: minute,
+  maxUsesTotal: uses,
+  maxUsesPerClient: uses,
+  stampServiceIds: promotionIdList("Elige al menos un servicio que sume sellos."),
+  stampsExpireMonths: promoInteger.min(1, "Elige de 1 a 36 meses.").max(36, "Elige de 1 a 36 meses.").nullable().default(null),
+}).superRefine((b, ctx) => {
+  const error = (field: keyof typeof b, message: string) => ctx.addIssue({ code: "custom", path: [field], message });
+  const n = b.conditionValue;
+  switch (b.conditionKind) {
+    case "visits":
+      if (n === null || n < 2 || n > 50) error("conditionValue", "Elige entre 2 y 50 visitas.");
+      break;
+    case "birthday":
+      if (n === null || n < 0 || n > 15) error("conditionValue", "Elige de 0 a 15 días antes y después del cumpleaños.");
+      break;
+    case "win_back":
+      if (n === null || n < 15 || n > 365) error("conditionValue", "Elige entre 15 y 365 días sin venir.");
+      break;
+    case "advance":
+      if (n === null || n < 1 || n > 720) error("conditionValue", "Elige entre 1 y 720 horas de anticipación.");
+      break;
+    default:
+      if (n !== null) error("conditionValue", "Esta condición no necesita una cantidad.");
+  }
+  if (b.conditionKind !== "visits") {
+    if (b.stampServiceIds !== null) error("stampServiceIds", "Solo las promociones por visitas suman sellos.");
+    if (b.stampsExpireMonths !== null) error("stampsExpireMonths", "El vencimiento de sellos solo aplica a las visitas.");
+  }
+  const value = b.rewardValue;
+  switch (b.rewardKind) {
+    case "percent":
+      if (value === null || value < 1 || value > 100) error("rewardValue", "Elige un porcentaje entre 1 y 100.");
+      break;
+    case "amount":
+      if (value === null || value < 1) error("rewardValue", "El descuento debe ser mayor que cero pesos.");
+      break;
+    case "fixed_price":
+      if (value === null || value < 0) error("rewardValue", "Escribe un precio de cero pesos o más.");
+      if (!b.serviceIds) error("serviceIds", "Elige al menos un servicio para el precio fijo.");
+      break;
+    case "free":
+      if (value !== null) error("rewardValue", "El servicio gratis no necesita un precio.");
+      if (!b.serviceIds) error("serviceIds", "Elige al menos un servicio para ofrecerlo gratis.");
+  }
+  if (b.validFrom && b.validTo && b.validFrom > b.validTo) error("validTo", "La fecha final no puede ser anterior a la inicial.");
+  if (b.startMin === null && b.endMin !== null) error("startMin", "Elige la hora de inicio.");
+  if (b.startMin !== null && (b.endMin === null || b.startMin >= b.endMin)) {
+    error("endMin", "Elige una hora final posterior a la inicial.");
+  }
+});
+export type PromotionBody = z.infer<typeof PromotionBody>;
+
+export const Promotion = PromotionBody.safeExtend({
+  id: z.uuid(),
+  status: PromotionStatus,
+  summary: z.string().min(1),
+  kind: z.enum(["personal", "calendar"]),
+  createdAt: z.iso.datetime({ offset: true }),
+});
+export type Promotion = z.infer<typeof Promotion>;
+export const PromotionsResponse = z.object({ enabled: z.boolean(), promotions: z.array(Promotion) });
+export type PromotionsResponse = z.infer<typeof PromotionsResponse>;
+
+const promoDays = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const promoList = new Intl.ListFormat("es-CO");
+const promoMoney = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+const promoMonth = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" });
+
+function promotionDays(days: number[]) {
+  if (new Set(days).size === 7) return "todos los días";
+  // Empezar tras un día libre para agrupar también los rangos que pasan por el domingo.
+  const first = days.find((day) => !days.includes((day + 6) % 7)) ?? 0;
+  const parts: string[] = [];
+  for (let i = first; i < first + 7; i++) {
+    if (!days.includes(i % 7)) continue;
+    const start = i;
+    while (i < first + 6 && days.includes((i + 1) % 7)) i++;
+    const day = promoDays[start % 7];
+    parts.push(i === start ? `los ${day}${start % 7 === 0 || start % 7 === 6 ? "s" : ""}` : `de ${day} a ${promoDays[i % 7]}`);
+  }
+  return promoList.format(parts);
+}
+
+function promotionTime(minutes: number) {
+  if (minutes === 720) return "12:00 m.";
+  const h = Math.floor(minutes / 60);
+  return `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h >= 12 && h < 24 ? "p. m." : "a. m."}`;
+}
+
+function promotionDates(from?: string | null, to?: string | null) {
+  const date = (iso: string) => `${Number(iso.slice(8))} de ${promoMonth.format(new Date(iso))} de ${iso.slice(0, 4)}`;
+  if (from && to) {
+    if (from === to) return `el ${date(from)}`;
+    const start = from.slice(0, 7) === to.slice(0, 7) ? Number(from.slice(8)) : date(from);
+    return `del ${start} al ${date(to)}`;
+  }
+  return from ? `desde el ${date(from)}` : to ? `hasta el ${date(to)}` : "";
+}
+
+/** Misma frase en la vista previa y en la API. Los nombres se resuelven al leer la promoción. */
+export function promotionSummary(
+  b: z.input<typeof PromotionBody>,
+  names: { services: Record<string, string>; barbers: Record<string, string> },
+): string {
+  const list = (ids: string[], labels: Record<string, string>) =>
+    promoList.format(ids.map((id) => Object.hasOwn(labels, id) ? labels[id]! : id));
+  const days = b.weekdays ? promotionDays(b.weekdays) : "";
+  const n = b.conditionValue;
+  const condition = {
+    always: days,
+    visits: `al completar ${n} visitas`,
+    birthday: "en su cumpleaños" + (n ? ` (${n} ${n === 1 ? "día" : "días"} antes o después)` : ""),
+    first_visit: "en su primera visita",
+    win_back: `si no viene hace ${n} días`,
+    advance: `si reserva con ${n} ${n === 1 ? "hora" : "horas"} de anticipación`,
+  }[b.conditionKind];
+  const services = b.serviceIds ? list(b.serviceIds, names.services) : "cualquier servicio";
+  const pesos = promoMoney.format(b.rewardValue ?? 0).replace(/\s/g, "");
+  const reward = {
+    percent: `${b.rewardValue} % de descuento en ${services}`,
+    amount: `${pesos} de descuento en ${services}`,
+    fixed_price: `${services} a ${pesos}`,
+    free: `${services} gratis`,
+  }[b.rewardKind];
+  const parts = [condition, reward];
+  if (b.barberIds) parts.push(`con ${list(b.barberIds, names.barbers)}`);
+  if (days && b.conditionKind !== "always") parts.push(days);
+  if (b.startMin != null && b.endMin != null) parts.push(`de ${promotionTime(b.startMin)} a ${promotionTime(b.endMin)}`);
+  parts.push(promotionDates(b.validFrom, b.validTo));
+  const text = parts.filter(Boolean).join(", ");
+  const times = (count: number) => `${count} ${count === 1 ? "vez" : "veces"}`;
+  const limits = [];
+  if (b.maxUsesTotal) limits.push(`${times(b.maxUsesTotal)} en total`);
+  if (b.maxUsesPerClient) limits.push(`${times(b.maxUsesPerClient)} por cliente`);
+  return text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".")
+    + (limits.length ? ` Máximo ${promoList.format(limits)}.` : "");
+}

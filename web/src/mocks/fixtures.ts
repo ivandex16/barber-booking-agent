@@ -4,6 +4,8 @@
 import { CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, todayInBogota } from "../dates";
 
+export const promotionSettings = { enabled: false };
+
 const yesterday = addDays(todayInBogota(), -1);
 export const mockContact = { clientId: crypto.randomUUID(), clientName: "José Peña", clientPhone: "3001234567" };
 const cut = { barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000 };

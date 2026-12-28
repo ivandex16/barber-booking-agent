@@ -16,6 +16,13 @@
 //   POST  …/clients                 crear con autorización
 //   PATCH …/clients/:clientId       corregir nombre, cumpleaños o registrar autorización
 //
+// Promociones (R2, solo el dueño escribe):
+//   GET   …/promotions             interruptor y lista (también empleado)
+//   POST  …/promotions             crear (201)
+//   PUT   …/promotions/enabled     encender o apagar el uso en la barbería
+//   PUT   …/promotions/:id         reemplazar el formulario
+//   PATCH …/promotions/:id/status  activar, pausar o apagar
+//
 // Barberos (fase 4, solo el rol owner):
 //   GET    …/barbers                               todos, con horario, ausencias y citas por delante
 //   POST   …/barbers                               nuevo (id generado del nombre)
@@ -57,6 +64,8 @@ import { agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, ma
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
+import { PromotionBody, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
+import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
@@ -192,6 +201,43 @@ export function createPanelRouter(): Router {
     const body = p && parse(UpdateClientBody, req.body, res);
     if (!p || !body) return;
     await done(req, res, await actualizarCliente(shopIdOf(res), p.clientId, body), "client.update", p.clientId);
+  });
+
+  // --- Promociones (R2) ------------------------------------------------------------------
+  const promotions = `${base}/promotions`;
+  const PromotionParams = z.object({ id: z.uuid() });
+
+  router.get(promotions, ...guard, async (_req, res) => {
+    const shop = res.locals.shop as OwnerShop;
+    res.json({ enabled: shop.promotionsEnabled, promotions: await listarPromociones(shop.id) });
+  });
+
+  router.post(promotions, ...ownerOnly, async (req, res) => {
+    const body = parse(PromotionBody, req.body, res);
+    if (!body) return;
+    await done(req, res, await guardarPromocion(shopIdOf(res), body), "promotion.create", undefined, 201);
+  });
+
+  router.put(`${promotions}/enabled`, ...ownerOnly, async (req, res) => {
+    const body = parse(PromotionsEnabledBody, req.body, res);
+    if (!body) return;
+    const data = await habilitarPromociones(shopIdOf(res), body.enabled);
+    await record(req, res, "promotions.enabled");
+    res.json(data);
+  });
+
+  router.put(`${promotions}/:id`, ...ownerOnly, async (req, res) => {
+    const p = parse(PromotionParams, req.params, res);
+    const body = p && parse(PromotionBody, req.body, res);
+    if (!p || !body) return;
+    await done(req, res, await guardarPromocion(shopIdOf(res), body, p.id), "promotion.update", p.id);
+  });
+
+  router.patch(`${promotions}/:id/status`, ...ownerOnly, async (req, res) => {
+    const p = parse(PromotionParams, req.params, res);
+    const body = p && parse(PromotionStatusBody, req.body, res);
+    if (!p || !body) return;
+    await done(req, res, await cambiarEstadoPromocion(shopIdOf(res), p.id, body.status), "promotion.status", p.id);
   });
 
   // --- Barberos (fase 4) -----------------------------------------------------------------

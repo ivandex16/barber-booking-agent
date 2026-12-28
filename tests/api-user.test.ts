@@ -18,6 +18,8 @@ test.each([
   "DROP TABLE appointments",
   "TRUNCATE appointments",
   "TRUNCATE appointment_charges",
+  "TRUNCATE promotions",
+  "DELETE FROM promotions",
   "CREATE TABLE intrusa (id int)",
   "ALTER TABLE barbers DISABLE ROW LEVEL SECURITY",
   "DROP POLICY shop_isolation ON barbers",
