@@ -1350,6 +1350,15 @@ Hecha por Codex y revisada por Claude.
 - En Chromium con API local y datos ficticios se probaron ocho citas consecutivas del mismo barbero, incluidas las de 9:00, 9:20 y 9:40, una de paso, una cancelada y una marcada «No vino». A 360 × 780 y 1280 × 800 se midieron 2 px de separación y 0 px de desbordamiento horizontal del documento. Las citas de 9:20 y 12:00 abrieron el detalle correcto. Capturas en `.playwright-mcp/agenda-cortas/`.
 - Pendiente menor (revisión de Claude): una cita de 10 minutos mide unos 10 px y en el celular cuesta tocarla. Hoy ningún servicio dura 10 minutos.
 
+## 2026-12-28 · Plan R2. Promociones (rama `docs/plan-r2`)
+
+Hecho por Claude y aprobado por el dueño.
+
+- Después de probar R1 en `develop` se borró la rama de respaldo de Neon `develop-respaldo-antes-21`. Quedan solo `develop` y `production`.
+- [`PLAN-R2.md`](./PLAN-R2.md): promociones que arma el dueño combinando condición, premio, servicios, barberos y vigencia. Una visita cuenta cuando se cobra la cita. Los sellos se calculan con los cobros. El panel sugiere y la persona decide.
+- Se comparó con una lista de ideas de otras barberías. Se agregaron a R2 el filtro por barbero, el precio final fijo, la anticipación, los sellos por servicio, los resultados por promoción y el precio con descuento en la web para las promociones de calendario. Tiqueteras, códigos y referidos, citas con varios servicios y membresías quedan como requisitos aparte.
+- Decisiones D1 a D7 aprobadas tal como se propusieron.
+
 ## Pendientes técnicos (deuda)
 
 

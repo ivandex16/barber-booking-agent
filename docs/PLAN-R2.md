@@ -1,0 +1,143 @@
+# Plan R2: promociones que crea el dueño
+
+Estado: **aprobado** (28 dic 2026), con las decisiones D1 a D7 tal como se proponen al final. Requisito: [`REQUISITOS.md`](./REQUISITOS.md), R2. Base: R1 (fichas e historial), ya en `develop`.
+
+## Reparto
+
+| # | Parte | Rama | Migración | Agente | Depende de |
+|---|---|---|---|---|---|
+| 1 | Política de privacidad: finalidad de promociones | `feat/r2-privacidad` | — | Antigravity | — |
+| 2 | Cobrar una cita (marca de servicio realizado) | `feat/r2-cobrar` | `db/22-charges.sql` | Codex | — |
+| 3 | Promociones: tabla, ajuste y API | `feat/r2-promociones-api` | `db/23-promotions.sql` | Codex | 2 |
+| 4 | Panel: crear, editar y pausar promociones | `feat/r2-promociones-panel` | — | Codex | 3 |
+| 5 | Motor: qué promoción le toca a una cita | `feat/r2-motor` | — | Codex | 3 |
+| 6 | Cobrar con descuento | `feat/r2-cobrar-descuento` | — | Codex | 2 y 5 |
+| 7 | Avance del cliente en su ficha («lleva 2 de 6») | `feat/r2-avance-ficha` | — | Codex | 5 |
+| 8 | Resultados por promoción | `feat/r2-resultados` | — | Codex | 6 |
+| 9 | Precio con descuento en la web de reservas | `feat/r2-precio-web` | `db/24-booking-promotion.sql` | Codex | 6 |
+
+Claude revisa cada parte antes de pasar a la siguiente. La 4 y la 5 no se tocan entre sí y podrían ir en paralelo, pero van en orden para no mezclar cambios de `contract.ts`.
+
+## Cómo funciona
+
+- **Una visita cuenta cuando se cobra.** Hoy solo se sabe que una cita se agendó. Se agrega la acción **«Cobrar»** en el detalle de la cita: registra lo que se cobró y deja la cita como atendida. Es la marca de «servicio realizado» que pide `REQUISITOS.md` y sirve aunque las promociones estén apagadas.
+- **El cobro guarda una foto.** Precio de lista, descuento, total, la promoción usada y su frase de resumen tal como estaban ese día. Editar o apagar una promoción después no cambia cobros hechos.
+- **Los sellos no se guardan: se calculan.** Sellos de una promoción = visitas cobradas del cliente desde su último canje de esa promoción y dentro del vencimiento (12 meses por defecto). Así no hay contadores que se desincronicen, apagar las promociones no borra nada y el tiempo apagado cuenta para el vencimiento, como pide el requisito.
+- **La app sugiere, la persona decide.** Al cobrar, el panel muestra la mejor promoción que aplica y el motivo («Cumpleaños: 20 % · cumple el 30 de diciembre»). Quien cobra la acepta o la quita. Nunca se aplica sola.
+- **No se suman.** Si aplican varias, se sugiere la de mayor descuento (decisión 3 de `REQUISITOS.md`).
+- **Interruptor por barbería.** «Usar promociones» en Ajustes, apagado por defecto. Apagado: no se ven promociones, sugerencias ni avance; cobrar sigue funcionando sin descuento.
+- **Cliente de paso:** sin ficha solo le aplican promociones que no dependen de la persona (por ejemplo, «Martes de barba»).
+- **Dos tipos de promoción.** *Personales*: dependen del historial o los datos del cliente (sellos, cumpleaños, primera visita, «no vuelve»). *De calendario*: dependen solo de la cita (día, hora, anticipación, «siempre»).
+- **El cliente solo ve las de calendario, y solo en la web de reservas** (parte 9): «Martes de barba: $20.000 en vez de $25.000». Las personales se ven solo en el panel; WhatsApp no muestra promociones en esta versión, y la tarjeta para el cliente es R4.
+
+### Formulario de una promoción
+
+| Campo | Valores en la primera versión |
+|---|---|
+| Nombre | Texto libre, de 2 a 60 caracteres |
+| Cuándo aplica | Siempre · al completar N visitas · cumpleaños (días antes y después) · primera visita · no vuelve hace N días · reservó con N horas de anticipación |
+| Qué gana | % de descuento · valor fijo en pesos · precio final fijo («la barba a $20.000») · servicio gratis |
+| Sobre qué | Todos los servicios o los elegidos (un combo es un servicio más; ver D6) |
+| Con qué barberos | Todos o los elegidos (para llenar la agenda de uno en particular) |
+| Vigencia | Fechas desde/hasta, días de la semana, franja de horas, máximo de usos (ver D2) |
+| Sellos | Para «N visitas»: qué servicios suman sello (todos o los elegidos) y vencimiento en meses o sin vencimiento |
+| Estado | Activa · pausada · apagada |
+
+- Plantillas: **Sellos** (6 visitas, 50 %, vencen a los 12 meses) y **Cumpleaños** (20 %, 3 días antes y 3 después).
+- Antes de guardar, una frase de resumen: «Al completar 6 visitas, 50 % en cualquier servicio». La genera una sola función compartida por la API y el panel.
+- Un descuento nunca deja el total por debajo de cero. «Servicio gratis» = total 0 solo en los servicios elegidos. «Precio final fijo» no aplica si el servicio ya cuesta menos.
+- «Anticipación» se mide desde que se creó la cita hasta su hora de inicio (`appointments.created_at`). Las citas antiguas sin esa fecha no la cumplen.
+
+## Autorización de datos (Ley 1581)
+
+- Usar el historial y el cumpleaños para dar beneficios es una **finalidad nueva**. La política (`web/public/privacidad.html`) debe decirlo; la parte 1 la agrega y sube `PRIVACY_VERSION`.
+- Propuesta (D7): las promociones que dependen de la persona (sellos, cumpleaños, primera visita, «no vuelve») solo se sugieren a fichas **con autorización**. Las de calendario («martes», «siempre») aplican a cualquiera, incluso de paso.
+- Pendiente para el especialista en Ley 1581, junto con lo de R1: si las autorizaciones con la versión anterior cubren la finalidad nueva o hay que pedirlas otra vez.
+
+## Partes
+
+### 1. Política de privacidad: finalidad de promociones
+- `web/public/privacidad.html`: agregar «ofrecer beneficios y promociones según tus visitas y tu cumpleaños», sin tecnicismos. `src/api/privacy.ts`: nueva `PRIVACY_VERSION`.
+- **Comprobar:** la página en móvil y escritorio en todos los temas; `npm test` (las pruebas que comparan la versión).
+
+### 2. Cobrar una cita (marca de servicio realizado)
+- `db/22-charges.sql`: tabla `appointment_charges` (`shop_id`, `appointment_id`, precio de lista, descuento, total, promoción y frase usadas —vacías en esta parte—, `charged_at`, `charged_by`). Una por cita. RLS y permiso para `api_user`.
+- API: `POST …/appointments/:id/charge` (dueño y empleado) solo para citas `booked` que ya empezaron; `DELETE …/charge` para anular (solo dueño, ver D3). Registro de acciones con el id.
+- `PanelAppointment` suma `charge` (o `null`). La agenda muestra las citas cobradas con una marca discreta.
+- **«Visita» cambia de significado:** pasa a ser cita cobrada (ver D1). Afecta `visits` y `lastVisit` de las fichas (R1) y las métricas de Inicio (dinero cobrado frente a esperado).
+- Panel: botón «Cobrar $25.000» en `AppointmentSheet.tsx`; después, «Cobrada · $25.000» y «Anular cobro» para el dueño.
+- **Pruebas:** cobrar, doble cobro (409), cita futura o cancelada (rechazo), anular, barbería ajena, cliente de paso, conteo de visitas.
+
+### 3. Promociones: tabla, ajuste y API
+- `db/23-promotions.sql`: `shops.promotions_enabled` (falso por defecto) y tabla `promotions` con los campos del formulario; `shop_id`, RLS y `api_user`.
+- Contrato (`contract.ts`): `Promotion`, `NewPromotionBody`, `UpdatePromotionBody` y `promotionSummary()` (la frase), con validación cruzada (por ejemplo, «N visitas» exige N ≥ 2; porcentaje de 1 a 100).
+- API (dueño): listar, crear, editar, pausar y apagar; activar el interruptor. Empleado: solo lectura. Registro de acciones.
+- **Pruebas:** validaciones, frase de resumen para cada combinación, barbería ajena, interruptor.
+
+### 4. Panel: crear, editar y pausar promociones
+- Sección «Promociones» en el menú (solo con el interruptor encendido) y el interruptor en `SettingsPage.tsx`.
+- Lista con estado y frase; hoja con el formulario, plantillas y la frase en vivo. Componentes de `ui.tsx`.
+- Simulaciones en `web/src/mocks/` para las rutas nuevas.
+- **Comprobar:** móvil y escritorio; crear desde plantilla, editar, pausar, apagar; interruptor apagado oculta todo.
+
+### 5. Motor: qué promoción le toca a una cita
+- Función pura `promotionsFor(cita, ficha, visitas, promociones, ahora)` que devuelve las que aplican, ordenadas por descuento, cada una con su motivo. Sin base de datos, fácil de probar.
+- API: `GET …/appointments/:id/promotions` arma los datos y llama al motor. Respeta el interruptor y D7.
+- El motor sabe separar las de calendario de las personales (la parte 9 usa solo las primeras).
+- **Pruebas** (la parte más importante): cada condición, vigencia por fecha, día y hora, servicios y barberos elegidos, anticipación (justo en el límite y cita sin fecha de creación), precio final fijo mayor que el precio de lista, máximo de usos, sellos que solo cuentan ciertos servicios, vencimiento de sellos, reinicio tras el canje, cumpleaños que cruza fin de año, 29 de febrero, cliente de paso, ficha sin autorización, empate de descuentos.
+
+### 6. Cobrar con descuento
+- La hoja de cobro muestra la sugerencia y su motivo; quien cobra la acepta o la quita. Se guarda la foto de la promoción en el cobro.
+- La API vuelve a calcular el motor al cobrar: si la promoción ya no aplica (por ejemplo, se acabaron los usos), responde con conflicto y el panel actualiza la sugerencia.
+- Canjear una promoción de sellos reinicia el conteo (decisión 1 de `REQUISITOS.md`).
+- **Pruebas:** cobro con y sin descuento, canje y reinicio, promoción editada después del cobro, carrera entre dos cobros por el último uso.
+
+### 7. Avance del cliente en su ficha
+- `ClientDetail` suma el avance por promoción de sellos («lleva 2 de 6, vencen el 3 de marzo») y las promociones de cumpleaños próximas. Se muestra en `ClientPage.tsx` y como dato breve al reconocer al cliente en «Nueva cita».
+- Oculto con el interruptor apagado o si la ficha no tiene autorización.
+
+### 8. Resultados por promoción
+- API (dueño): `GET …/promotions/results?desde&hasta` calculado desde `appointment_charges`: por promoción, cuántas veces se usó, cuánto se descontó, cuánto se cobró en esas citas y cuántos clientes nuevos llegaron con ella (su primera cita cobrada usó la promoción).
+- Panel: en la lista de promociones, una línea por promoción («12 usos · $84.000 descontados · $216.000 cobrados») y un selector de periodo (este mes, mes pasado, 90 días). Con los componentes de `ui.tsx`.
+- Los cobros anulados no cuentan. Las cifras salen de la foto del cobro, así que editar la promoción no las cambia.
+- **Pruebas:** sumas por periodo, cobro anulado, promoción sin usos, barbería ajena, empleado sin acceso.
+
+### 9. Precio con descuento en la web de reservas
+- Al elegir servicio, barbero y hora, la web muestra la mejor promoción **de calendario** que aplica: «Martes de barba · $20.000 ~~$25.000~~». Las personales nunca se muestran ni se calculan en la web, porque ahí no sabemos quién es el cliente hasta el final.
+- `db/24-booking-promotion.sql`: la cita guarda la promoción que se le mostró (`appointments.offered_promotion_id` y su frase), aditiva.
+- Al cobrar, esa promoción se sugiere aunque después la hayan pausado o se haya acabado su cupo: lo prometido se respeta. Si al cobrar aplica una mejor (por ejemplo, la de sellos), se sugiere la mejor, sin sumarlas (D4). Si quien cobra la quita, queda registrado.
+- El horario disponible se pide igual que hoy; el precio con descuento llega en la misma respuesta de horas (un campo opcional por hora) para no hacer más llamadas.
+- Respeta el interruptor: apagado, la web se ve como hoy. WhatsApp sigue sin mostrar promociones.
+- Simulaciones en `web/src/mocks/` y capturas en todos los temas (`web/DESIGN.md` manda).
+- **Pruebas:** hora con y sin promoción, promoción solo para un barbero, anticipación, promoción pausada entre reservar y cobrar, interruptor apagado.
+
+## Migraciones
+1. `db/22-charges.sql`, `db/23-promotions.sql` y `db/24-booking-promotion.sql`: nuevas y aditivas. Probar en Postgres local con datos.
+2. Con permiso del dueño: respaldo de Neon `develop`, aplicar, anotar en `schema_migrations` y verificar conteos, **antes** del merge de cada parte.
+3. No se toca `production`.
+
+## En cada parte
+- Rama nueva desde `develop` actualizado; commit y push solo con permiso; PR hacia `develop` con enlace, título y descripción. El merge lo hace el dueño.
+- `npx tsc --noEmit`, `npm test` y `npm run build`; si toca `web/`, también `npm run typecheck` y `npm run build` allí, y capturas a 360 y 1280 px.
+- Actualizar `BITACORA.md`, `ESTUDIO.md` y `PLAN-SAAS.md`, y anotar aquí qué cambió y qué falta.
+
+## Decisiones (aprobadas el 28 dic 2026)
+- **D1. Visitas anteriores a «Cobrar».** Propuesta: solo cuentan como visitas (y sellos) las citas cobradas. Las citas pasadas sin cobro quedan en el historial pero no suman sellos, porque no se sabe si el servicio se hizo. Alternativa: contarlas una vez al activar.
+- **D2. Máximo de usos.** Propuesta: dos campos opcionales, «por cliente» y «en total».
+- **D3. Quién cobra y quién anula.** Propuesta: cobran dueño y empleado (como las fichas de R1); anular un cobro, solo el dueño.
+- **D4. Sumar descuentos.** Propuesta: en esta versión nunca se suman (se sugiere el mayor). El ajuste para permitirlo queda para después.
+- **D5. Lo que ve el cliente.** Propuesta: en la web de reservas, el precio con descuento de las promociones de calendario (parte 9), y lo mostrado se respeta al cobrar. Las personales, nada (la tarjeta para el cliente es R4). En WhatsApp, nada.
+- **D6. Combos.** Propuesta: una promoción sobre «Barba» no aplica al combo «Corte + barba» salvo que el dueño también lo elija.
+- **D7. Autorización.** Propuesta: las promociones que dependen de la persona solo para fichas con autorización (ver arriba).
+
+## Fuera de R2
+Descuento puntual (R3), tarjeta para el cliente (R4), calificación (R5), factura (R6), 2x1 y otras formas de promoción, promociones en WhatsApp y avisos automáticos (necesitan plantillas de Meta), sumar descuentos.
+
+### Más adelante (requisitos aparte, en este orden)
+Salieron de comparar con lo que hacen otras barberías. Cada uno necesita su propio plan.
+1. **Tiqueteras:** el cliente paga N cortes por adelantado y se le van descontando.
+2. **Código promocional y referidos:** «trae a un amigo» y códigos para redes sociales.
+3. **Citas con varios servicios:** agregar barba o cejas a un corte en la misma cita (hoy cada cita tiene un solo servicio).
+4. **Membresías:** cuota mensual con cortes incluidos; necesitan pagos en línea.
+
+No se planean por ahora: venta de productos, paquetes para grupos (novios, eventos).
