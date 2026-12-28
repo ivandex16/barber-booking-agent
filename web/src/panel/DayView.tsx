@@ -5,7 +5,7 @@
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { clockLabel, clockLabelWithPeriod, minutesOf, nowMinutesInBogota, toMinutes, weekdayOf } from "../dates";
 import { absencesOn } from "./metrics";
-import { Avatar } from "./ui";
+import { Avatar, ChargeMark } from "./ui";
 
 const PX = 1.2; // píxeles por minuto: una hora = 72 px
 
@@ -153,7 +153,7 @@ export function DayView({
                     const timeOnly = cardHeight < ONE_LINE;
                     // En 10 minutos quedan 10 px para la hora. Los bordes laterales no le restan altura.
                     const frame = timeOnly ? "border-x px-1.5" : compact ? "border px-1.5" : "border px-2 py-1";
-                    const title = `${clockLabelWithPeriod(start)} · ${a.clientName} · ${a.serviceName}`;
+                    const title = `${clockLabelWithPeriod(start)} · ${a.clientName} · ${a.serviceName}${a.charge ? " · Cobrada" : ""}`;
                     const styles = {
                       booked: "border-accent bg-accent-container text-text",
                       cancelled: "border-border bg-surface-raised text-muted line-through opacity-70",
@@ -171,12 +171,13 @@ export function DayView({
                         aria-label={timeOnly ? title : undefined}
                       >
                         {timeOnly ? (
-                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}</span>
+                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}{a.charge && <ChargeMark />}</span>
                         ) : (
                           <span className="block truncate text-xs/4 font-medium">
                             <span className={`text-[11px] leading-tight font-normal tabular-nums ${timeColor} ${compact ? "" : "block"}`}>
                               {clockLabel(start)}
                               {!compact && ` – ${clockLabelWithPeriod(end)}`}
+                              {a.charge && <ChargeMark />}
                               {a.status === "no_show" && " · No vino"}
                             </span>
                             {compact && " · "}{a.clientName} · {a.serviceName}

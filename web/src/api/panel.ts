@@ -62,6 +62,8 @@ export const panelApi = {
     request(SlotsResponse, `${shop(slug)}/slots?${new URLSearchParams(q)}`),
   create: (slug: string, body: PanelBookingBody) => request(PanelAppointment, `${shop(slug)}/appointments`, post(body)),
   cancel: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/cancel`, post()),
+  charge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, post()),
+  voidCharge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, send("DELETE")),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
 
   searchClients: (slug: string, q: string) => request(z.array(ClientSummary), `${shop(slug)}/clients/search`, post({ q })),

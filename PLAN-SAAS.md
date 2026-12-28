@@ -158,3 +158,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [Plan R2](docs/PLAN-R2.md) · 28 dic 2026. Promociones que crea el dueño, en 9 partes y 3 migraciones. Aprobado con las decisiones D1 a D7. Lo siguiente es la parte 1 (política de privacidad).
 
 [R2, parte 1](docs/PLAN-R2.md) · 28 dic 2026. La política de privacidad explica los pagos, las promociones según visitas y cumpleaños, que los beneficios personales piden autorización y que al borrar la ficha se pierde el avance. Nueva versión `2026-12-28`. Hecha por Antigravity y revisada por Claude. Falta la validación legal.
+
+[R2, parte 2](docs/PLAN-R2.md) · 28 dic 2026. Dueño y empleado pueden cobrar una cita iniciada. Solo el dueño anula. Las visitas cuentan cobros y el Inicio distingue lo esperado de lo cobrado. Migración 22 probada en Postgres local y aplicada en Neon `develop` el 28 dic 2026, con respaldo previo; las 10 citas y 3 fichas no cambiaron. Hecha por Codex y revisada por Claude.

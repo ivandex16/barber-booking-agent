@@ -4,7 +4,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowRight, Banknote, CalendarCheck, Gauge, Plus, UserX, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { AgendaResponse, PanelAppointment } from "@contract";
+import type { AgendaResponse } from "@contract";
 import { addDays, clockLabelWithPeriod, longDateLabel, minutesOf, nowMinutesInBogota, todayInBogota, toMinutes, weekdayLabel, weekdayOf } from "../dates";
 import { cop, duration } from "../format";
 import { AppointmentSheet } from "./AppointmentSheet";
@@ -80,12 +80,13 @@ export function InicioPage() {
   const today = todayInBogota();
   const monday = mondayOf(today);
   const agenda = useAgenda(slug, monday, addDays(monday, 6));
-  const [selected, setSelected] = useState<PanelAppointment>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = agenda.data?.appointments.find((a) => a.id === selectedId);
   const [creating, setCreating] = useState(false);
 
   return (
     <PanelFrame slug={slug} section="inicio">
-      {() => {
+      {({ shop }) => {
         const data = agenda.data;
         const stats = data && dayStats(data, today);
         const now = nowMinutesInBogota();
@@ -131,7 +132,7 @@ export function InicioPage() {
                     icon={Banknote}
                     value={cop(stats.expectedCOP)}
                     gold
-                    note={stats.booked ? `Promedio ${cop(Math.round(stats.expectedCOP / stats.booked))} por cita` : "COP"}
+                    note={stats.hasCharges ? `Cobrado ${cop(stats.chargedCOP)}` : stats.booked ? `Promedio ${cop(Math.round(stats.expectedCOP / stats.booked))} por cita` : "COP"}
                   />
                   <Kpi
                     slug={slug}
@@ -169,7 +170,7 @@ export function InicioPage() {
                       <li key={a.id}>
                         <button
                           type="button"
-                          onClick={() => setSelected(a)}
+                          onClick={() => setSelectedId(a.id)}
                           className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-center justify-between gap-4 rounded-[var(--radius-md)] px-3 py-3.5 text-left transition-colors hover:bg-surface-raised"
                         >
                           <span className="flex min-w-0 items-center gap-4">
@@ -267,7 +268,7 @@ export function InicioPage() {
               </div>
             </div>
 
-            {selected && <AppointmentSheet slug={slug} appointment={selected} onClose={() => setSelected(undefined)} />}
+            {selected && <AppointmentSheet slug={slug} appointment={selected} owner={shop.role === "owner"} onClose={() => setSelectedId(undefined)} />}
             {creating && data && (
               <NewAppointmentSheet
                 slug={slug}

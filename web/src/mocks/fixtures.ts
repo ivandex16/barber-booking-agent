@@ -1,7 +1,24 @@
 // Datos simulados con la forma EXACTA del contrato. Se validan con .parse() al cargarse:
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
-import { CatalogResponse, SlotsResponse, type PublicShop } from "@contract";
+import { CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
+import { addDays, bogotaDateTime, todayInBogota } from "../dates";
+
+const yesterday = addDays(todayInBogota(), -1);
+export const mockContact = { clientId: crypto.randomUUID(), clientName: "José Peña", clientPhone: "3001234567" };
+const cut = { barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000 };
+
+export const mockAppointments = PanelAppointment.array().parse([
+  {
+    ...mockContact, ...cut, id: "A001", status: "booked",
+    start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630),
+    charge: { totalCOP: cut.priceCOP, chargedAt: bogotaDateTime(yesterday, 630) },
+  },
+  {
+    ...mockContact, ...cut, id: "A002", status: "booked", charge: null,
+    start: bogotaDateTime(yesterday, 540), end: bogotaDateTime(yesterday, 570),
+  },
+]);
 
 export const catalog = CatalogResponse.parse({
   businessHours: { days: [2, 3, 4, 5, 6], open: "09:00", close: "19:00", slotStepMin: 10 },

@@ -4,7 +4,9 @@
 import request from "supertest";
 import { createApp } from "../src/api/app";
 import { AgendaResponse, ApiError, PanelAppointment } from "../src/api/contract";
-import { findAppointment, insertAppointment, pool, resetDb } from "../src/api/db";
+import { cancelarCita } from "../src/api/booking.service";
+import { dayStats } from "../web/src/panel/metrics";
+import { findAppointment, insertAppointment, pool, resetDb, withShop } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { PRIVACY_VERSION } from "../src/api/privacy";
 import { todayInBogota, weekdayOf } from "../src/api/time";
@@ -63,6 +65,109 @@ describe("acceso", () => {
     const beto = await dueño("beto@example.invalid", NORTE);
     expect((await beto.get(`/panel/api/shops/filo/agenda?from=${MARTES}&to=${MARTES}`)).status).toBe(404);
     expect((await beto.post("/panel/api/shops/filo/appointments").send(cita())).status).toBe(404);
+  });
+});
+
+describe("cobros", () => {
+  const base = "/panel/api/shops/filo";
+  const path = (id: string) => `${base}/appointments/${id}`;
+  const past = (days = 10, walkIn = false) => {
+    const start = new Date(Date.now() - days * 86_400_000);
+    return insertAppointment({
+      shopId: FILO, barberId: "andres", serviceId: "barba", clientName: walkIn ? "Cliente de paso" : "Prueba",
+      clientPhone: walkIn ? null : "3991234567", start, end: new Date(start.getTime() + 20 * 60_000),
+    });
+  };
+
+  test("conserva el precio reservado, bloquea cambios, permite anular y volver a cobrar", async () => {
+    const owner = await dueño("caja@example.invalid", FILO);
+    const a = await past();
+    const url = path(a.id);
+    await pool.query("UPDATE services SET price_cop = price_cop + 1000 WHERE shop_id = $1 AND id = 'barba'", [FILO]);
+    const charged = PanelAppointment.parse((await owner.post(url + "/charge").expect(201)).body);
+    expect(charged.charge).toMatchObject({ totalCOP: a.priceCOP });
+    expect(charged.status).toBe("booked");
+    expect((await findAppointment(FILO, a.id))?.totalCOP).toBe(a.priceCOP);
+    const payments = await pool.query("SELECT * FROM appointment_charges");
+    expect(payments.rows).toMatchObject([{ list_price_cop: a.priceCOP, discount_cop: 0, total_cop: a.priceCOP,
+      charged_by: (await pool.query("SELECT id FROM owners")).rows[0].id }]);
+    const hidden = await withShop(NORTE, (db) => db.query("SELECT * FROM appointment_charges"));
+    expect(hidden.rows).toEqual([]);
+    for (const action of ["charge", "cancel", "no-show"]) {
+      expect(ApiError.parse((await owner.post(url + "/" + action).expect(409)).body).error).toBe("ALREADY_CHARGED");
+    }
+    expect(await cancelarCita(FILO, { appointmentId: a.id })).toMatchObject({ ok: false, code: "ALREADY_CHARGED" });
+
+    const today = todayInBogota();
+    const agenda = async (d: string) => AgendaResponse.parse((await owner.get(`${base}/agenda?from=${d}&to=${d}`).expect(200)).body);
+    const previous = await agenda(charged.start.slice(0, 10));
+    expect(previous.appointments).toEqual([charged]);
+    expect(dayStats(previous, previous.from)).toMatchObject({ expectedCOP: a.priceCOP, chargedCOP: 0 });
+    const current = await agenda(today);
+    expect(current.appointments).toEqual([]);
+    expect(dayStats(current, today)).toMatchObject({ expectedCOP: 0, chargedCOP: a.priceCOP, hasCharges: true });
+    const voided = PanelAppointment.parse((await owner.delete(url + "/charge").expect(200)).body);
+    expect(voided.charge).toBeNull();
+    expect(dayStats(await agenda(today), today)).toMatchObject({ chargedCOP: 0, hasCharges: false });
+    expect((await owner.delete(url + "/charge").expect(404)).body.error).toBe("NOT_CHARGED");
+    expect((await pool.query("SELECT action, target FROM audit_log WHERE action LIKE 'appointment.%' ORDER BY action")).rows)
+      .toEqual([{ action: "appointment.charge", target: a.id }, { action: "appointment.charge_void", target: a.id }]);
+    await owner.post(url + "/charge").expect(201);
+  });
+
+  test("Inicio suma por fecha de cobro, incluso si el total es cero", async () => {
+    const owner = await dueño("inicio@example.invalid", FILO);
+    const old = await past(2);
+    const recent = await past(1);
+    const today = todayInBogota();
+    const url = `${base}/agenda?from=${todayInBogota(old.start)}&to=${today}`;
+    const stats = async () => dayStats(AgendaResponse.parse((await owner.get(url).expect(200)).body), today);
+    await owner.post(path(old.id) + "/charge").expect(201);
+    await owner.post(path(recent.id) + "/charge").expect(201);
+    expect(await stats()).toMatchObject({ chargedCOP: old.priceCOP + recent.priceCOP, expectedCOP: 0 });
+    await pool.query("UPDATE appointment_charges SET discount_cop = list_price_cop, total_cop = 0 WHERE shop_id = $1", [FILO]);
+    expect(await stats()).toMatchObject({ chargedCOP: 0, hasCharges: true });
+  });
+
+  test("empleado cobra una cita de paso, solo dueño anula, otra barbería no la ve", async () => {
+    const staff = await dueño("turno@example.invalid", FILO);
+    await pool.query("UPDATE shop_members SET role = 'staff' WHERE shop_id = $1", [FILO]);
+    const other = await dueño("otra@example.invalid", NORTE);
+    const a = await past(1, true);
+    const url = path(a.id) + "/charge";
+    const paid = PanelAppointment.parse((await staff.post(url).expect(201)).body);
+    expect(paid).toMatchObject({ clientId: null, charge: { totalCOP: a.priceCOP } });
+    await staff.delete(url).expect(403);
+    await other.post(url.replace("filo", "norte")).expect(404);
+    await other.delete(url.replace("filo", "norte")).expect(404);
+  });
+
+  test("no se cobra antes de la hora ni cuando la cita se cerró", async () => {
+    const owner = await dueño("caja@example.invalid", FILO);
+    const future = await past(-1);
+    expect((await owner.post(path(future.id) + "/charge").expect(422)).body.error).toBe("NOT_STARTED");
+    for (const [i, action] of ["no-show", "cancel"].entries()) {
+      const url = path((await past(i + 1)).id);
+      await owner.post(url + "/" + action).expect(200);
+      expect((await owner.post(url + "/charge").expect(409)).body.error).toBe("ALREADY_CANCELLED");
+    }
+  });
+
+  test.each(["charge", "cancel", "no-show"])("cobrar en paralelo con %s solo permite una acción", async (action) => {
+    const owner = await dueño("caja@example.invalid", FILO);
+    const a = await past();
+    const [charge, other] = await Promise.all([owner.post(path(a.id) + "/charge"), owner.post(path(a.id) + "/" + action)]);
+    if (charge.status === 201) {
+      expect(other.status).toBe(409);
+      expect(other.body.error).toBe("ALREADY_CHARGED");
+    } else {
+      expect(charge.status).toBe(409);
+      expect(other.status).toBe(action === "charge" ? 201 : 200);
+    }
+    const saved = await findAppointment(FILO, a.id);
+    const paid = charge.status === 201 || other.status === 201;
+    expect(saved?.status).toBe(paid ? "booked" : action === "cancel" ? "cancelled" : "no_show");
+    expect(saved?.totalCOP).toBe(paid ? a.priceCOP : null);
   });
 });
 

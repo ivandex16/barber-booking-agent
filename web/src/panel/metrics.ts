@@ -1,7 +1,7 @@
 // Números del Inicio, calculados en la web con la agenda de la semana (sin endpoint nuevo).
 // Sin React: fáciles de revisar y de probar.
 
-import type { AgendaResponse } from "@contract";
+import type { AgendaResponse } from "../../../src/api/contract";
 import { addDays, minutesOf, toMinutes, weekdayOf } from "../dates";
 
 type Barber = AgendaResponse["barbers"][number];
@@ -45,6 +45,8 @@ const live = (agenda: AgendaResponse, date: string) => agenda.appointments.filte
 export interface DayStats {
   booked: number;
   expectedCOP: number;
+  chargedCOP: number;
+  hasCharges: boolean;
   /** 0–100, o undefined si nadie trabaja ese día. */
   occupancy?: number;
   freeMinutes: number;
@@ -52,11 +54,16 @@ export interface DayStats {
 
 export function dayStats(agenda: AgendaResponse, date: string): DayStats {
   const appts = live(agenda, date).filter((a) => a.status === "booked");
+  const charges = agenda.appointments.flatMap((a) => a.charge ?? [])
+    .concat(agenda.earlierCharges ?? [])
+    .filter((charge) => charge.chargedAt.slice(0, 10) === date);
   let capacity = 0;
   for (const b of agenda.barbers) for (const [a, z] of workingWindows(agenda, b, date)) capacity += z - a;
   const used = appts.reduce((sum, a) => sum + (minutesOf(a.end) - minutesOf(a.start)), 0);
   return {
     booked: appts.length,
+    chargedCOP: charges.reduce((sum, c) => sum + c.totalCOP, 0),
+    hasCharges: charges.length > 0,
     expectedCOP: appts.reduce((sum, a) => sum + a.priceCOP, 0),
     occupancy: capacity > 0 ? Math.min(100, Math.round((used / capacity) * 100)) : undefined,
     freeMinutes: Math.max(0, capacity - used),

@@ -68,6 +68,11 @@ test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza
   await session("a", PHONE, NOW);
   await session("b", OTHER, NOW);
   await appointment(PHONE, ago(10));
+  const paid = await pool.query(
+    `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by)
+     SELECT shop_id, id, price_cop, price_cop, gen_random_uuid() FROM appointments WHERE client_phone = $1 RETURNING *`, [PHONE],
+  );
+  expect(paid.rowCount).toBe(1);
   await appointment(PHONE, ago(-10));
   await appointment(OTHER, ago(20));
   await appointment(null, ago(-20));
@@ -88,6 +93,7 @@ test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza
 
   expect(await eraseClient(PHONE, { apply: true, now: NOW })).toEqual(expected);
   const after = await snapshot();
+  expect((await pool.query("SELECT * FROM appointment_charges")).rows).toEqual(paid.rows);
   expect(after.clients).toEqual(before.clients.filter((c) => c.phone === OTHER));
   const { rows } = await pool.query(
     `SELECT client_name AS name, client_phone AS phone, client_id FROM appointments ORDER BY client_phone`,

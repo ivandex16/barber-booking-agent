@@ -78,6 +78,8 @@ export interface Appointment {
   start: Date;
   end: Date;
   status: AppointmentStatus;
+  totalCOP: number | null;
+  chargedAt: Date | null;
 }
 
 /** Las citas empiezan en bloques de 10 minutos (9:00, 9:10, 9:20...). */
@@ -264,8 +266,10 @@ const APPOINTMENT_SELECT = `
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
          a.end_at       AS "end",
+         ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
          a.status
   FROM %SOURCE% a
+  LEFT JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
   JOIN barbers b ON b.shop_id = a.shop_id AND b.id = a.barber_id
   JOIN services s ON s.shop_id = a.shop_id AND s.id = a.service_id`;
 
@@ -286,7 +290,7 @@ interface ClientSearchRow {
   serviceName: string | null;
 }
 
-export async function searchClients(shopId: string, q: string, now: Date): Promise<ClientSearchRow[]> {
+export async function searchClients(shopId: string, q: string): Promise<ClientSearchRow[]> {
   // LIKE debe buscar los caracteres que escribió el usuario, incluso %, _ y la barra invertida.
   const compact = q.replace(/[\s-]/g, '');
   const byPhone = /^\d+$/.test(compact);
@@ -297,7 +301,7 @@ export async function searchClients(shopId: string, q: string, now: Date): Promi
     : `lower(regexp_replace(normalize(c.name, NFD) COLLATE "C", '[\u0300-\u036f]', '', 'g'))`;
 
   return withShop(shopId, async (db) => {
-    // Ordenar por la última cita de cualquier estado. Solo las pasadas y booked cuentan como visitas.
+    // Ordenar por la última cita de cualquier estado. Solo las cobradas cuentan como visitas.
     const { rows } = await db.query<ClientSearchRow>(
       `SELECT c.id, c.name, c.phone, c.consent_at IS NOT NULL AS "hasConsent",
               coalesce(v.visits, 0) AS visits, v.start_at AS "lastStart",
@@ -306,16 +310,17 @@ export async function searchClients(shopId: string, q: string, now: Date): Promi
        LEFT JOIN LATERAL (
          SELECT a.start_at, a.barber_id, a.service_id, (count(*) OVER ())::int AS visits
          FROM appointments a
-         WHERE a.shop_id = c.shop_id AND a.client_id = c.id AND a.status = 'booked' AND a.start_at < $2
+         JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+         WHERE a.shop_id = c.shop_id AND a.client_id = c.id
          ORDER BY a.start_at DESC, a.id DESC LIMIT 1
        ) v ON true
        LEFT JOIN barbers b ON b.shop_id = c.shop_id AND b.id = v.barber_id
        LEFT JOIN services s ON s.shop_id = c.shop_id AND s.id = v.service_id
-       WHERE c.shop_id = $1 AND ($3::text IS NULL OR ${field} LIKE $3 ESCAPE '\\')
+       WHERE c.shop_id = $1 AND ($2::text IS NULL OR ${field} LIKE $2 ESCAPE '\\')
        ORDER BY coalesce((SELECT max(a.start_at) FROM appointments a
                           WHERE a.shop_id = c.shop_id AND a.client_id = c.id), c.created_at) DESC, c.id
        LIMIT 20`,
-      [shopId, now, text ? pattern : null],
+      [shopId, text ? pattern : null],
     );
     return rows;
   });
@@ -333,15 +338,16 @@ interface ClientRow {
   visits: number;
 }
 
-export async function findClient(shopId: string, id: string, now: Date): Promise<ClientRow | undefined> {
+export async function findClient(shopId: string, id: string): Promise<ClientRow | undefined> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<ClientRow>(
       `SELECT c.id, c.name, c.phone, c.birth_day AS "birthDay", c.birth_month AS "birthMonth",
               c.consent_at AS "consentAt", c.consent_source AS "consentSource", c.created_at AS "createdAt",
-              (SELECT count(*)::int FROM appointments a WHERE a.shop_id = c.shop_id AND a.client_id = c.id
-                 AND a.status = 'booked' AND a.start_at < $3) AS visits
+              (SELECT count(*)::int FROM appointments a
+               JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+               WHERE a.shop_id = c.shop_id AND a.client_id = c.id) AS visits
        FROM clients c WHERE c.shop_id = $1 AND c.id = $2`,
-      [shopId, id, now],
+      [shopId, id],
     );
     return rows[0];
   });
@@ -390,11 +396,18 @@ export async function updateClient(shopId: string, id: string, input: UpdateClie
   });
 }
 
-export async function findAppointment(shopId: string, id: string): Promise<Appointment | undefined> {
-  return withShop(shopId, async (db) => {
+export async function findAppointment(shopId: string, id: string, tx?: Db): Promise<Appointment | undefined> {
+  const read = async (db: Db) => {
     const { rows } = await db.query<Appointment>(`${fromAppointments} WHERE a.shop_id = $1 AND a.id = $2`, [shopId, id]);
     return rows[0];
-  });
+  };
+  return tx ? read(tx) : withShop(shopId, read);
+}
+
+/** Tras esperar por el bloqueo, una consulta nueva ya ve el cobro que pudo confirmar otra transacción. */
+export async function lockAppointment(db: Db, shopId: string, id: string) {
+  const lock = await db.query('SELECT id FROM appointments WHERE shop_id = $1 AND id = $2 FOR UPDATE', [shopId, id]);
+  return lock.rowCount ? findAppointment(shopId, id, db) : undefined;
 }
 
 export async function appointmentsByPhone(shopId: string, clientPhone: string): Promise<Appointment[]> {
@@ -699,6 +712,20 @@ export async function upcomingForBarber(shopId: string, barberId: string, from: 
   });
 }
 
+/** Cobros en [from, to) de citas anteriores al rango. No hace falta cargar su historial. */
+export async function earlierAppointmentCharges(shopId: string, from: Date, to: Date) {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ totalCOP: number; chargedAt: Date }>(
+      `SELECT ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt"
+       FROM appointment_charges ch
+       JOIN appointments a ON a.shop_id = ch.shop_id AND a.id = ch.appointment_id
+       WHERE ch.shop_id = $1 AND ch.charged_at >= $2 AND ch.charged_at < $3 AND a.start_at < $2`,
+      [shopId, from, to],
+    );
+    return rows;
+  });
+}
+
 /** Todas las citas (de cualquier estado) que empiezan en [from, to). La agenda del panel. */
 export async function appointmentsBetween(shopId: string, from: Date, to: Date): Promise<Appointment[]> {
   return withShop(shopId, async (db) => {
@@ -753,10 +780,23 @@ export async function insertAppointment(
   return tx ? run(tx) : withShop(input.shopId, run);
 }
 
-export async function setAppointmentStatus(shopId: string, id: string, status: AppointmentStatus): Promise<void> {
-  return withShop(shopId, async (db) => {
-    await db.query(`UPDATE appointments SET status = $3 WHERE shop_id = $1 AND id = $2`, [shopId, id, status]);
-  });
+export async function setAppointmentStatus(db: Db, shopId: string, id: string, status: AppointmentStatus): Promise<void> {
+  await db.query(`UPDATE appointments SET status = $3 WHERE shop_id = $1 AND id = $2`, [shopId, id, status]);
+}
+
+export async function insertCharge(db: Db, shopId: string, appointment: Appointment, chargedBy: string) {
+  const { rows } = await db.query<{ chargedAt: Date }>(
+    `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by)
+     VALUES ($1, $2, $3, $3, $4) RETURNING charged_at AS "chargedAt"`,
+    [shopId, appointment.id, appointment.priceCOP, chargedBy],
+  );
+  const row = rows[0];
+  if (!row) throw new Error('No se pudo registrar el cobro.');
+  return row.chargedAt;
+}
+
+export async function deleteCharge(db: Db, shopId: string, id: string) {
+  await db.query('DELETE FROM appointment_charges WHERE shop_id = $1 AND appointment_id = $2', [shopId, id]);
 }
 
 // ---------------------------------------------------------------------------
@@ -779,8 +819,8 @@ export async function resetDb(): Promise<void> {
 }
 
 async function seedDb(db: pg.Pool): Promise<void> {
-  // booking_sessions apunta a appointments: se limpian juntas o Postgres no deja hacer TRUNCATE.
-  await db.query(`TRUNCATE appointments, clients, booking_sessions, whatsapp_inbound`);
+  // Las sesiones y los cobros apuntan a appointments. El TRUNCATE debe incluirlos.
+  await db.query(`TRUNCATE appointment_charges, appointments, clients, booking_sessions, whatsapp_inbound`);
   await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);

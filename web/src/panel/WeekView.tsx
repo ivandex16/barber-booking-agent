@@ -4,6 +4,7 @@
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { addDays, clockLabelWithPeriod, dayNumber, minutesOf, weekdayLabel, weekdayOf } from "../dates";
 import { StatusBadge } from "./status";
+import { ChargeMark } from "./ui";
 
 export function WeekView({
   from,
@@ -54,7 +55,7 @@ export function WeekView({
                       }`}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="font-semibold whitespace-nowrap tabular-nums">{clockLabelWithPeriod(minutesOf(a.start))}</span>
+                        <span className="font-semibold whitespace-nowrap tabular-nums">{clockLabelWithPeriod(minutesOf(a.start))}{a.charge && <ChargeMark />}</span>
                         {a.status !== "booked" && <StatusBadge status={a.status} />}
                       </span>
                       <span className={`truncate ${a.status === "cancelled" ? "line-through" : ""}`}>{a.clientName}</span>

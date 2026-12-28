@@ -1368,6 +1368,15 @@ Hecha por Antigravity y revisada por Claude (528/528 pruebas también en una bas
 - Comprobado: `npx tsc --noEmit`, `npm run build` (`dist\server.js` 222,6 kB, `dist\mcp.js` 22,0 kB) y `npm test -- --testTimeout=30000` (40/40 suites, 528/528 pruebas en la base local `r2privacidad_test`). En Chrome headless se revisó `/privacidad.html` a 360 × 780 y 1280 × 800 sin desbordamiento horizontal y el paso 4 de la reserva (`mafia`, 360 × 780), confirmando que el enlace abre la versión del 28 de diciembre de 2026 (HTTP 200). Capturas en `.playwright-mcp/r2p1/`. Saltos de línea CRLF y `git diff --check` sin avisos.
 - Pendiente para el especialista en Ley 1581: si las autorizaciones dadas con la versión anterior cubren la finalidad nueva o hay que pedirlas otra vez. No se cambiaron los avisos de la web ni de WhatsApp (ya enlazan a la página).
 
+## 2026-12-28 · R2, parte 2. Cobrar una cita (rama `feat/r2-cobrar`)
+
+Hecha por Codex y revisada por Claude (536/536 pruebas también en una base aparte).
+
+- La migración 22 crea `appointment_charges` con una fila por cita y aislamiento por barbería. Las acciones de cobrar, anular, cancelar y marcar «No vino» bloquean la misma cita. El registro de acciones guarda el id de la cita.
+- Dueño y empleado cobran el precio reservado desde que empieza el turno. Solo el dueño puede anular. La agenda y la ficha identifican los cobros, las visitas cuentan citas cobradas y el Inicio separa los ingresos esperados de los cobros del día en Bogotá.
+- Pasaron TypeScript y las compilaciones de la raíz y de `web/`, además de 536 pruebas en 40 suites de Jest con Postgres local. Vite avisó del tamaño del archivo principal. Se comprobaron las simulaciones de MSW y 9 vistas por tamaño con la API local. Las 18 capturas están en `.playwright-mcp/r2p2/`, sin desbordamiento horizontal.
+- En una copia local con datos ficticios, aplicar solo `db/22-charges.sql` conservó las 4 citas y 2 fichas completas y dejó 0 cobros. Claude la aplicó en Neon `develop` con permiso del dueño, después de crear la rama de respaldo `develop-respaldo-antes-22`, y la registró en `schema_migrations` en la misma transacción. Las 10 citas y 3 fichas conservaron el mismo hash; la tabla tiene RLS, sus 2 políticas y 0 cobros. `production` no se tocó.
+
 ## Pendientes técnicos (deuda)
 
 

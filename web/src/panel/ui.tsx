@@ -1,8 +1,13 @@
 // Piezas visuales del panel. Diseño: Stitch (design/stitch, sistema "FILO BARBER CLUB"):
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
-import { MessageCircle, Phone, Scissors, X } from "lucide-react";
+import { Check, MessageCircle, Phone, Scissors, X } from "lucide-react";
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+
+/** El icono sigue el tamaño de la hora, incluso en las tarjetas de diez minutos. */
+export function ChargeMark() {
+  return <Check role="img" aria-label="Cobrada" className="ml-1 inline-block size-[1em] align-middle text-accent" strokeWidth={3} />;
+}
 
 const contactAction =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-4 text-sm font-medium hover:border-muted";

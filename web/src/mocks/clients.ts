@@ -1,8 +1,7 @@
 // Fichas de la barbería de prueba. Los cambios duran hasta recargar la página.
 import { http, HttpResponse } from "msw";
 import { ClientDetail, ClientSearchBody, ClientSummary, NewClientBody, ShopProfileResponse, UpdateClientBody } from "@contract";
-import { addDays, bogotaDateTime, todayInBogota } from "../dates";
-import { mockShop } from "./fixtures";
+import { mockAppointments, mockContact, mockShop } from "./fixtures";
 
 const shop = "/api/panel/api/shops/filo";
 const base = `${shop}/clients`;
@@ -19,21 +18,19 @@ function newClient(name: string, phone: string): ClientDetail {
   };
 }
 
-const jose = newClient("José Peña", "3001234567");
-const yesterday = addDays(todayInBogota(), -1);
 const clients = ClientDetail.array().parse([
   { ...newClient("Lucía Torres", "3101234567"), birthday: { day: 29, month: 2 }, consent: { at: now(), source: "web" } },
   newClient("Samuel Ruiz", "3201234567"),
   {
-    ...jose,
-    visits: 1,
-    history: [{
-      id: "A001", clientId: jose.id, clientName: jose.name, clientPhone: jose.phone,
-      barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000,
-      start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630), status: "booked",
-    }],
+    ...newClient(mockContact.clientName, mockContact.clientPhone),
+    id: mockContact.clientId,
   },
 ]);
+
+function withVisits(client: ClientDetail): ClientDetail {
+  const history = mockAppointments.filter((a) => a.clientId === client.id);
+  return { ...client, history, visits: history.filter((a) => a.charge).length };
+}
 
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -49,14 +46,14 @@ export const clientHandlers = [
     const matches = clients.filter((c) => /^\d+$/.test(digits)
       ? c.phone.includes(digits)
       : normalize(c.name).includes(normalize(q)));
-    return HttpResponse.json(matches.slice(0, 20).map((c) => ClientSummary.parse({
-      ...c, hasConsent: !!c.consent, lastVisit: c.history.find((a) => a.status === "booked") ?? null,
+    return HttpResponse.json(matches.slice(0, 20).map(withVisits).map((c) => ClientSummary.parse({
+      ...c, hasConsent: !!c.consent, lastVisit: c.history.find((a) => a.charge) ?? null,
     })));
   }),
 
   http.get(`${base}/:clientId`, ({ params }) => {
     const client = clients.find((c) => c.id === params.clientId);
-    return client ? HttpResponse.json(client) : missing();
+    return client ? HttpResponse.json(ClientDetail.parse(withVisits(client))) : missing();
   }),
 
   http.post(base, async ({ request }) => {
@@ -82,6 +79,6 @@ export const clientHandlers = [
     }
     Object.assign(client, changes);
     if (accepted && !client.consent) client.consent = consent();
-    return HttpResponse.json(ClientDetail.parse(client));
+    return HttpResponse.json(ClientDetail.parse(withVisits(client)));
   }),
 ];

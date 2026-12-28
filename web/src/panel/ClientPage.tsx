@@ -11,7 +11,7 @@ import { ClientSheet } from "./ClientSheet";
 import { useClient } from "./hooks";
 import { PageBody, PanelFrame } from "./PanelFrame";
 import { StatusBadge } from "./status";
-import { Avatar, Badge, Button, Card, ContactActions, Empty, FormError, Skeleton } from "./ui";
+import { Avatar, Badge, Button, Card, ChargeMark, ContactActions, Empty, FormError, Skeleton } from "./ui";
 
 const sourceLabel = { web: "en la web", whatsapp: "por WhatsApp", panel: "en el local" };
 const fullDate = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, dateStyle: "long" });
@@ -56,7 +56,7 @@ function Appointments({ title, items, empty }: { title: string; items: PanelAppo
             <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-4 text-sm last:pb-0 md:grid-cols-[12rem_minmax(0,1fr)_auto_7rem]">
               <time dateTime={a.start} className="tabular-nums">
                 {appointmentDate.format(new Date(a.start))}
-                <span className="block text-muted">{clockLabelWithPeriod(minutesOf(a.start))}</span>
+                <span className="block text-muted">{clockLabelWithPeriod(minutesOf(a.start))}{a.charge && <ChargeMark />}</span>
               </time>
               <div className="col-start-1 row-start-2 [overflow-wrap:anywhere] md:col-auto md:row-auto">
                 <p className="font-medium">{a.serviceName}</p>

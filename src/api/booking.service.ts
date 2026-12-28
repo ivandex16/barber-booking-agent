@@ -10,7 +10,10 @@ import {
   appointmentsByPhone,
   bookedForBarber,
   DEFAULT_HOURS,
-  findAppointment,
+  deleteCharge,
+  earlierAppointmentCharges,
+  insertCharge,
+  lockAppointment,
   findBarber,
   findService,
   insertAppointment,
@@ -37,6 +40,8 @@ export type ErrorCode =
   | "IN_PAST"
   | "CONFLICT"
   | "ALREADY_CANCELLED"
+  | "ALREADY_CHARGED"
+  | "NOT_CHARGED"
   | "NOT_STARTED"
   | "HAS_UPCOMING"
   | "NOT_OFFERED"
@@ -385,21 +390,47 @@ async function guardarCita(
   }
 }
 
-/** Regla 5: solo se cancela una cita que exista y esté activa. */
+type AppointmentAction =
+  | { type: "cancel" }
+  | { type: "no_show"; now: Date }
+  | { type: "charge"; now: Date; chargedBy: string }
+  | { type: "void" };
+
+/** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
+async function changeAppointment(shopId: string, id: string, action: AppointmentAction): Promise<Result<Appointment>> {
+  return withShop<Result<Appointment>>(shopId, async (db) => {
+    const a = await lockAppointment(db, shopId, id);
+    if (!a) return fail("NOT_FOUND", `No existe la cita '${id}'.`);
+    if (action.type === "void") {
+      if (!a.chargedAt) return fail("NOT_CHARGED", "Esta cita no tiene un cobro.");
+      await deleteCharge(db, shopId, id);
+      return { ok: true, data: { ...a, chargedAt: null, totalCOP: null } };
+    }
+    if (a.status !== "booked") {
+      return fail("ALREADY_CANCELLED", a.status === "no_show"
+        ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.");
+    }
+    if (a.chargedAt) return fail("ALREADY_CHARGED", "Esta cita ya está cobrada.");
+    if (action.type !== "cancel" && a.start > action.now) {
+      return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
+    }
+    if (action.type === "charge") {
+      const chargedAt = await insertCharge(db, shopId, a, action.chargedBy);
+      return { ok: true, data: { ...a, chargedAt, totalCOP: a.priceCOP } };
+    }
+    const status = action.type === "cancel" ? "cancelled" : "no_show";
+    await setAppointmentStatus(db, shopId, id, status);
+    return { ok: true, data: { ...a, status } };
+  });
+}
+
+/** Regla 5: solo se cancela una cita activa y sin cobrar. */
 export async function cancelarCita(
   shopId: string,
   input: { appointmentId: string },
 ): Promise<Result<AppointmentView<string | null>>> {
-  const appointment = await findAppointment(shopId, input.appointmentId);
-  if (!appointment)
-    return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
-  if (appointment.status !== "booked")
-    return fail(
-      "ALREADY_CANCELLED",
-      appointment.status === "no_show" ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.",
-    );
-  await setAppointmentStatus(shopId, appointment.id, "cancelled");
-  return { ok: true, data: toView({ ...appointment, status: "cancelled" }, appointment.clientPhone) };
+  const result = await changeAppointment(shopId, input.appointmentId, { type: "cancel" });
+  return result.ok ? { ok: true, data: toView(result.data, result.data.clientPhone) } : result;
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +440,7 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
+    charge: a.chargedAt && a.totalCOP !== null ? { totalCOP: a.totalCOP, chargedAt: formatBogota(a.chargedAt) } : null,
     clientId: a.clientId,
     id: a.id,
     barberId: a.barberId,
@@ -428,13 +460,15 @@ export function toPanel(a: Appointment): PanelAppointment {
 export async function agenda(shopId: string, from: string, to: string): Promise<AgendaResponse> {
   const rangeStart = bogotaDateTime(from, 0);
   const rangeEnd = bogotaDateTime(addDays(to, 1), 0);
-  const [all, services, appointments, hours, timeOff] = await Promise.all([
+  const [all, services, appointments, hours, timeOff, earlier] = await Promise.all([
     listBarbers(shopId, { includeInactive: true }),
     listServices(shopId),
     appointmentsBetween(shopId, rangeStart, rangeEnd),
     listHours(shopId),
     timeOffBetween(shopId, rangeStart, rangeEnd),
+    earlierAppointmentCharges(shopId, rangeStart, rangeEnd),
   ]);
+  const earlierCharges = earlier.map((c) => ({ totalCOP: c.totalCOP, chargedAt: formatBogota(c.chargedAt) }));
   // Columnas: los activos, y un inactivo solo si tiene citas en el rango (para no esconder su historial).
   const conCitas = new Set(appointments.map((a) => a.barberId));
   const barbers = all.filter((b) => b.active || conCitas.has(b.id));
@@ -455,6 +489,7 @@ export async function agenda(shopId: string, from: string, to: string): Promise<
     })),
     services: services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, priceCOP: s.priceCOP })),
     appointments: appointments.map(toPanel),
+    ...(earlierCharges.length ? { earlierCharges } : {}),
     timeOff: timeOff.map((t) => ({
       id: t.id,
       barberId: t.barberId,
@@ -475,21 +510,25 @@ export async function reservarDesdePanel(
   return result.ok ? { ok: true, data: toPanel(result.data) } : result;
 }
 
-/** Cancelar desde el panel: igual que cancelarCita, pero devuelve la cita con ids. */
-export async function cancelarDesdePanel(shopId: string, appointmentId: string): Promise<Result<PanelAppointment>> {
-  const result = await cancelarCita(shopId, { appointmentId });
-  if (!result.ok) return result;
-  return { ok: true, data: toPanel((await findAppointment(shopId, appointmentId))!) };
+async function changeFromPanel(shopId: string, id: string, action: AppointmentAction): Promise<Result<PanelAppointment>> {
+  const result = await changeAppointment(shopId, id, action);
+  return result.ok ? { ok: true, data: toPanel(result.data) } : result;
 }
 
-/** "No vino": solo una cita activa que ya empezó (antes de la hora todavía puede llegar). */
-export async function marcarNoVino(shopId: string, appointmentId: string, now: Date = new Date()): Promise<Result<PanelAppointment>> {
-  const appointment = await findAppointment(shopId, appointmentId);
-  if (!appointment) return fail("NOT_FOUND", `No existe la cita '${appointmentId}'.`);
-  if (appointment.status !== "booked") return fail("ALREADY_CANCELLED", "Esa cita ya está cancelada o cerrada.");
-  if (appointment.start > now) return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
-  await setAppointmentStatus(shopId, appointmentId, "no_show");
-  return { ok: true, data: toPanel({ ...appointment, status: "no_show" }) };
+export function cancelarDesdePanel(shopId: string, appointmentId: string) {
+  return changeFromPanel(shopId, appointmentId, { type: "cancel" });
+}
+
+export function marcarNoVino(shopId: string, appointmentId: string, now = new Date()) {
+  return changeFromPanel(shopId, appointmentId, { type: "no_show", now });
+}
+
+export function cobrarCita(shopId: string, appointmentId: string, chargedBy: string, now = new Date()) {
+  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, now });
+}
+
+export function anularCobro(shopId: string, appointmentId: string) {
+  return changeFromPanel(shopId, appointmentId, { type: "void" });
 }
 
 /** 540 -> "09:00" */

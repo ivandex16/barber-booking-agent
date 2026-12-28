@@ -15,6 +15,7 @@ import type { SessionErrorCode } from "./contract";
  */
 export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
   switch (code) {
+    case "NOT_CHARGED":
     case "NOT_FOUND":
       return 404;
     case "INVALID_INPUT":
@@ -27,6 +28,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 422;
     case "CONFLICT":
       return 409;
+    case "ALREADY_CHARGED":
     case "ALREADY_CANCELLED":
     case "HAS_UPCOMING":
       return 409;
