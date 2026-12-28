@@ -154,3 +154,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R1, parte 8](docs/PLAN-R1.md) · 27 dic 2026. El panel permite agendar sin celular, con nombre opcional y sin crear ficha. La migración 21 se probó en Postgres local y conservó todas las filas. Hecha por Codex y revisada por Claude. La 21 quedó aplicada y registrada en Neon `develop` el 28 dic 2026, con respaldo previo; las 8 citas y 3 fichas no cambiaron. Con esta parte termina el código de R1; falta la validación legal.
 
 **Agenda diaria · 28 dic 2026.** Las citas cortas se ajustan a su duración y dejan espacio entre turnos consecutivos. Se comprobó la lectura y la apertura del detalle en móvil y escritorio con la API local. Hecha por Codex y revisada por Claude.
+
+[Plan R2](docs/PLAN-R2.md) · 28 dic 2026. Promociones que crea el dueño, en 9 partes y 3 migraciones. Aprobado con las decisiones D1 a D7. Lo siguiente es la parte 1 (política de privacidad).
