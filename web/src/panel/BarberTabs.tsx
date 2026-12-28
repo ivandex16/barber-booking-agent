@@ -29,10 +29,12 @@ function Conflicts({ list, what }: { list: PanelAppointment[]; what: string }) {
             <span className="tabular-nums">
               {a.start.slice(5, 10).split("-").reverse().join("/")} · {clockLabelWithPeriod(minutesOf(a.start))} · {a.clientName} · {a.serviceName}
             </span>
-            <a href={`tel:+57${a.clientPhone}`} className="inline-flex items-center gap-1 font-semibold text-accent">
-              <Phone className="size-3.5" aria-hidden="true" />
-              Llamar
-            </a>
+            {a.clientPhone && (
+              <a href={`tel:+57${a.clientPhone}`} className="inline-flex items-center gap-1 font-semibold text-accent">
+                <Phone className="size-3.5" aria-hidden="true" />
+                Llamar
+              </a>
+            )}
           </li>
         ))}
       </ul>

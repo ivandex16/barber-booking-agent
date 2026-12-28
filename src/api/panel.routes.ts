@@ -54,7 +54,7 @@ import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, cre
 import { agenda, cancelarDesdePanel, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
-import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
+import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
@@ -126,8 +126,14 @@ export function createPanelRouter(): Router {
   router.post(`${base}/appointments`, ...guard, async (req, res) => {
     const body = parse(PanelBookingBody, req.body, res);
     if (!body) return;
-    const { consent, ...appointment } = body;
-    const result = await reservarDesdePanel(shopIdOf(res), consent === true ? { ...appointment, consentSource: "panel" } : appointment);
+    const { barberId, serviceId, start } = body;
+    const slot = { barberId, serviceId, start };
+    const result = body.walkIn
+      ? await reservarDesdePanel(shopIdOf(res), { ...slot, clientPhone: null, clientName: body.clientName ?? WALK_IN_NAME })
+      : await reservarDesdePanel(shopIdOf(res), {
+          ...slot, clientName: body.clientName, clientPhone: body.clientPhone,
+          ...(body.consent === true ? { consentSource: "panel" } : {}),
+        });
     await done(req, res, result, "appointment.create", undefined, 201);
   });
 

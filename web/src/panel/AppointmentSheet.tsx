@@ -21,8 +21,8 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
     ["Hora", `${clockLabelWithPeriod(minutesOf(a.start))} – ${clockLabelWithPeriod(minutesOf(a.end))}`],
     ["Servicio", a.serviceName],
     ["Precio", cop(a.priceCOP)],
-    ["Celular", phoneLabel(a.clientPhone)],
   ];
+  if (a.clientPhone) rows.push(["Celular", phoneLabel(a.clientPhone)]);
 
   return (
     <Sheet
@@ -31,7 +31,7 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
         <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={a.status} />
           <span>Cita {a.id}</span>
-          {a.clientId && (
+          {a.clientPhone && a.clientId && (
             <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: a.clientId }} className="font-semibold text-accent hover:underline">
               Ver historial
             </Link>
@@ -40,7 +40,11 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
       }
       onClose={onClose}
     >
-      <ContactActions phone={a.clientPhone} />
+      {a.clientPhone ? (
+        <ContactActions phone={a.clientPhone} />
+      ) : (
+        <p className="text-sm text-muted">Cliente de paso, sin datos de contacto</p>
+      )}
 
       <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-border bg-surface-raised p-3">
         <Avatar name={a.barberName} />

@@ -3,13 +3,15 @@
 
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { PanelBookingBody, type AgendaResponse, type PanelAppointment } from "@contract";
+import { PanelBookingBody, WALK_IN_NAME, type AgendaResponse, type PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, dayNumber, minutesOf, monthLabel, todayInBogota } from "../dates";
 import { cop, duration, normalizePhone } from "../format";
 import { errorText } from "./AuthPages";
 import { ConsentCheckbox } from "./ConsentCheckbox";
 import { useClientByPhone, useCreateAppointment, usePanelSlots } from "./hooks";
-import { Button, Field, FormError, Select, Sheet } from "./ui";
+import { Button, Field, FormError, Segmented, Select, Sheet } from "./ui";
+
+type ClientMode = "contact" | "walkIn";
 
 export function NewAppointmentSheet({
   slug,
@@ -32,10 +34,13 @@ export function NewAppointmentSheet({
   const services = offered(barberId);
   const [date, setDate] = useState(initialDate);
   const [start, setStart] = useState<string>();
+  const [mode, setMode] = useState<ClientMode>("contact");
+  const [walkInName, setWalkInName] = useState("");
+  const walkIn = mode === "walkIn";
   const [phone, setPhone] = useState("");
   const [typedName, setTypedName] = useState<string>();
   const [consent, setConsent] = useState(false);
-  const clientPhone = normalizePhone(phone);
+  const clientPhone = walkIn ? "" : normalizePhone(phone);
   const { client, searching, failed } = useClientByPhone(slug, clientPhone);
   // El nombre sugerido vive solo en la ficha del número actual. Lo escrito a mano tiene prioridad.
   const clientName = typedName ?? client?.name ?? "";
@@ -62,15 +67,19 @@ export function NewAppointmentSheet({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const body = PanelBookingBody.safeParse({
-      barberId, serviceId, start, clientName: clientName.trim(), clientPhone,
-      ...(showConsent && consent ? { consent: true } : {}),
-    });
+    const slot = { barberId, serviceId, start };
+    const body = PanelBookingBody.safeParse(walkIn
+      ? { ...slot, walkIn: true, clientName: walkInName.trim() || undefined }
+      : { ...slot, clientName: clientName.trim(), clientPhone, ...(showConsent && consent ? { consent: true } : {}) },
+    );
     if (!body.success) {
       const field = body.error.issues[0]?.path[0];
-      return setError(
-        field === "start" ? "Elige una hora." : field === "clientPhone" ? "El celular debe tener 10 dígitos y empezar por 3." : field === "clientName" ? "Escribe el nombre del cliente." : "Revisa los datos.",
-      );
+      if (field === "start") return setError("Elige una hora.");
+      if (field === "clientPhone") return setError("El celular debe tener 10 dígitos y empezar por 3.");
+      if (field === "clientName") return setError(walkIn
+        ? "Escribe un nombre de 2 a 60 caracteres o deja el campo vacío."
+        : "Escribe el nombre del cliente.");
+      return setError("Revisa los datos.");
     }
     setError(undefined);
     create.mutate(body.data, { onSuccess: onCreated });
@@ -79,31 +88,47 @@ export function NewAppointmentSheet({
   return (
     <Sheet title="Nueva cita" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Field label="Celular" type="tel" autoComplete="off" placeholder="300 123 4567"
-            value={phone} onChange={(e) => changePhone(e.target.value)} required />
-          <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted empty:hidden">
-            {searching && "Buscando cliente…"}
-            {failed && "No pudimos buscar la ficha. Puedes agendar igual."}
-            {client === null && "Cliente nuevo"}
-            {client && (
-              <>
-                <span className="[overflow-wrap:anywhere]">
-                  {last && lastDate
-                    ? `Última visita: ${dayNumber(lastDate)} ${monthLabel(lastDate).slice(0, 3)} · ${last.serviceName} con ${last.barberName}`
-                    : "Cliente registrado, sin visitas"}
-                </span>
-                <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: client.id }}
-                  target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
-                  Ver ficha
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-        <Field label="Nombre del cliente" autoComplete="off" value={clientName}
-          onChange={(e) => setTypedName(e.target.value || (client ? "" : undefined))} required />
-        {showConsent && <ConsentCheckbox checked={consent} onChange={setConsent} />}
+        <Segmented<ClientMode>
+          label="Tipo de cliente"
+          value={mode}
+          options={[{ id: "contact", label: "Con datos" }, { id: "walkIn", label: "De paso" }]}
+          onChange={(next) => {
+            setMode(next);
+            setError(undefined);
+          }}
+        />
+        {walkIn ? (
+          <Field label="Nombre (opcional)" autoComplete="off" placeholder={WALK_IN_NAME}
+            value={walkInName} onChange={(e) => setWalkInName(e.target.value)} />
+        ) : (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Field label="Celular" type="tel" autoComplete="off" placeholder="300 123 4567"
+                value={phone} onChange={(e) => changePhone(e.target.value)} required />
+              <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted empty:hidden">
+                {searching && "Buscando cliente…"}
+                {failed && "No pudimos buscar la ficha. Puedes agendar igual."}
+                {client === null && "Cliente nuevo"}
+                {client && (
+                  <>
+                    <span className="[overflow-wrap:anywhere]">
+                      {last && lastDate
+                        ? `Última visita: ${dayNumber(lastDate)} ${monthLabel(lastDate).slice(0, 3)} · ${last.serviceName} con ${last.barberName}`
+                        : "Cliente registrado, sin visitas"}
+                    </span>
+                    <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: client.id }}
+                      target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
+                      Ver ficha
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
+            <Field label="Nombre del cliente" autoComplete="off" value={clientName}
+              onChange={(e) => setTypedName(e.target.value || (client ? "" : undefined))} required />
+            {showConsent && <ConsentCheckbox checked={consent} onChange={setConsent} />}
+          </>
+        )}
 
         <Select
           label="Barbero"

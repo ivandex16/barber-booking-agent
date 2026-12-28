@@ -1369,3 +1369,13 @@ En «Nueva cita», el nombre sugerido se obtiene de la ficha del celular actual.
 La consulta usa la barbería y el celular completo como clave. Si llega tarde la respuesta de otro número, pertenece a otra consulta. Una búsqueda sin coincidencia permite mostrar «Cliente nuevo». Si la petición falla, se avisa que se puede agendar igual.
 
 La autorización sí depende del número. Cambiarlo desmarca la casilla para evitar que el permiso de una persona se guarde en la ficha de otra. Solo se envía `consent: true` cuando la casilla está visible y marcada.
+
+## 62. Agendar sin crear una ficha
+
+Hecha por Codex y revisada por Claude.
+
+Una cita necesita barbero, servicio y hora para ocupar un turno. En el panel se puede elegir «De paso» y dejar vacío el nombre. La API usa «Cliente de paso» y guarda el celular como `NULL`. Al faltar el celular, el disparador deja `client_id` vacío. Dos personas que llegan sin dar datos pueden compartir esa etiqueta sin compartir una ficha.
+
+`PanelBookingBody` distingue las dos modalidades con `walkIn`. Cuando vale `true`, enviar un celular o una autorización da error 400. El formulario mantiene los datos de contacto separados del nombre opcional. Así se puede cambiar de opción sin enviar por accidente el celular de la ficha anterior.
+
+La sesión web obtiene el celular de `booking_sessions`, donde sigue siendo obligatorio. Las dos modalidades del panel comparten las reglas de horario y cruces con la reserva web.

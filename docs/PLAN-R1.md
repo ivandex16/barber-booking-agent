@@ -168,6 +168,15 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 - **Pruebas** (`tests/panel.test.ts`, `tests/schemas.test.ts` nuevo): cita sin datos creada, cancelada y marcada "No vino"; no crea ficha; no se cruza con otra cita; las demás entradas siguen rechazando la falta de celular.
 - **Límite que ya existe:** no se agenda en el pasado y las horas van cada 10 minutos. Quien llega a las 10:03 queda a las 10:10.
 
+**Estado al 28 de diciembre de 2026.** Hecha por Codex y revisada por Claude. Revisión visual con capturas a 360 y 1280 px.
+
+- «Nueva cita» ofrece «Con datos» y «De paso». El segundo modo solo pide el nombre opcional y conserva aparte los datos del primero. Sin nombre se usa «Cliente de paso». La cita ocupa su horario y se puede cancelar o marcar «No vino». No se crea ficha ni se guarda autorización.
+- El panel oculta las acciones de contacto y el historial cuando falta el celular. La agenda muestra la cita por día y por semana. El agente indica «sin celular» y las demás entradas siguen necesitando un celular.
+- Prueba local de `db/21-walk-in.sql` sobre las migraciones 01 a 20 con datos ficticios. Antes y después había 4 citas y 2 fichas, con los mismos valores en todas las filas. Al insertar una cita con celular nulo quedaron 5 citas y 2 fichas. La cita quedó sin `client_id` y el celular de `booking_sessions` sigue siendo obligatorio.
+- Pasaron 528 pruebas, tipos y compilaciones. Se revisaron las seis vistas a 360 × 780 y 1280 × 800 con la API local. Las 12 capturas están en `.playwright-mcp/r1p8/`, con 0 px de desbordamiento horizontal del documento.
+- **Neon `develop` (28 dic 2026, con permiso del dueño):** respaldo en la rama `develop-respaldo-antes-21`; la 21 se aplicó y se anotó en `schema_migrations` en una sola transacción. Antes y después: 8 citas, 0 sin celular, 3 fichas y la misma huella de contenido; `client_phone` ya admite nulos. `production` no se tocó.
+- Sigue pendiente la validación legal de R1 antes de usar datos reales.
+
 ## Migraciones
 1. Probar en el Postgres local (las pruebas las aplican solas; una base local ya creada necesita aplicarlas a mano).
 2. Pedir permiso al dueño y hacer copia de Neon `develop`.

@@ -1330,6 +1330,16 @@ Hecha por Codex y revisada por Claude.
 - Pasaron `npx tsc --noEmit` y `npm run build` en la raíz. En `npm test` pasó todo salvo una prueba del límite de intentos de inicio de sesión que superó los 5 segundos. Al repetir con `npm test -- --testTimeout=30000` en Postgres local `r1reconocercodex7b_test` pasaron 522/522 pruebas en 40 archivos. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del JavaScript principal minificado (640,92 kB).
 - En Edge a 360 × 780, 390 × 844 y 1280 × 800 se comprobaron el cambio de celular, el nombre manual y el sugerido, clientes conocidos con y sin autorización, el historial y los selectores de cumpleaños. Con la API local se guardaron nueve citas ficticias. Las tres con casilla marcaron fuente `panel` y versión `2026-12-26`. Las tres sin marcar y las tres con error 503 simulado en la búsqueda quedaron sin autorización. Sin migraciones ni acceso a Neon.
 
+## 2026-12-27 · R1, parte 8. Cliente de paso (rama `feat/r1-cliente-de-paso`)
+
+Hecha por Codex y revisada por Claude. Migración 21 aplicada en Neon `develop` el 28 dic 2026 con respaldo previo (`develop-respaldo-antes-21`); conteos sin cambios.
+
+- `db/21-walk-in.sql` solo quita `NOT NULL` de `appointments.client_phone`. En una copia local con 01–20, la 21 conservó todas las columnas de las 4 citas y 2 fichas. Una cita adicional con celular nulo quedó sin ficha. El resultado fue de 5 citas y 2 fichas.
+- El contrato del panel admite `walkIn: true` con nombre opcional de 2 a 60 caracteres y rechaza celular o autorización en ese modo. `ReservarCitaArgs` sigue igual. Se comprobaron los cruces, la agenda, la cancelación, «No vino», el registro de creación, las demás entradas y el borrado por celular. MSW sigue sin simular la creación de citas del panel.
+- Pasaron `npx tsc --noEmit`, `npm run build` y `npm test -- --testTimeout=30000` (528 pruebas en 40 archivos con `r1p8codex_test`). En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del JavaScript principal minificado (643,52 kB).
+- En Chromium con la API local se revisaron ambas modalidades, el detalle, el día, la semana y las ausencias del barbero. Los avisos solo ofrecen llamar cuando hay celular. Las 12 capturas de 360 × 780 y 1280 × 800 están en `.playwright-mcp/r1p8/`. El documento tuvo 0 px de desbordamiento horizontal en todas.
+- Se cerraron los servidores y se eliminaron las bases temporales. Neon queda pendiente de Claude con permiso del dueño.
+
 ## Pendientes técnicos (deuda)
 
 

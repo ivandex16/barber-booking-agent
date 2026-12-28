@@ -130,11 +130,12 @@ export type SessionResponse = z.infer<typeof SessionResponse>;
  *   400 invalid_arguments · 404/410 sesión · 409 CONFLICT · 422 OUTSIDE_HOURS / IN_PAST
  * Sin clientPhone ni clientName: salen de la sesión, nunca de la web.
  */
-export const SessionBookingBody = ReservarCitaArgs.pick({
+const BookingSlot = ReservarCitaArgs.pick({
   barberId: true,
   serviceId: true,
   start: true,
 });
+export const SessionBookingBody = BookingSlot.extend({ walkIn: z.never().optional() });
 export type SessionBookingBody = z.infer<typeof SessionBookingBody>;
 
 /** Igual a AppointmentView de booking.service.ts. */
@@ -247,7 +248,7 @@ export const PanelAppointment = z.object({
   serviceName: z.string(),
   priceCOP: z.number().int(),
   clientName: z.string(),
-  clientPhone: z.string(),
+  clientPhone: z.string().nullable(),
   start: BogotaDateTime,
   end: BogotaDateTime,
   status: AppointmentStatus,
@@ -590,6 +591,11 @@ export const AgendaResponse = z.object({
 });
 export type AgendaResponse = z.infer<typeof AgendaResponse>;
 
-/** POST …/appointments → 201 PanelAppointment. Cita creada por el dueño (cliente que llama o llega). */
-export const PanelBookingBody = ReservarCitaArgs.extend({ consent: z.literal(true).optional() });
+export const WALK_IN_NAME = "Cliente de paso";
+
+/** POST …/appointments → 201 PanelAppointment. Solo el panel permite agendar sin celular. */
+export const PanelBookingBody = z.discriminatedUnion("walkIn", [
+  ReservarCitaArgs.extend({ walkIn: z.literal(false).optional(), consent: z.literal(true).optional() }),
+  BookingSlot.extend({ walkIn: z.literal(true), clientName: ClientName.optional() }).strict(),
+]);
 export type PanelBookingBody = z.infer<typeof PanelBookingBody>;
