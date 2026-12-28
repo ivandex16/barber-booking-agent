@@ -57,6 +57,11 @@ export interface Service {
 /** booked = activa · cancelled = cancelada · no_show = pasó y el cliente no vino (db/07-panel.sql). */
 export type AppointmentStatus = 'booked' | 'cancelled' | 'no_show';
 
+/** Una cita de paso no identifica al cliente ni registra autorización. */
+export type AppointmentContact =
+  | { clientPhone: string; consentSource?: ConsentSource }
+  | { clientPhone: null; consentSource?: never };
+
 /** Una cita con el nombre del barbero y los datos del servicio (viene de un JOIN). */
 export interface Appointment {
   id: string;
@@ -69,7 +74,7 @@ export interface Appointment {
   serviceName: string;
   priceCOP: number;
   clientName: string;
-  clientPhone: string;
+  clientPhone: string | null;
   start: Date;
   end: Date;
   status: AppointmentStatus;
@@ -712,13 +717,11 @@ export async function appointmentsBetween(shopId: string, from: Date, to: Date):
  * que además marca el enlace como usado). Sin `tx`, abre su propio withShop, como siempre.
  */
 export async function insertAppointment(
-  input: {
+  input: AppointmentContact & {
     shopId: string;
     barberId: string;
     serviceId: string;
     clientName: string;
-    clientPhone: string;
-    consentSource?: ConsentSource;
     start: Date;
     end: Date;
   },

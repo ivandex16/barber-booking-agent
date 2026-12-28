@@ -27,7 +27,7 @@ const session = async (letter: string, phone: string, expires: Date) =>
     `INSERT INTO booking_sessions (token, shop_id, client_phone, client_name, expires_at, created_at) VALUES ($1, $2, $3, 'Ana', $4, $5)`,
     [letter.repeat(43), await shopId(), phone, expires, new Date(expires.getTime() - 60_000)],
   );
-const appointment = async (phone: string, start: Date) =>
+const appointment = async (phone: string | null, start: Date) =>
   pool.query(
     `INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at)
      VALUES ($1, 'carlos', 'corte', 'Ana', $2, $3, $4)`,
@@ -70,6 +70,7 @@ test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza
   await appointment(PHONE, ago(10));
   await appointment(PHONE, ago(-10));
   await appointment(OTHER, ago(20));
+  await appointment(null, ago(-20));
   await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte')");
   await pool.query("INSERT INTO clients (shop_id, name, phone) SELECT id, 'Ana', $1 FROM shops WHERE slug = 'norte'", [PHONE]);
   const snapshot = async () => ({
@@ -95,6 +96,7 @@ test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza
     { name: ERASED_NAME, phone: ERASED_PHONE, client_id: null },
     { name: ERASED_NAME, phone: ERASED_PHONE, client_id: null },
     { name: "Ana", phone: OTHER, client_id: after.clients[0].id },
+    { name: "Ana", phone: null, client_id: null },
   ]);
   expect(await count("booking_sessions")).toBe(1);
   expect(await count("whatsapp_inbound")).toBe(1);

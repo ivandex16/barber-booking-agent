@@ -165,6 +165,43 @@ describe("crear cita desde el panel", () => {
   });
 });
 
+describe("cliente de paso", () => {
+  const url = "/panel/api/shops/filo/appointments";
+  const paso = { barberId: "carlos", serviceId: "corte", start: `${MARTES}T10:00:00-05:00`, walkIn: true };
+
+  test("con y sin nombre: salen en la agenda, ocupan horario y dejan registro sin crear fichas", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    const primera = PanelAppointment.parse((await ana.post(url).send(paso).expect(201)).body);
+    expect(primera).toMatchObject({ clientName: "Cliente de paso", clientPhone: null, clientId: null, status: "booked" });
+    const cruce = await ana.post(url).send(cita()).expect(409);
+    expect(ApiError.parse(cruce.body).error).toBe("CONFLICT");
+
+    const otra = { ...paso, start: `${MARTES}T11:00:00-05:00`, clientName: "  Julia  " };
+    const segunda = PanelAppointment.parse((await ana.post(url).send(otra).expect(201)).body);
+    expect(segunda).toMatchObject({ clientName: "Julia", clientPhone: null, clientId: null });
+    const agenda = await ana.get(`/panel/api/shops/filo/agenda?from=${MARTES}&to=${MARTES}`).expect(200);
+    expect(AgendaResponse.parse(agenda.body).appointments).toEqual([primera, segunda]);
+    expect((await pool.query("SELECT id FROM clients WHERE shop_id = $1", [FILO])).rows).toEqual([]);
+    const log = await pool.query("SELECT target FROM audit_log WHERE shop_id = $1 AND action = 'appointment.create' ORDER BY id", [FILO]);
+    expect(log.rows).toEqual([{ target: primera.id }, { target: segunda.id }]);
+
+    const cancelada = await ana.post(`${url}/${primera.id}/cancel`).expect(200);
+    expect(PanelAppointment.parse(cancelada.body)).toEqual({ ...primera, status: "cancelled" });
+    // Adelantar el caso hasta después de la hora sin cambiar el reloj de las demás pruebas.
+    await pool.query("UPDATE appointments SET start_at = now() - interval '1 hour', end_at = now() - interval '30 minutes' WHERE shop_id = $1 AND id = $2", [FILO, segunda.id]);
+    const ausente = await ana.post(`${url}/${segunda.id}/no-show`).expect(200);
+    expect(PanelAppointment.parse(ausente.body)).toMatchObject({ id: segunda.id, status: "no_show", clientPhone: null, clientId: null });
+  });
+
+  test("rechaza celular, autorización y nombres fuera de 2 a 60 caracteres", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    for (const extra of [{ clientPhone: cita().clientPhone }, { clientPhone: null }, { consent: true }, { clientName: "A" }, { clientName: "A".repeat(61) }]) {
+      const res = await ana.post(url).send({ ...paso, clientName: "Julia", ...extra }).expect(400);
+      expect(ApiError.parse(res.body).error).toBe("invalid_arguments");
+    }
+  });
+});
+
 describe("cancelar y 'no vino'", () => {
   test("cancelar: queda cancelada; otra vez da 409", async () => {
     const ana = await dueño("ana@example.invalid", FILO);

@@ -3,6 +3,7 @@
 
 import { executeTool, validateArgs } from "../src/agent/tools";
 import { countAppointments, resetDb } from "../src/api/db";
+import { ReservarCitaArgs } from "../src/api/schemas";
 import { filoShopId } from "./setup/shop";
 
 let SHOP: string; // la barbería de la demo ('filo')
@@ -76,6 +77,14 @@ const casos: [string, string, unknown, boolean][] = [
 ];
 
 describe("validateArgs", () => {
+  test("el esquema y el agente exigen nombre y celular aunque se envíe walkIn", () => {
+    for (const field of ["clientPhone", "clientName"]) {
+      const args = { ...RESERVA_OK, walkIn: true, [field]: undefined };
+      expect(ReservarCitaArgs.safeParse(args).success).toBe(false);
+      expect(validateArgs("reservarCita", args).ok).toBe(false);
+    }
+  });
+
   test.each(casos)("%s", (_titulo, herramienta, args, debePasar) => {
     const v = validateArgs(herramienta, args);
     expect(v.ok).toBe(debePasar);

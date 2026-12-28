@@ -54,7 +54,7 @@ export interface AssistantDeps {
   /** Crea un BookingAgent con estas opciones (ver setup.ts). */
   createAgent: (ctx: AgentContext) => ChatAgent;
   /** Para comprobar de quién es una cita antes de cancelarla. */
-  findAppointment: (id: string) => Promise<{ clientPhone: string } | undefined>;
+  findAppointment: (id: string) => Promise<{ clientPhone: string | null } | undefined>;
   /**
    * Barberos y servicios ya escritos para el prompt (ver catalogForPrompt). Así el agente no gasta
    * una llamada a Gemini en pedir listarBarberosYServicios al empezar cada conversación.

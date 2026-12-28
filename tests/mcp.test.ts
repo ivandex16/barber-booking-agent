@@ -69,6 +69,14 @@ test("reservarCita válida crea A001", async () => {
   expect(JSON.parse(res.text)).toMatchObject({ ok: true, data: { id: "A001", status: "booked" } });
 });
 
+test("reservarCita exige celular aunque se envíe walkIn", async () => {
+  const res = await llamar("reservarCita", {
+    barberId: "carlos", serviceId: "corte", start: `${MARTES}T10:00:00-05:00`, clientName: "Ana", walkIn: true,
+  });
+  expect(res.isError).toBe(true);
+  expect(res.text).toContain("clientPhone");
+});
+
 test("argumentos inválidos: Zod los rechaza antes del servicio", async () => {
   const res = await llamar("listarHorarios", { barberId: "carlos", serviceId: "corte", date: "mañana" });
   expect(res.isError).toBe(true);

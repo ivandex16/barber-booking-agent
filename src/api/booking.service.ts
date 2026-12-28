@@ -22,6 +22,7 @@ import {
   timeOffBetween,
   withShop,
   type Appointment,
+  type AppointmentContact,
   type Db,
   type Barber,
   type HoursRange,
@@ -56,7 +57,7 @@ const fail = (
 });
 
 /** Lo que ve el modelo de una cita: fechas como texto con offset de Bogotá. */
-export interface AppointmentView {
+export interface AppointmentView<Phone extends string | null = string> {
   id: string;
   barber: string;
   /** Foto del barbero: la usa la tarjeta de WhatsApp (card.ts). */
@@ -64,13 +65,13 @@ export interface AppointmentView {
   service: string;
   priceCOP: number;
   clientName: string;
-  clientPhone: string;
+  clientPhone: Phone;
   start: string;
   end: string;
   status: Appointment["status"];
 }
 
-function toView(a: Appointment): AppointmentView {
+function toView<Phone extends string | null>(a: Appointment, clientPhone: Phone): AppointmentView<Phone> {
   return {
     id: a.id,
     barber: a.barberName,
@@ -78,7 +79,7 @@ function toView(a: Appointment): AppointmentView {
     service: a.serviceName,
     priceCOP: a.priceCOP,
     clientName: a.clientName,
-    clientPhone: a.clientPhone,
+    clientPhone,
     start: formatBogota(a.start),
     end: formatBogota(a.end),
     status: a.status,
@@ -298,16 +299,28 @@ export async function listarHorarios(
   };
 }
 
+type BookingInput = {
+  barberId: string;
+  serviceId: string;
+  start: string;
+  clientName: string;
+};
+
 export async function reservarCita(
   shopId: string,
-  input: {
-    barberId: string;
-    serviceId: string;
-    start: string;
-    clientName: string;
-    clientPhone: string;
-    consentSource?: ConsentSource;
-  },
+  input: BookingInput & { clientPhone: string; consentSource?: ConsentSource },
+  now: Date = new Date(),
+  tx?: Db,
+): Promise<Result<AppointmentView>> {
+  if (!input.clientPhone) return fail("INVALID_INPUT", "El celular es obligatorio.");
+  const result = await guardarCita(shopId, input, now, tx);
+  return result.ok ? { ok: true, data: toView(result.data, input.clientPhone) } : result;
+}
+
+/** Reglas comunes a todas las reservas. Solo reservarDesdePanel admite un celular nulo. */
+async function guardarCita(
+  shopId: string,
+  input: BookingInput & AppointmentContact,
   now: Date = new Date(),
   /**
    * Opcional: el client de un withShop ya abierto (de la MISMA barbería). Con él, la cita se guarda dentro
@@ -315,7 +328,7 @@ export async function reservarCita(
    * la cita se confirma sola, como siempre.
    */
   tx?: Db,
-): Promise<Result<AppointmentView>> {
+): Promise<Result<Appointment>> {
   const found = await barberYServicio(shopId, input.barberId, input.serviceId);
   if (!found.ok) return found;
   const { barber, service } = found.data;
@@ -347,19 +360,17 @@ export async function reservarCita(
   try {
     const appointment = await insertAppointment(
       {
+        ...input,
         shopId,
         barberId: barber.id,
         serviceId: service.id,
-        clientName: input.clientName,
-        clientPhone: input.clientPhone,
-        consentSource: input.consentSource,
         start,
         end,
       },
       tx,
     );
     if (tx) await tx.query("RELEASE SAVEPOINT reservar_cita");
-    return { ok: true, data: toView(appointment) };
+    return { ok: true, data: appointment };
   } catch (err) {
     if (tx) await tx.query("ROLLBACK TO SAVEPOINT reservar_cita");
     // 23P01 = exclusion_violation: otra reserva ganó la carrera entre hayCruce y este INSERT.
@@ -378,7 +389,7 @@ export async function reservarCita(
 export async function cancelarCita(
   shopId: string,
   input: { appointmentId: string },
-): Promise<Result<AppointmentView>> {
+): Promise<Result<AppointmentView<string | null>>> {
   const appointment = await findAppointment(shopId, input.appointmentId);
   if (!appointment)
     return fail("NOT_FOUND", `No existe la cita '${input.appointmentId}'.`);
@@ -388,7 +399,7 @@ export async function cancelarCita(
       appointment.status === "no_show" ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.",
     );
   await setAppointmentStatus(shopId, appointment.id, "cancelled");
-  return { ok: true, data: toView({ ...appointment, status: "cancelled" }) };
+  return { ok: true, data: toView({ ...appointment, status: "cancelled" }, appointment.clientPhone) };
 }
 
 // ---------------------------------------------------------------------------
@@ -457,12 +468,11 @@ export async function agenda(shopId: string, from: string, to: string): Promise<
 /** Cita creada desde el panel (cliente que llama o llega): las MISMAS reglas que una reserva del cliente. */
 export async function reservarDesdePanel(
   shopId: string,
-  input: Parameters<typeof reservarCita>[1],
+  input: BookingInput & AppointmentContact,
   now: Date = new Date(),
 ): Promise<Result<PanelAppointment>> {
-  const result = await reservarCita(shopId, input, now);
-  if (!result.ok) return result;
-  return { ok: true, data: toPanel((await findAppointment(shopId, result.data.id))!) };
+  const result = await guardarCita(shopId, input, now);
+  return result.ok ? { ok: true, data: toPanel(result.data) } : result;
 }
 
 /** Cancelar desde el panel: igual que cancelarCita, pero devuelve la cita con ids. */
@@ -499,5 +509,5 @@ export async function misCitas(
   input: { clientPhone: string },
 ): Promise<Result<AppointmentView[]>> {
   const list = await appointmentsByPhone(shopId, input.clientPhone);
-  return { ok: true, data: list.map(toView) };
+  return { ok: true, data: list.map((a) => toView(a, input.clientPhone)) };
 }

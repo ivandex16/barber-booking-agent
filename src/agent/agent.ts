@@ -140,7 +140,7 @@ export async function buildConfirmationSummary(
       `  Servicio: ${service?.name ?? String(args.serviceId)}${service ? ` (${service.durationMin} min)` : ''}`,
       `  Fecha:    ${formatFechaHora(String(args.start))}`,
       `  Precio:   ${service ? `$${service.priceCOP.toLocaleString('es-CO')} COP` : 'desconocido'}`,
-      `  Cliente:  ${String(args.clientName)} (${String(args.clientPhone)})`,
+      `  Cliente:  ${String(args.clientName)} (${String(args.clientPhone ?? 'sin celular')})`,
     ].join('\n');
   }
   if (name === 'cancelarCita') {
@@ -151,7 +151,7 @@ export async function buildConfirmationSummary(
       `  Barbero:  ${a.barberName}`,
       `  Servicio: ${a.serviceName}`,
       `  Fecha:    ${formatFechaHora(a.start.toISOString())}`,
-      `  Cliente:  ${a.clientName} (${a.clientPhone})`,
+      `  Cliente:  ${a.clientName} (${a.clientPhone ?? 'sin celular'})`,
     ].join('\n');
   }
   return `Vas a ejecutar ${name}.`;

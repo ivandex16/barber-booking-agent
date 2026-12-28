@@ -37,6 +37,13 @@ const sesionVencida = () =>
 beforeEach(() => resetDb());
 
 describe("crearSesion", () => {
+  test("la base sigue rechazando sesiones sin celular", async () => {
+    await expect(pool.query(
+      "INSERT INTO booking_sessions (shop_id, token, expires_at) VALUES ($1, $2, now() + interval '30 minutes')",
+      [SHOP, NO_EXISTE],
+    )).rejects.toMatchObject({ code: "23502", column: "client_phone" });
+  });
+
   test("token de 43 caracteres base64url que vence en 30 min", async () => {
     const now = new Date();
     const { token, expiresAt } = await crearSesion(SHOP, { clientPhone: PHONE }, now);
@@ -92,6 +99,14 @@ describe("POST /sessions/:token/appointments", () => {
     const { rows } = await pool.query(`SELECT appointment_id, used_at FROM booking_sessions WHERE token = $1`, [token]);
     expect(rows[0].appointment_id).toBe(cita.id);
     expect(rows[0].used_at).not.toBeNull();
+  });
+
+  test("la web rechaza walkIn y la sesión conserva sus datos para reservar", async () => {
+    const { token } = await sesion();
+    const url = `/sessions/${token}/appointments`;
+    await request(app).post(url).send({ ...cuerpo(), walkIn: true }).expect(400);
+    const res = await request(app).post(url).send(cuerpo()).expect(201);
+    expect(AppointmentResponse.parse(res.body)).toMatchObject({ clientPhone: PHONE, clientName: "Andrés" });
   });
 
   test("ignora teléfono y nombre si la web los manda", async () => {
