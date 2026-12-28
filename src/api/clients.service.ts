@@ -7,8 +7,8 @@ import { formatBogota } from "./time";
 const fail = (code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT", message: string) => ({ ok: false as const, code, message });
 const missing = () => fail("NOT_FOUND", "No se encontró la ficha del cliente");
 
-export async function buscarClientes(shopId: string, q = "", now = new Date()): Promise<ClientSummary[]> {
-  const rows = await searchClients(shopId, q, now);
+export async function buscarClientes(shopId: string, q = ""): Promise<ClientSummary[]> {
+  const rows = await searchClients(shopId, q);
   return rows.map(({ lastStart, barberName, serviceName, ...client }) => ({
     ...client,
     lastVisit: lastStart ? { start: formatBogota(lastStart), barberName: barberName!, serviceName: serviceName! } : null,
@@ -16,7 +16,7 @@ export async function buscarClientes(shopId: string, q = "", now = new Date()): 
 }
 
 export async function detalleCliente(shopId: string, id: string, now = new Date()): Promise<Result<ClientDetail>> {
-  const client = await findClient(shopId, id, now);
+  const client = await findClient(shopId, id);
   if (!client) return missing();
   const { upcoming, history } = await clientAppointments(shopId, id, now);
   return {
@@ -49,7 +49,7 @@ export async function crearCliente(shopId: string, input: NewClientBody): Promis
 
 export async function actualizarCliente(shopId: string, id: string, input: UpdateClientBody): Promise<Result<ClientDetail>> {
   if (input.birthday && !input.consent) {
-    const client = await findClient(shopId, id, new Date());
+    const client = await findClient(shopId, id);
     if (!client) return missing();
     if (!client.consentAt) return fail("INVALID_INPUT", "Para guardar el cumpleaños, el cliente debe autorizar sus datos");
   }

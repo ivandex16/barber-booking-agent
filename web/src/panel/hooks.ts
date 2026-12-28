@@ -185,10 +185,10 @@ export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: Feedbac
     mutationFn: fn,
     meta,
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["agenda"] });
       void qc.invalidateQueries({ queryKey: ["panel-slots"] });
       void qc.invalidateQueries({ queryKey: ["client"] });
       void qc.invalidateQueries({ queryKey: ["clients"] });
+      return qc.invalidateQueries({ queryKey: ["agenda"] });
     },
   });
 }
@@ -206,6 +206,14 @@ export const useCancelAppointment = (slug: string) =>
   useAgendaAction((id: string) => panelApi.cancel(slug, id), {
     success: (a) => ({ title: "Cita cancelada", description: `La hora de ${(a as Appt).clientName} quedó libre.` }),
     error: "No se pudo cancelar la cita",
+  });
+export const useCharge = (slug: string) =>
+  useAgendaAction((id: string) => panelApi.charge(slug, id), {
+    success: "Cobro registrado", error: "No se pudo cobrar la cita",
+  });
+export const useVoidCharge = (slug: string) =>
+  useAgendaAction((id: string) => panelApi.voidCharge(slug, id), {
+    success: "Cobro anulado", error: "No se pudo anular el cobro",
   });
 export const useNoShow = (slug: string) =>
   useAgendaAction((id: string) => panelApi.noShow(slug, id), {

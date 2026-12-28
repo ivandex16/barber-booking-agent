@@ -72,6 +72,22 @@ Claude revisa cada parte antes de pasar a la siguiente. La 4 y la 5 no se tocan 
 - Panel: botón «Cobrar $25.000» en `AppointmentSheet.tsx`; después, «Cobrada · $25.000» y «Anular cobro» para el dueño.
 - **Pruebas:** cobrar, doble cobro (409), cita futura o cancelada (rechazo), anular, barbería ajena, cliente de paso, conteo de visitas.
 
+#### Qué cambió
+
+Hecha por Codex. Pendiente de revisión por Claude.
+
+- El cobro guarda el precio reservado, el total, la hora y quién cobró. Las rutas de cobro y anulación registran la acción con el id de la cita. Ambas comparten el bloqueo de la cita con cancelar y marcar «No vino». Una cita cobrada sigue en `booked`.
+- El detalle permite cobrar al dueño y al empleado, y anular solo al dueño. Día, semana e historial muestran la marca junto a la hora. Las fichas cuentan únicamente las visitas cobradas y muestran las 50 citas pasadas más recientes de cualquier estado.
+- El Inicio suma por fecha del cobro en Bogotá. Si la cita es anterior al rango de la agenda, `earlierCharges` aporta solo el importe y la hora. Las simulaciones comparten los cobros entre agenda y fichas.
+
+#### Comprobado
+
+- `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (536 pruebas en 40 suites en `r2p2codex_test`) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios.
+- Se probaron simultaneidad, permisos, RLS, registro de acciones, precio reservado, visitas, métricas, limpieza de la demo y anonimización. En MSW se verificaron el cobro, la anulación, los errores 409 y 404 y los cambios en visitas.
+- API local en tema oro a 360 × 780 y 1280 × 800. Se revisaron el detalle antes y después de empezar, la activación con la hoja abierta, la cita cobrada con ambos roles, la confirmación de anular, el día, la semana, la ficha y el Inicio. Las 18 capturas en `.playwright-mcp/r2p2/` tienen 0 px de desbordamiento horizontal. La cita cobrada de 20 minutos mide 22 px y deja 2 px hasta la siguiente.
+- En Postgres local con las migraciones 01 a 21 y datos ficticios, la 22 conservó sin cambios 4 citas y 2 fichas. La tabla de cobros empezó vacía.
+- Quedan pendientes la revisión de Claude y la aplicación y el registro de la migración 22 en Neon con permiso antes del despliegue. Los descuentos y las promociones corresponden a las siguientes partes.
+
 ### 3. Promociones: tabla, ajuste y API
 - `db/23-promotions.sql`: `shops.promotions_enabled` (falso por defecto) y tabla `promotions` con los campos del formulario; `shop_id`, RLS y `api_user`.
 - Contrato (`contract.ts`): `Promotion`, `NewPromotionBody`, `UpdatePromotionBody` y `promotionSummary()` (la frase), con validación cruzada (por ejemplo, «N visitas» exige N ≥ 2; porcentaje de 1 a 100).

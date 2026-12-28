@@ -238,8 +238,13 @@ export type OwnerResponse = z.infer<typeof OwnerResponse>;
 export const AppointmentStatus = z.enum(["booked", "cancelled", "no_show"]);
 export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
 
-/** Una cita en la agenda: con ids (para las acciones) además de los nombres. */
+const Charge = z.object({ totalCOP: z.number().int().nonnegative(), chargedAt: BogotaDateTime });
+
+/** POST …/appointments/:id/charge → 201 PanelAppointment. DELETE en la misma ruta → 200.
+ * 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED o ALREADY_CANCELLED, 422 NOT_STARTED.
+ * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
+  charge: Charge.nullable(),
   clientId: z.uuid().nullable(),
   id: z.string().regex(/^A\d+$/),
   barberId: z.string(),
@@ -586,6 +591,8 @@ export const AgendaResponse = z.object({
   ),
   services: z.array(z.object({ id: z.string(), name: z.string(), durationMin: z.number().int().positive(), priceCOP: z.number().int() })),
   appointments: z.array(PanelAppointment),
+  /** Cobros del periodo por citas de fechas anteriores al rango. */
+  earlierCharges: z.array(Charge).optional(),
   /** Ausencias de los barberos que tocan el rango (la agenda las muestra como bloques). */
   timeOff: z.array(TimeOffResponse),
 });

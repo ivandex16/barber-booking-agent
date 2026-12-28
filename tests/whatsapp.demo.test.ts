@@ -121,7 +121,11 @@ describe("limpieza de datos de la demo", () => {
       return rows[0];
     };
 
-    await appointment(old, 48);
+    const paid = await appointment(old, 48);
+    await pool.query(
+      `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by)
+       VALUES ($1, $2, 25000, 25000, gen_random_uuid())`, [shopId, paid.id],
+    );
     await appointment(recent, 36);
     const keep = await appointment(recent, 1);
     // Sin citas, para que solo el prefijo proteja esta ficha.
@@ -132,6 +136,7 @@ describe("limpieza de datos de la demo", () => {
 
     expect(await deleteOldDemoData((sql, params) => pool.query(sql, params))).toBe(2);
     expect((await pool.query("SELECT id, client_id FROM appointments")).rows).toEqual([keep]);
+    expect((await pool.query("SELECT * FROM appointment_charges")).rows).toEqual([]);
     expect(await profiles()).toEqual(before.filter((c) => c.phone !== old));
   });
 });

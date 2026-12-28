@@ -7,7 +7,7 @@ import {
   listarHorarios,
   reservarCita,
 } from "../src/api/booking.service";
-import { insertAppointment, resetDb, setAppointmentStatus } from "../src/api/db";
+import { insertAppointment, resetDb } from "../src/api/db";
 import { filoShopId } from "./setup/shop";
 
 let SHOP: string; // la barbería de la demo ('filo')
@@ -169,7 +169,7 @@ describe("reservas simultáneas", () => {
 
   test("las canceladas no cuentan para la restricción", async () => {
     const first = await insertAppointment(cita());
-    await setAppointmentStatus(SHOP, first.id, "cancelled");
+    await cancelarCita(SHOP, { appointmentId: first.id });
     await expect(insertAppointment(cita())).resolves.toMatchObject({ status: "booked" });
   });
 

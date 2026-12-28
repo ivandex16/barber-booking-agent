@@ -1387,3 +1387,15 @@ Hecha por Codex y revisada por Claude.
 A 1,2 px por minuto, un turno de 20 minutos ocupa 24 px. Si la tarjeta empieza 1 px después del inicio y termina 1 px antes del final, mide 22 px. Un mínimo de 28 px hacía que dos tarjetas seguidas se superpusieran 4 px.
 
 En `DayView` las dos líneas necesitan 40 px al sumar la hora (14 px), el nombre y el servicio (16 px), el relleno vertical (8 px) y los bordes (2 px). Una línea sin relleno vertical necesita 18 px. Con esos límites, los turnos de 20 y 30 minutos muestran una línea y el de 50 minutos muestra dos. En el de 10 minutos caben los dígitos de la hora de inicio. Al pulsar la tarjeta se abre el detalle completo.
+
+## 64. Cómo se evita cobrar y cancelar la misma cita
+
+Hecha por Codex. Pendiente de revisión por Claude.
+
+El estado de la cita indica si ocupa el turno, se canceló o el cliente no vino. El cobro responde a otra pregunta, cuánto se recibió y cuándo. Por eso una cita cobrada sigue en `booked` y tiene una fila en `appointment_charges`. El precio se copia de la reserva, aunque el servicio ya cueste otra cosa. Si el dueño anula el cobro, se borra esa fila y la cita conserva su horario. La ficha pierde una visita y mantiene la cita en el historial.
+
+La clave primaria impide dos cobros para la misma cita, pero por sí sola no impide que alguien la cancele mientras otra persona cobra. Cobrar, cancelar, marcar «No vino» y anular el cobro toman el mismo bloqueo con `SELECT … FOR UPDATE` sobre la cita, que existe incluso antes del primer cobro.
+
+Si dos personas pulsan «Cobrar», la segunda espera hasta que termine la primera transacción. Después del bloqueo, una consulta nueva lee la cita y su cobro. En el nivel de aislamiento habitual de Postgres, esa consulta ya ve el cobro recién confirmado y puede responder 409. Si ganó una cancelación, verá el estado actualizado y rechazará el cobro.
+
+El Inicio usa dos fechas de Bogotá. Una cita del domingo que se cobra el lunes aporta al ingreso esperado del domingo y al dinero cobrado el lunes. Si el domingo quedó fuera de la semana consultada, la API envía el importe y la hora del cobro por separado, sin mover la cita en la agenda.

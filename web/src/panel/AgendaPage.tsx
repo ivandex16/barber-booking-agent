@@ -4,7 +4,6 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import type { PanelAppointment } from "@contract";
 import { addDays, dayNumber, longDateLabel, monthLabel, todayInBogota, weekdayOf } from "../dates";
 import { cop } from "../format";
 import { AppointmentSheet } from "./AppointmentSheet";
@@ -29,7 +28,8 @@ export function AgendaPage() {
   const [from, to] = view === "dia" ? [day, day] : [mondayOf(day), addDays(mondayOf(day), 6)];
 
   const agenda = useAgenda(slug, from, to);
-  const [selected, setSelected] = useState<PanelAppointment>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = agenda.data?.appointments.find((a) => a.id === selectedId);
   const [creating, setCreating] = useState(false);
 
   const go = (dia: string) => void navigate({ search: (s) => ({ ...s, dia }) });
@@ -45,7 +45,7 @@ export function AgendaPage() {
 
   return (
     <PanelFrame slug={slug} section="agenda">
-      {() => (
+      {({ shop }) => (
         <PageBody>
           <header className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex flex-wrap items-center gap-3 lg:gap-5">
@@ -107,9 +107,9 @@ export function AgendaPage() {
           {agenda.error && <FormError message={errorText(agenda.error)} />}
           {agenda.data &&
             (view === "dia" ? (
-              <DayView date={day} agenda={agenda.data} today={today} onSelect={setSelected} />
+              <DayView date={day} agenda={agenda.data} today={today} onSelect={(a) => setSelectedId(a.id)} />
             ) : (
-              <WeekView from={from} agenda={agenda.data} today={today} onSelect={setSelected} onOpenDay={(d) => void navigate({ search: { dia: d, vista: "dia" } })} />
+              <WeekView from={from} agenda={agenda.data} today={today} onSelect={(a) => setSelectedId(a.id)} onOpenDay={(d) => void navigate({ search: { dia: d, vista: "dia" } })} />
             ))}
 
           {/* Celular: botón flotante sobre las pestañas. */}
@@ -120,7 +120,7 @@ export function AgendaPage() {
             </Button>
           </div>
 
-          {selected && <AppointmentSheet slug={slug} appointment={selected} onClose={() => setSelected(undefined)} />}
+          {selected && <AppointmentSheet slug={slug} appointment={selected} owner={shop.role === "owner"} onClose={() => setSelectedId(undefined)} />}
           {creating && agenda.data && (
             <NewAppointmentSheet
               slug={slug}

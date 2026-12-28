@@ -135,12 +135,21 @@ test("visitas completas, historial de las últimas 50 citas pasadas y próximas 
   );
   rows.sort((a, b) => a.start_at.getTime() - b.start_at.getTime());
   const id = rows[0].client_id;
+  expect(await search()).toMatchObject([{ id, visits: 0, lastVisit: null }]);
+  // La cita activa más reciente queda sin cobrar. Tampoco suma visitas.
+  await pool.query(
+    `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by)
+     SELECT shop_id, id, price_cop, price_cop, gen_random_uuid() FROM appointments WHERE shop_id = $1 AND id = ANY($2)`,
+    [shopId, rows.slice(0, 52).map((a) => a.id)],
+  );
   expect(await search()).toMatchObject([{
-    id, visits: 53, hasConsent: false,
-    lastVisit: { start: formatBogota(rows[52].start_at), barberName: "Carlos", serviceName: "Corte" },
+    id, visits: 52, hasConsent: false,
+    lastVisit: { start: formatBogota(rows[51].start_at), barberName: "Carlos", serviceName: "Corte" },
   }]);
   const detail = ClientDetail.parse((await agent.get(`${base}/${id}`).expect(200)).body);
-  expect(detail.visits).toBe(53);
+  expect(detail.visits).toBe(52);
+  expect(detail.history[2]?.charge).toBeNull();
+  expect(detail.history[3]?.charge).toBeTruthy();
   expect(detail.consent).toBeNull();
   expect(detail.upcoming.map((a) => a.id)).toEqual([rows[55].id, rows[57].id]);
   expect(detail.history.map((a) => a.id)).toEqual(rows.slice(5, 55).reverse().map((a) => a.id));

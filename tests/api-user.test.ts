@@ -17,6 +17,7 @@ test("es api_user, sin poderes de administrador", async () => {
 test.each([
   "DROP TABLE appointments",
   "TRUNCATE appointments",
+  "TRUNCATE appointment_charges",
   "CREATE TABLE intrusa (id int)",
   "ALTER TABLE barbers DISABLE ROW LEVEL SECURITY",
   "DROP POLICY shop_isolation ON barbers",
