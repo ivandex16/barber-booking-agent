@@ -30,6 +30,7 @@ export interface OwnerShop {
   role: "owner" | "staff";
   /** false = recién creada, falta el alta guiada (fase 7a, db/14-shop-setup.sql). */
   setupDone: boolean;
+  promotionsEnabled: boolean;
 }
 export interface OwnerView {
   id: string;
@@ -92,7 +93,7 @@ export async function register(input: {
     );
     await client.query(`INSERT INTO shop_members (shop_id, owner_id, role) VALUES ($1, $2, 'owner')`, [shop[0]!.id, owner[0]!.id]);
     await client.query("COMMIT");
-    return { ok: true, data: { ownerId: owner[0]!.id, shop: { ...shop[0]!, role: "owner", setupDone: false } } };
+    return { ok: true, data: { ownerId: owner[0]!.id, shop: { ...shop[0]!, role: "owner", setupDone: false, promotionsEnabled: false } } };
   } catch (err) {
     broken = await rollbackFailed(client);
     // Dos registros con el mismo correo al mismo tiempo: el UNIQUE detiene al segundo.
@@ -151,7 +152,8 @@ export async function deleteSession(token: string): Promise<void> {
 /** Barberías que administra un dueño. */
 export async function shopsOf(ownerId: string): Promise<OwnerShop[]> {
   const { rows } = await pool.query<OwnerShop>(
-    `SELECT s.id, s.slug, s.name, m.role, s.setup_done_at IS NOT NULL AS "setupDone" FROM shop_members m JOIN shops s ON s.id = m.shop_id
+    `SELECT s.id, s.slug, s.name, m.role, s.setup_done_at IS NOT NULL AS "setupDone", s.promotions_enabled AS "promotionsEnabled"
+     FROM shop_members m JOIN shops s ON s.id = m.shop_id
      WHERE m.owner_id = $1 ORDER BY s.name`,
     [ownerId],
   );

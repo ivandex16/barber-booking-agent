@@ -74,7 +74,7 @@ Claude revisa cada parte antes de pasar a la siguiente. La 4 y la 5 no se tocan 
 
 #### Qué cambió
 
-Hecha por Codex. Pendiente de revisión por Claude.
+Hecha por Codex y revisada por Claude.
 
 - El cobro guarda el precio reservado, el total, la hora y quién cobró. Las rutas de cobro y anulación registran la acción con el id de la cita. Ambas comparten el bloqueo de la cita con cancelar y marcar «No vino». Una cita cobrada sigue en `booked`.
 - El detalle permite cobrar al dueño y al empleado, y anular solo al dueño. Día, semana e historial muestran la marca junto a la hora. Las fichas cuentan únicamente las visitas cobradas y muestran las 50 citas pasadas más recientes de cualquier estado.
@@ -93,6 +93,23 @@ Hecha por Codex. Pendiente de revisión por Claude.
 - Contrato (`contract.ts`): `Promotion`, `NewPromotionBody`, `UpdatePromotionBody` y `promotionSummary()` (la frase), con validación cruzada (por ejemplo, «N visitas» exige N ≥ 2; porcentaje de 1 a 100).
 - API (dueño): listar, crear, editar, pausar y apagar; activar el interruptor. Empleado: solo lectura. Registro de acciones.
 - **Pruebas:** validaciones, frase de resumen para cada combinación, barbería ajena, interruptor.
+
+#### Qué cambió
+
+Hecha por Codex y revisada por Claude.
+
+- La migración 23 crea `promotions`, el ajuste por barbería y la clave foránea desde los cobros. Las promociones se conservan en los tres estados y las 100 plazas incluyen las apagadas. El alta bloquea la fila de la barbería antes de contar.
+- `PromotionBody` sirve para crear y reemplazar. Normaliza listas, indica qué campo corregir y separa los límites total y por cliente. `promotionKind` clasifica las seis condiciones y `promotionSummary` genera la frase con los nombres actuales.
+- El dueño puede escribir y el empleado solo leer. Al editar se pueden conservar las selecciones inactivas. Los combos se eligen por su propio id. El interruptor se refleja en `/auth/me` y conserva las promociones. Se registran las cuatro acciones de escritura.
+- Las cinco rutas tienen simulaciones con tres ejemplos. La interfaz queda para la parte 4. La evaluación de promociones y la autorización para beneficios personales corresponden a la parte 5.
+
+#### Comprobado
+
+- `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (557 pruebas de 42 suites en `r2p3final_test`) y `npm run build`. En `web/`, `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios.
+- Se probaron los límites de condiciones y premios, los resúmenes, los permisos, RLS, el registro, la clave foránea y 10 inserciones inválidas directas. Al crear dos promociones simultáneas con 99 apagadas se obtuvo un 201 y un 409.
+- En la copia local con las migraciones 01 a 22 se aplicó solo `db/23-promotions.sql`. Las 4 citas, 2 fichas y 3 cobros conservaron todos sus valores. El interruptor quedó apagado y la tabla empezó vacía.
+- Se probaron las cinco rutas de MSW y el ajuste de sesión. El Inicio existente cargó con datos simulados a 360 × 780 y 1280 × 800 con 0 px de desbordamiento horizontal. Capturas en `.playwright-mcp/r2p3/`.
+- Faltan la revisión de Claude y la aplicación y el registro de la migración 23 en Neon con permiso del dueño antes del despliegue.
 
 ### 4. Panel: crear, editar y pausar promociones
 - Sección «Promociones» en el menú (solo con el interruptor encendido) y el interruptor en `SettingsPage.tsx`.

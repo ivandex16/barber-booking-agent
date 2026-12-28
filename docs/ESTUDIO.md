@@ -1399,3 +1399,15 @@ La clave primaria impide dos cobros para la misma cita, pero por sí sola no imp
 Si dos personas pulsan «Cobrar», la segunda espera hasta que termine la primera transacción. Después del bloqueo, una consulta nueva lee la cita y su cobro. En el nivel de aislamiento habitual de Postgres, esa consulta ya ve el cobro recién confirmado y puede responder 409. Si ganó una cancelación, verá el estado actualizado y rechazará el cobro.
 
 El Inicio usa dos fechas de Bogotá. Una cita del domingo que se cobra el lunes aporta al ingreso esperado del domingo y al dinero cobrado el lunes. Si el domingo quedó fuera de la semana consultada, la API envía el importe y la hora del cobro por separado, sin mover la cita en la agenda.
+
+## 65. Cómo se valida una promoción y por qué se conserva
+
+Hecha por Codex. Pendiente de revisión por Claude.
+
+Para saber si el número 0 es válido hace falta mirar otro campo. En cumpleaños significa «solo el día del cumpleaños». En una promoción de visitas queda fuera del rango de 2 a 50. El contrato usa `superRefine` para revisar juntos esos campos y señalar cuál corregir. El formulario podrá mostrar el mensaje al lado de la casilla correspondiente.
+
+Postgres repite las reglas con `CHECK` para que también se cumplan al escribir directamente en la tabla. Hay un detalle importante. Si falta la cantidad de visitas, `NULL BETWEEN 2 AND 50` da un resultado desconocido, que un `CHECK` por sí solo acepta. Por eso las comprobaciones de condición y premio usan `IS TRUE`. Cuando el valor debe faltar, como en «primera visita», la regla pide expresamente `IS NULL`.
+
+Las promociones se apagan y pueden reactivarse. Un cobro conserva el id y el resumen que tenía la promoción al cobrar, aunque el dueño cambie su nombre o sus reglas. La clave foránea incluye la barbería y evita enlazar una promoción ajena. Como la migración 18 concede permiso de borrado por defecto a `api_user`, la 23 se lo retira explícitamente para esta tabla.
+
+El límite de 100 incluye activas, pausadas y apagadas. Si dos solicitudes intentan crear la última promoción, ambas tienen que bloquear primero la misma fila de la barbería. La segunda cuenta después de que termine la primera y recibe un conflicto si ya se ocupó el último lugar.

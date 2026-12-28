@@ -820,7 +820,7 @@ export async function resetDb(): Promise<void> {
 
 async function seedDb(db: pg.Pool): Promise<void> {
   // Las sesiones y los cobros apuntan a appointments. El TRUNCATE debe incluirlos.
-  await db.query(`TRUNCATE appointment_charges, appointments, clients, booking_sessions, whatsapp_inbound`);
+  await db.query(`TRUNCATE appointment_charges, promotions, appointments, clients, booking_sessions, whatsapp_inbound`);
   await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
@@ -848,7 +848,7 @@ async function seedDb(db: pg.Pool): Promise<void> {
      JOIN (VALUES ('carlos', '{2,3,4,5,6}'::int[]), ('andres', '{2,3,4,5}'::int[]), ('luis', '{3,4,5,6}'::int[])) AS demo (id, days)
        ON demo.id = b.id, unnest(demo.days) AS d`,
   );
-  await db.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL`);
+  await db.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL, promotions_enabled = false`);
   await db.query(`UPDATE barbers SET photo_url = '/img/barbers/' || id || '.webp'`);
   await db.query(`UPDATE services SET image_url = '/img/services/' || id || '.webp'`);
   // Perfil de la demo (db/11-shop-profile.sql) como recién instalada.

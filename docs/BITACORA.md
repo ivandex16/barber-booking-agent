@@ -1377,6 +1377,16 @@ Hecha por Codex y revisada por Claude (536/536 pruebas también en una base apar
 - Pasaron TypeScript y las compilaciones de la raíz y de `web/`, además de 536 pruebas en 40 suites de Jest con Postgres local. Vite avisó del tamaño del archivo principal. Se comprobaron las simulaciones de MSW y 9 vistas por tamaño con la API local. Las 18 capturas están en `.playwright-mcp/r2p2/`, sin desbordamiento horizontal.
 - En una copia local con datos ficticios, aplicar solo `db/22-charges.sql` conservó las 4 citas y 2 fichas completas y dejó 0 cobros. Claude la aplicó en Neon `develop` con permiso del dueño, después de crear la rama de respaldo `develop-respaldo-antes-22`, y la registró en `schema_migrations` en la misma transacción. Las 10 citas y 3 fichas conservaron el mismo hash; la tabla tiene RLS, sus 2 políticas y 0 cobros. `production` no se tocó.
 
+## 2026-12-28 · R2, parte 3. API de promociones (rama `feat/r2-promociones-api`)
+
+Hecha por Codex y revisada por Claude.
+
+- La migración 23 añade el interruptor apagado por defecto, la tabla de promociones con RLS y la referencia desde los cobros. Retira el permiso de borrado que la migración 18 concede por defecto a `api_user`.
+- El dueño crea, reemplaza, pausa, apaga y reactiva promociones. El empleado puede consultar la lista. Las acciones quedan en el registro y `/auth/me` incluye el ajuste por barbería. El contrato genera el resumen con los nombres actuales del catálogo.
+- Pasaron TypeScript y las compilaciones de la raíz y de `web/`, y 557 pruebas en 42 suites con Postgres local. Se aisló el barbero de prueba para que cambiar su nombre no afecte a la agenda. MSW respondió a las cinco rutas. Vite avisó del tamaño del archivo principal.
+- Aplicar solo la migración 23 en una copia local conservó las 4 citas, 2 fichas y 3 cobros. Claude la aplicó en Neon `develop` con permiso del dueño, después de crear la rama de respaldo `develop-respaldo-antes-23`, y la registró en `schema_migrations` en la misma transacción. Las 10 citas, 3 fichas y 0 cobros conservaron el mismo hash; la tabla tiene RLS, 2 políticas, 16 `CHECK` y ningún permiso de borrado, y el interruptor quedó apagado. `production` no se tocó.
+- Para que el dueño pueda probar el cobro un lunes sin barberos en turno, Claude agregó en Neon `develop` la cita de paso A011 «Prueba de cobro» (Carlos, corte, 28 dic de 5:50 a 6:20 p. m.).
+
 ## Pendientes técnicos (deuda)
 
 
