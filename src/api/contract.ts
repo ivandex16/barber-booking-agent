@@ -591,5 +591,5 @@ export const AgendaResponse = z.object({
 export type AgendaResponse = z.infer<typeof AgendaResponse>;
 
 /** POST …/appointments → 201 PanelAppointment. Cita creada por el dueño (cliente que llama o llega). */
-export const PanelBookingBody = ReservarCitaArgs;
+export const PanelBookingBody = ReservarCitaArgs.extend({ consent: z.literal(true).optional() });
 export type PanelBookingBody = z.infer<typeof PanelBookingBody>;

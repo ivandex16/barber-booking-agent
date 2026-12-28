@@ -3,9 +3,10 @@
 
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { AgendaResponse, PanelAppointment } from "../src/api/contract";
+import { AgendaResponse, ApiError, PanelAppointment } from "../src/api/contract";
 import { findAppointment, insertAppointment, pool, resetDb } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
+import { PRIVACY_VERSION } from "../src/api/privacy";
 import { todayInBogota, weekdayOf } from "../src/api/time";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
 
@@ -96,6 +97,55 @@ describe("agenda", () => {
 });
 
 describe("crear cita desde el panel", () => {
+  const url = "/panel/api/shops/filo/appointments";
+
+  async function autorizacion() {
+    const result = await pool.query(
+      "SELECT consent_at, consent_source, consent_version FROM clients WHERE shop_id = $1 AND phone = $2",
+      [FILO, cita().clientPhone],
+    );
+    return result.rows[0];
+  }
+
+  test("al marcar la casilla registra la primera autorización en el panel", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    const res = await ana.post(url).send(cita({ consent: true })).expect(201);
+    expect(PanelAppointment.parse(res.body).clientId).not.toBeNull();
+    expect(await autorizacion()).toEqual({ consent_at: expect.any(Date), consent_source: "panel", consent_version: PRIVACY_VERSION });
+  });
+
+  test("sin casilla crea la ficha sin autorización y un cruce posterior no la autoriza", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    const res = await ana.post(url).send(cita()).expect(201);
+    expect(PanelAppointment.parse(res.body).clientId).not.toBeNull();
+    const empty = { consent_at: null, consent_source: null, consent_version: null };
+    expect(await autorizacion()).toEqual(empty);
+
+    const conflict = await ana.post(url).send(cita({ consent: true })).expect(409);
+    expect(ApiError.parse(conflict.body).error).toBe("CONFLICT");
+    expect(await autorizacion()).toEqual(empty);
+  });
+
+  test("marcar la casilla conserva la fecha y la fuente de la autorización web", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    const start = new Date(`${MARTES}T09:00:00-05:00`);
+    const first = await insertAppointment({
+      ...cita(), shopId: FILO, start, end: new Date(start.getTime() + 30 * 60_000), consentSource: "web",
+    });
+    const original = await autorizacion();
+    expect(original).toMatchObject({ consent_at: expect.any(Date), consent_source: "web" });
+    const res = await ana.post(url).send(cita({ consent: true })).expect(201);
+    expect(PanelAppointment.parse(res.body).clientId).toBe(first.clientId);
+    expect(await autorizacion()).toEqual(original);
+  });
+
+  test("rechaza consent false antes de crear la ficha", async () => {
+    const ana = await dueño("ana@example.invalid", FILO);
+    const res = await ana.post(url).send(cita({ consent: false })).expect(400);
+    expect(ApiError.parse(res.body).error).toBe("invalid_arguments");
+    expect(await autorizacion()).toBeUndefined();
+  });
+
   test("201 con la cita; ocupa el horario (las mismas reglas que una reserva del cliente)", async () => {
     const ana = await dueño("ana@example.invalid", FILO);
     const res = await ana.post("/panel/api/shops/filo/appointments").send(cita());

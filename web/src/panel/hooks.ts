@@ -136,6 +136,24 @@ export function useClientSearch(slug: string, q: string) {
   return { ...query, searching: term !== q || query.isFetching };
 }
 
+/** En la agenda solo sirve una coincidencia exacta, sin resultados de la búsqueda anterior. */
+export function useClientByPhone(slug: string, phone: string) {
+  const valid = /^3\d{9}$/.test(phone);
+  const lookup = useQuery({
+    queryKey: ["clients", slug, phone],
+    queryFn: () => panelApi.searchClients(slug, phone),
+    enabled: valid,
+    select: (clients) => clients.find((client) => client.phone === phone) ?? null,
+    retry: false,
+    networkMode: "always", // Si se pierde la conexión, avisar en vez de dejar la búsqueda en pausa.
+  });
+  return {
+    client: valid && lookup.isSuccess ? lookup.data : undefined,
+    searching: valid && lookup.isPending,
+    failed: valid && lookup.isError,
+  };
+}
+
 export function useClient(slug: string, id: string) {
   return useQuery({ queryKey: ["client", slug, id], queryFn: () => panelApi.client(slug, id), retry });
 }

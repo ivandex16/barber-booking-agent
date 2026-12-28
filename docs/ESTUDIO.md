@@ -1359,3 +1359,13 @@ Hecha por Codex y revisada por Claude.
 Al corregir solo el nombre, `ClientSheet` envía `{ "name": "Ana María Ruiz" }`. La API conserva el cumpleaños al faltar ese campo. Al elegir «Sin cumpleaños» en una ficha que tenía fecha, se envía `{ "birthday": null }` para quitarla. En una ficha anterior sin autorización, guardar el cumpleaños por primera vez requiere incluir `consent: true`.
 
 El contrato valida el día y el mes juntos. Admite el 29 de febrero porque la ficha guarda el cumpleaños sin año. Si se selecciona el 31 de febrero, el panel muestra el error junto a los selectores antes de enviar la petición.
+
+## 61. Mantener el nombre escrito al cambiar de celular
+
+Hecha por Codex y revisada por Claude.
+
+En «Nueva cita», el nombre sugerido se obtiene de la ficha del celular actual. El formulario guarda por separado lo que escribe el usuario. Por ejemplo, si la ficha sugiere «José Peña» y se borra un dígito, desaparece la sugerencia. Si antes se escribió «José Luis», se conserva ese texto.
+
+La consulta usa la barbería y el celular completo como clave. Si llega tarde la respuesta de otro número, pertenece a otra consulta. Una búsqueda sin coincidencia permite mostrar «Cliente nuevo». Si la petición falla, se avisa que se puede agendar igual.
+
+La autorización sí depende del número. Cambiarlo desmarca la casilla para evitar que el permiso de una persona se guarde en la ficha de otra. Solo se envía `consent: true` cuando la casilla está visible y marcada.
