@@ -156,3 +156,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 **Agenda diaria · 28 dic 2026.** Las citas cortas se ajustan a su duración y dejan espacio entre turnos consecutivos. Se comprobó la lectura y la apertura del detalle en móvil y escritorio con la API local. Hecha por Codex y revisada por Claude.
 
 [Plan R2](docs/PLAN-R2.md) · 28 dic 2026. Promociones que crea el dueño, en 9 partes y 3 migraciones. Aprobado con las decisiones D1 a D7. Lo siguiente es la parte 1 (política de privacidad).
+
+[R2, parte 1](docs/PLAN-R2.md) · 28 dic 2026. La política de privacidad explica los pagos, las promociones según visitas y cumpleaños, que los beneficios personales piden autorización y que al borrar la ficha se pierde el avance. Nueva versión `2026-12-28`. Hecha por Antigravity y revisada por Claude. Falta la validación legal.

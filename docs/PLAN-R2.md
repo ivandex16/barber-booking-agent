@@ -59,6 +59,10 @@ Claude revisa cada parte antes de pasar a la siguiente. La 4 y la 5 no se tocan 
 ### 1. Política de privacidad: finalidad de promociones
 - `web/public/privacidad.html`: agregar «ofrecer beneficios y promociones según tus visitas y tu cumpleaños», sin tecnicismos. `src/api/privacy.ts`: nueva `PRIVACY_VERSION`.
 - **Comprobar:** la página en móvil y escritorio en todos los temas; `npm test` (las pruebas que comparan la versión).
+- **Qué cambió:**
+  - `web/public/privacidad.html`: fecha actualizada a `28 de diciembre de 2026`; nuevos puntos de pagos y promociones usadas, finalidad de beneficios/promociones, texto de no publicidad de terceros/no mensajes promocionales, condición de autorización para beneficios personales, plazo de conservación («mientras la barbería use el servicio») y aviso de pérdida del avance al borrar la ficha. Sin cambios en plazos de 8 y 30 días, proveedores, contacto ni `privacidad.css`, y sin estilos en línea.
+  - `src/api/privacy.ts`: `PRIVACY_VERSION = "2026-12-28"`.
+- **Comprobado:** `npx tsc --noEmit`, `npm run build` y `npm test -- --testTimeout=30000` (40/40 suites, 528/528 pruebas en `r2privacidad_test`); `/privacidad.html` a 360 × 780 (0 px de desbordamiento) y 1280 × 800 (sin desbordamiento horizontal; `scrollWidth` 1265 px) y paso 4 en tema `mafia` (360 × 780) confirmando que el enlace abre la página nueva (HTTP 200). Capturas en `.playwright-mcp/r2p1/`. Saltos CRLF y `git diff --check` sin avisos.
 
 ### 2. Cobrar una cita (marca de servicio realizado)
 - `db/22-charges.sql`: tabla `appointment_charges` (`shop_id`, `appointment_id`, precio de lista, descuento, total, promoción y frase usadas —vacías en esta parte—, `charged_at`, `charged_by`). Una por cita. RLS y permiso para `api_user`.

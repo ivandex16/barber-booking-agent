@@ -1359,6 +1359,15 @@ Hecho por Claude y aprobado por el dueño.
 - Se comparó con una lista de ideas de otras barberías. Se agregaron a R2 el filtro por barbero, el precio final fijo, la anticipación, los sellos por servicio, los resultados por promoción y el precio con descuento en la web para las promociones de calendario. Tiqueteras, códigos y referidos, citas con varios servicios y membresías quedan como requisitos aparte.
 - Decisiones D1 a D7 aprobadas tal como se propusieron.
 
+## 2026-12-28 · R2, parte 1. Política de privacidad: promociones (rama `feat/r2-privacidad`)
+
+Hecha por Antigravity y revisada por Claude (528/528 pruebas también en una base aparte).
+
+- `web/public/privacidad.html`: fecha actualizada a `28 de diciembre de 2026`; se agregaron lo que se paga en cada visita (precio, descuento y promoción usada), la finalidad de beneficios y promociones según visitas y cumpleaños, el ajuste al párrafo sobre publicidad y mensajes promocionales, la nota en autorización sobre beneficios que dependen de la persona, el plazo de conservación de pagos y promociones usadas («mientras la barbería use el servicio») y la pérdida del avance en promociones al borrar la ficha. Sin cambios en los plazos de 8 y 30 días, proveedores, contacto ni `privacidad.css`, y sin estilos en línea.
+- `src/api/privacy.ts`: `PRIVACY_VERSION = "2026-12-28"`.
+- Comprobado: `npx tsc --noEmit`, `npm run build` (`dist\server.js` 222,6 kB, `dist\mcp.js` 22,0 kB) y `npm test -- --testTimeout=30000` (40/40 suites, 528/528 pruebas en la base local `r2privacidad_test`). En Chrome headless se revisó `/privacidad.html` a 360 × 780 y 1280 × 800 sin desbordamiento horizontal y el paso 4 de la reserva (`mafia`, 360 × 780), confirmando que el enlace abre la versión del 28 de diciembre de 2026 (HTTP 200). Capturas en `.playwright-mcp/r2p1/`. Saltos de línea CRLF y `git diff --check` sin avisos.
+- Pendiente para el especialista en Ley 1581: si las autorizaciones dadas con la versión anterior cubren la finalidad nueva o hay que pedirlas otra vez. No se cambiaron los avisos de la web ni de WhatsApp (ya enlazan a la página).
+
 ## Pendientes técnicos (deuda)
 
 
