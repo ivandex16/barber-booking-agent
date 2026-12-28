@@ -152,3 +152,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R1, parte 7](docs/PLAN-R1.md) · 27 dic 2026. La agenda reconoce al cliente por celular, muestra su última visita y permite registrar la autorización al reservar. El detalle enlaza al historial. Se verificaron las reservas y la autorización con la API local y Postgres en móvil y escritorio. Hecha por Codex y revisada por Claude.
 
 [R1, parte 8](docs/PLAN-R1.md) · 27 dic 2026. El panel permite agendar sin celular, con nombre opcional y sin crear ficha. La migración 21 se probó en Postgres local y conservó todas las filas. Hecha por Codex y revisada por Claude. La 21 quedó aplicada y registrada en Neon `develop` el 28 dic 2026, con respaldo previo; las 8 citas y 3 fichas no cambiaron. Con esta parte termina el código de R1; falta la validación legal.
+
+**Agenda diaria · 28 dic 2026.** Las citas cortas se ajustan a su duración y dejan espacio entre turnos consecutivos. Se comprobó la lectura y la apertura del detalle en móvil y escritorio con la API local. Hecha por Codex y revisada por Claude.

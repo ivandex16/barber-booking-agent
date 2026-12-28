@@ -1379,3 +1379,11 @@ Una cita necesita barbero, servicio y hora para ocupar un turno. En el panel se 
 `PanelBookingBody` distingue las dos modalidades con `walkIn`. Cuando vale `true`, enviar un celular o una autorización da error 400. El formulario mantiene los datos de contacto separados del nombre opcional. Así se puede cambiar de opción sin enviar por accidente el celular de la ficha anterior.
 
 La sesión web obtiene el celular de `booking_sessions`, donde sigue siendo obligatorio. Las dos modalidades del panel comparten las reglas de horario y cruces con la reserva web.
+
+## 63. Cómo caben las citas cortas en la agenda
+
+Hecha por Codex y revisada por Claude.
+
+A 1,2 px por minuto, un turno de 20 minutos ocupa 24 px. Si la tarjeta empieza 1 px después del inicio y termina 1 px antes del final, mide 22 px. Un mínimo de 28 px hacía que dos tarjetas seguidas se superpusieran 4 px.
+
+En `DayView` las dos líneas necesitan 40 px al sumar la hora (14 px), el nombre y el servicio (16 px), el relleno vertical (8 px) y los bordes (2 px). Una línea sin relleno vertical necesita 18 px. Con esos límites, los turnos de 20 y 30 minutos muestran una línea y el de 50 minutos muestra dos. En el de 10 minutos caben los dígitos de la hora de inicio. Al pulsar la tarjeta se abre el detalle completo.
