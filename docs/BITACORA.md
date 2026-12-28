@@ -1340,6 +1340,16 @@ Hecha por Codex y revisada por Claude. Migración 21 aplicada en Neon `develop` 
 - En Chromium con la API local se revisaron ambas modalidades, el detalle, el día, la semana y las ausencias del barbero. Los avisos solo ofrecen llamar cuando hay celular. Las 12 capturas de 360 × 780 y 1280 × 800 están en `.playwright-mcp/r1p8/`. El documento tuvo 0 px de desbordamiento horizontal en todas.
 - Se cerraron los servidores y se eliminaron las bases temporales. Neon queda pendiente de Claude con permiso del dueño.
 
+## 2026-12-28 · Agenda diaria. Citas cortas (rama `fix/agenda-citas-cortas`)
+
+Hecha por Codex y revisada por Claude.
+
+- `DayView.tsx` mantiene la escala de 1,2 px por minuto. Cada tarjeta deja 1 px libre arriba y abajo. Se quitó la altura mínima que hacía que una cita de 20 minutos tapara la siguiente.
+- La tarjeta muestra dos líneas si caben, una línea centrada si el turno es corto y solo la hora de inicio en turnos de 10 minutos. Conserva el título y abre el detalle. «No vino» aparece junto a la hora en la línea compacta y las canceladas siguen tachadas.
+- En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del JavaScript principal minificado (643,76 kB).
+- En Chromium con API local y datos ficticios se probaron ocho citas consecutivas del mismo barbero, incluidas las de 9:00, 9:20 y 9:40, una de paso, una cancelada y una marcada «No vino». A 360 × 780 y 1280 × 800 se midieron 2 px de separación y 0 px de desbordamiento horizontal del documento. Las citas de 9:20 y 12:00 abrieron el detalle correcto. Capturas en `.playwright-mcp/agenda-cortas/`.
+- Pendiente menor (revisión de Claude): una cita de 10 minutos mide unos 10 px y en el celular cuesta tocarla. Hoy ningún servicio dura 10 minutos.
+
 ## Pendientes técnicos (deuda)
 
 

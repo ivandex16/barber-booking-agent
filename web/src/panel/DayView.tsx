@@ -9,6 +9,12 @@ import { Avatar } from "./ui";
 
 const PX = 1.2; // píxeles por minuto: una hora = 72 px
 
+// Alturas de las líneas de la tarjeta: text-xs (12/16) y hora de 11 px con leading-tight (1,25).
+const TEXT_LINE = 16;
+const TIME_LINE = Math.ceil(11 * 1.25);
+const ONE_LINE = TEXT_LINE + 2; // un píxel de borde arriba y abajo
+const TWO_LINES = ONE_LINE + TIME_LINE + 2 * 4; // py-1 en la tarjeta completa
+
 export function DayView({
   date,
   agenda,
@@ -142,6 +148,12 @@ export function DayView({
                   {mine.map((a) => {
                     const start = minutesOf(a.start);
                     const end = minutesOf(a.end);
+                    const cardHeight = (end - start) * PX - 2;
+                    const compact = cardHeight < TWO_LINES;
+                    const timeOnly = cardHeight < ONE_LINE;
+                    // En 10 minutos quedan 10 px para la hora. Los bordes laterales no le restan altura.
+                    const frame = timeOnly ? "border-x px-1.5" : compact ? "border px-1.5" : "border px-2 py-1";
+                    const title = `${clockLabelWithPeriod(start)} · ${a.clientName} · ${a.serviceName}`;
                     const styles = {
                       booked: "border-accent bg-accent-container text-text",
                       cancelled: "border-border bg-surface-raised text-muted line-through opacity-70",
@@ -153,17 +165,23 @@ export function DayView({
                         key={a.id}
                         type="button"
                         onClick={() => onSelect(a)}
-                        className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] border px-2 py-1 text-left leading-tight transition-colors hover:brightness-110 ${styles}`}
-                        style={{ top: y(start) + 1, height: Math.max(28, (end - start) * PX - 2) }}
-                        title={`${clockLabelWithPeriod(start)} · ${a.clientName} · ${a.serviceName}`}
+                        className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] text-left leading-tight transition-colors hover:brightness-110 ${frame} ${styles}`}
+                        style={{ top: y(start) + 1, height: cardHeight }}
+                        title={title}
+                        aria-label={timeOnly ? title : undefined}
                       >
-                        <span className={`block text-[11px] tabular-nums ${timeColor}`}>
-                          {clockLabel(start)} – {clockLabelWithPeriod(end)}
-                          {a.status === "no_show" && " · No vino"}
-                        </span>
-                        <span className="block truncate text-xs font-medium">
-                          {a.clientName} · {a.serviceName}
-                        </span>
+                        {timeOnly ? (
+                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}</span>
+                        ) : (
+                          <span className="block truncate text-xs/4 font-medium">
+                            <span className={`text-[11px] leading-tight font-normal tabular-nums ${timeColor} ${compact ? "" : "block"}`}>
+                              {clockLabel(start)}
+                              {!compact && ` – ${clockLabelWithPeriod(end)}`}
+                              {a.status === "no_show" && " · No vino"}
+                            </span>
+                            {compact && " · "}{a.clientName} · {a.serviceName}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
