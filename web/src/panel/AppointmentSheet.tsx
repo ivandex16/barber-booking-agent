@@ -1,6 +1,7 @@
 // Detalle de una cita: datos del cliente (llamar / WhatsApp) y acciones (cancelar, "no vino").
 // En el celular sube desde abajo; en computador es un panel a la derecha.
 
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
@@ -27,9 +28,14 @@ export function AppointmentSheet({ slug, appointment: a, onClose }: { slug: stri
     <Sheet
       title={a.clientName}
       subtitle={
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={a.status} />
           <span>Cita {a.id}</span>
+          {a.clientId && (
+            <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: a.clientId }} className="font-semibold text-accent hover:underline">
+              Ver historial
+            </Link>
+          )}
         </span>
       }
       onClose={onClose}

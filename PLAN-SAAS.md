@@ -147,4 +147,6 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 
 [R1, parte 5](docs/PLAN-R1.md) · 27 dic 2026. El panel permite buscar clientes por nombre o celular y consultar sus datos, próximas citas e historial. Probado con la API local en móvil y escritorio. Revisada por Claude.
 
-[R1, parte 6](docs/PLAN-R1.md) · 27 dic 2026. El panel permite crear fichas y corregir el nombre y el cumpleaños. Se verificaron la autorización y el celular fijo con la API local y se probó el panel con datos simulados. Hecha por Codex y revisada por Claude. Sigue reconocer al cliente al agendar (parte 7).
+[R1, parte 6](docs/PLAN-R1.md) · 27 dic 2026. El panel permite crear fichas y corregir el nombre y el cumpleaños. Se verificaron la autorización y el celular fijo con la API local y se probó el panel con datos simulados. Hecha por Codex y revisada por Claude.
+
+[R1, parte 7](docs/PLAN-R1.md) · 27 dic 2026. La agenda reconoce al cliente por celular, muestra su última visita y permite registrar la autorización al reservar. El detalle enlaza al historial. Se verificaron las reservas y la autorización con la API local y Postgres en móvil y escritorio. Hecha por Codex y revisada por Claude. Sigue el cliente de paso sin datos (parte 8).

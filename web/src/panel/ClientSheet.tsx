@@ -4,7 +4,8 @@ import { NewClientBody, UpdateClientBody, type ClientDetail } from "@contract";
 import { ApiError } from "../api/client";
 import { monthLabel } from "../dates";
 import { describeError } from "../feedback";
-import { phoneLabel } from "../format";
+import { normalizePhone, phoneLabel } from "../format";
+import { ConsentCheckbox } from "./ConsentCheckbox";
 import { useCreateClient, useUpdateClient } from "./hooks";
 import { Button, Field, FormError, Select, Sheet } from "./ui";
 
@@ -58,7 +59,7 @@ export function ClientSheet({ slug, client, onClose, onSaved }: {
       update.mutate(body.data, callbacks);
     } else {
       const body = NewClientBody.safeParse({
-        name, phone: phone.replace(/[\s-]/g, ""), birthday: birthday ?? undefined, consent,
+        name, phone: normalizePhone(phone), birthday: birthday ?? undefined, consent,
       });
       if (!body.success) return showError(body.error.issues[0]?.path[0]);
       create.mutate(body.data, callbacks);
@@ -68,7 +69,7 @@ export function ClientSheet({ slug, client, onClose, onSaved }: {
   function showError(field: PropertyKey | undefined) {
     if (field === "birthday") return setDateError(day && month
       ? `El ${day} de ${months[month - 1]} no existe. Elige otro día.`
-      : "Elige el día y el mes o selecciona «Sin cumpleaños».");
+      : "Elige el día y el mes o deja los dos sin elegir.");
     if (field === "name") return setError("Escribe un nombre de 2 a 60 caracteres.");
     if (field === "phone") return setError("Escribe un celular de 10 dígitos que empiece por 3.");
     if (field === "consent") return setError("Para crear la ficha, el cliente debe autorizar sus datos.");
@@ -96,28 +97,19 @@ export function ClientSheet({ slug, client, onClose, onSaved }: {
           <div className="grid grid-cols-2 gap-3">
             <Select label="Día" value={day} aria-invalid={!!dateError}
               onChange={(e) => changeDate(Number(e.target.value), Number(e.target.value) ? month : 0)}>
-              <option value={0}>{month && !day ? "Elige el día" : "Sin cumpleaños"}</option>
+              <option value={0}>{month && !day ? "Elige el día" : "Sin día"}</option>
               {days.map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
             <Select label="Mes" value={month} aria-invalid={!!dateError}
               onChange={(e) => changeDate(Number(e.target.value) ? day : 0, Number(e.target.value))}>
-              <option value={0}>{day && !month ? "Elige el mes" : "Sin cumpleaños"}</option>
+              <option value={0}>{day && !month ? "Elige el mes" : "Sin mes"}</option>
               {months.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </Select>
           </div>
           <FormError message={dateError} />
         </fieldset>
         {!client?.consent && (
-          <div className="flex flex-col gap-1 text-sm">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}
-                required={needsConsent} className="size-5 shrink-0 accent-[var(--accent)]" />
-              El cliente está de acuerdo en que guardemos sus datos
-            </label>
-            <a href="/privacidad.html" target="_blank" rel="noopener noreferrer" className="ml-8 w-fit font-semibold text-accent hover:underline">
-              Política de privacidad
-            </a>
-          </div>
+          <ConsentCheckbox checked={consent} onChange={setConsent} required={needsConsent} />
         )}
         <FormError message={error} />
         <Button type="submit" loading={pending} loadingText="Guardando…">{client ? "Guardar cambios" : "Crear ficha"}</Button>

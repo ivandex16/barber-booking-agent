@@ -1,12 +1,14 @@
 // Nueva cita desde el panel (cliente que llama o llega): barbero, servicio, día, hora libre y datos.
 // Las reglas son las mismas que en la reserva del cliente: la API solo ofrece horas que de verdad están libres.
 
+import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { PanelBookingBody, type AgendaResponse, type PanelAppointment } from "@contract";
-import { clockLabelWithPeriod, minutesOf, todayInBogota } from "../dates";
-import { cop, duration } from "../format";
+import { clockLabelWithPeriod, dayNumber, minutesOf, monthLabel, todayInBogota } from "../dates";
+import { cop, duration, normalizePhone } from "../format";
 import { errorText } from "./AuthPages";
-import { useCreateAppointment, usePanelSlots } from "./hooks";
+import { ConsentCheckbox } from "./ConsentCheckbox";
+import { useClientByPhone, useCreateAppointment, usePanelSlots } from "./hooks";
 import { Button, Field, FormError, Select, Sheet } from "./ui";
 
 export function NewAppointmentSheet({
@@ -30,8 +32,16 @@ export function NewAppointmentSheet({
   const services = offered(barberId);
   const [date, setDate] = useState(initialDate);
   const [start, setStart] = useState<string>();
-  const [clientName, setClientName] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
+  const [phone, setPhone] = useState("");
+  const [typedName, setTypedName] = useState<string>();
+  const [consent, setConsent] = useState(false);
+  const clientPhone = normalizePhone(phone);
+  const { client, searching, failed } = useClientByPhone(slug, clientPhone);
+  // El nombre sugerido vive solo en la ficha del número actual. Lo escrito a mano tiene prioridad.
+  const clientName = typedName ?? client?.name ?? "";
+  const showConsent = client !== undefined && !client?.hasConsent;
+  const last = client?.lastVisit;
+  const lastDate = last?.start.slice(0, 10);
   const [error, setError] = useState<string>();
   const slots = usePanelSlots(slug, { barberId, serviceId, date });
   const create = useCreateAppointment(slug);
@@ -42,9 +52,20 @@ export function NewAppointmentSheet({
     setStart(undefined);
   };
 
+  function changePhone(value: string) {
+    if (normalizePhone(value) !== clientPhone) {
+      setConsent(false);
+      if (!typedName?.trim()) setTypedName(undefined);
+    }
+    setPhone(value);
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const body = PanelBookingBody.safeParse({ barberId, serviceId, start, clientName: clientName.trim(), clientPhone });
+    const body = PanelBookingBody.safeParse({
+      barberId, serviceId, start, clientName: clientName.trim(), clientPhone,
+      ...(showConsent && consent ? { consent: true } : {}),
+    });
     if (!body.success) {
       const field = body.error.issues[0]?.path[0];
       return setError(
@@ -58,6 +79,32 @@ export function NewAppointmentSheet({
   return (
     <Sheet title="Nueva cita" onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Field label="Celular" type="tel" autoComplete="off" placeholder="300 123 4567"
+            value={phone} onChange={(e) => changePhone(e.target.value)} required />
+          <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted empty:hidden">
+            {searching && "Buscando cliente…"}
+            {failed && "No pudimos buscar la ficha. Puedes agendar igual."}
+            {client === null && "Cliente nuevo"}
+            {client && (
+              <>
+                <span className="[overflow-wrap:anywhere]">
+                  {last && lastDate
+                    ? `Última visita: ${dayNumber(lastDate)} ${monthLabel(lastDate).slice(0, 3)} · ${last.serviceName} con ${last.barberName}`
+                    : "Cliente registrado, sin visitas"}
+                </span>
+                <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: client.id }}
+                  target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
+                  Ver ficha
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+        <Field label="Nombre del cliente" autoComplete="off" value={clientName}
+          onChange={(e) => setTypedName(e.target.value || (client ? "" : undefined))} required />
+        {showConsent && <ConsentCheckbox checked={consent} onChange={setConsent} />}
+
         <Select
           label="Barbero"
           value={barberId}
@@ -106,16 +153,6 @@ export function NewAppointmentSheet({
           </div>
         </fieldset>
 
-        <Field label="Nombre del cliente" autoComplete="off" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
-        <Field
-          label="Celular"
-          inputMode="numeric"
-          maxLength={10}
-          placeholder="3001234567"
-          value={clientPhone}
-          onChange={(e) => setClientPhone(e.target.value.replace(/\D/g, ""))}
-          required
-        />
         <FormError message={error} />
         <Button type="submit" loading={create.isPending} loadingText="Agendando…">
           Agendar

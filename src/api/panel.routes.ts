@@ -126,7 +126,9 @@ export function createPanelRouter(): Router {
   router.post(`${base}/appointments`, ...guard, async (req, res) => {
     const body = parse(PanelBookingBody, req.body, res);
     if (!body) return;
-    await done(req, res, await reservarDesdePanel(shopIdOf(res), body), "appointment.create", undefined, 201);
+    const { consent, ...appointment } = body;
+    const result = await reservarDesdePanel(shopIdOf(res), consent === true ? { ...appointment, consentSource: "panel" } : appointment);
+    await done(req, res, result, "appointment.create", undefined, 201);
   });
 
   router.post(`${base}/appointments/:appointmentId/cancel`, ...guard, async (req, res) => {

@@ -154,6 +154,13 @@ Claude revisa cada parte antes de pasar a la siguiente. Van en orden, una a la v
 - `AppointmentSheet.tsx`: enlace "Ver historial" cuando la cita tiene ficha.
 - **Comprobar:** `tests/panel.test.ts` (con y sin casilla); cliente conocido, nuevo, cambio de celular a mitad y sin conexión; móvil y escritorio.
 
+**Estado al 27 de diciembre de 2026.** Hecha por Codex y revisada por Claude. Revisión visual con capturas a 360 y 1280 px.
+
+- La agenda busca el celular completo sin espacios ni guiones y solo acepta una coincidencia exacta de la barbería. Al cambiar de número descarta los datos sugeridos y desmarca la casilla. Conserva el nombre escrito a mano. «Ver ficha» abre otra pestaña y «Ver historial» aparece en las citas con ficha.
+- La casilla compartida es opcional al agendar. Solo el contrato del panel admite `consent: true`. Se reutiliza la transacción de la reserva y se conserva la primera autorización. Los selectores de cumpleaños muestran «Sin día» y «Sin mes».
+- Pasaron los tipos y las compilaciones de la raíz y de `web/`, y las 522 pruebas al repetir con más tiempo por prueba. En Edge con la API local a 360 × 780, 390 × 844 y 1280 × 800 se comprobaron las fichas con y sin visitas y autorización, el cambio de celular, las reservas nuevas con y sin casilla, el error 503 de búsqueda, el historial y los selectores. Postgres confirmó que solo las tres reservas marcadas de las nueve nuevas registraron autorización.
+- Falta la revisión de Claude. La opción de agendar sin datos corresponde a la parte 8.
+
 ### 8. Cliente de paso, sin datos
 - `db/21-walk-in.sql`: `appointments.client_phone` deja de ser obligatorio. No cambia filas. Sin celular, el trigger no crea ficha.
 - `contract.ts`: solo el cuerpo de la cita **del panel** permite omitir celular y nombre (queda "Cliente de paso"). Web, WhatsApp, agente y MCP siguen exigiéndolos.

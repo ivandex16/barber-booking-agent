@@ -1321,6 +1321,15 @@ Hecha por Codex y revisada por Claude.
 - En Edge se probaron altas, correcciones, validaciones y los dos ajustes de la parte 5 con la API local a 390 × 844 y 1280 × 800. Se verificaron los campos enviados por PATCH y el flujo con MSW. Sin cambios en la API del servidor, migraciones ni acceso a Neon.
 - Ajuste móvil de la ficha. «Editar» mide 44 px de alto, el celular de solo lectura se ve atenuado y los iconos de Llamar y WhatsApp conservan 16 × 16 px en la ficha y en la agenda. Pasaron el chequeo de tipos y la compilación web.
 
+## 2026-12-27 · R1, parte 7. Reconocer al cliente al agendar (rama `feat/r1-reconocer-cliente`)
+
+Hecha por Codex y revisada por Claude.
+
+- El panel busca por celular, propone el nombre y muestra la última visita. Si falla la consulta se puede seguir agendando. La hoja de cita enlaza al historial sin quitar espacio a los botones de contacto. Se acortaron las opciones vacías de cumpleaños.
+- Solo `PanelBookingBody` admite `consent: true`. La ruta lo convierte en `consentSource: "panel"`. Las pruebas cubren el contrato, la versión, la omisión del campo, el rechazo de `false`, una autorización web previa y un cruce de horario. MSW solo simula la creación de reservas por sesión pública.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz. En `npm test` pasó todo salvo una prueba del límite de intentos de inicio de sesión que superó los 5 segundos. Al repetir con `npm test -- --testTimeout=30000` en Postgres local `r1reconocercodex7b_test` pasaron 522/522 pruebas en 40 archivos. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del JavaScript principal minificado (640,92 kB).
+- En Edge a 360 × 780, 390 × 844 y 1280 × 800 se comprobaron el cambio de celular, el nombre manual y el sugerido, clientes conocidos con y sin autorización, el historial y los selectores de cumpleaños. Con la API local se guardaron nueve citas ficticias. Las tres con casilla marcaron fuente `panel` y versión `2026-12-26`. Las tres sin marcar y las tres con error 503 simulado en la búsqueda quedaron sin autorización. Sin migraciones ni acceso a Neon.
+
 ## Pendientes técnicos (deuda)
 
 
