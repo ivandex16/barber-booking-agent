@@ -78,6 +78,9 @@ export interface Appointment {
   start: Date;
   end: Date;
   status: AppointmentStatus;
+  listPriceCOP: number | null;
+  discountCOP: number | null;
+  promotionSummary: string | null;
   totalCOP: number | null;
   chargedAt: Date | null;
 }
@@ -266,6 +269,7 @@ const APPOINTMENT_SELECT = `
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
          a.end_at       AS "end",
+         ch.list_price_cop AS "listPriceCOP", ch.discount_cop AS "discountCOP", ch.promotion_summary AS "promotionSummary",
          ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
          a.status
   FROM %SOURCE% a
@@ -784,15 +788,22 @@ export async function setAppointmentStatus(db: Db, shopId: string, id: string, s
   await db.query(`UPDATE appointments SET status = $3 WHERE shop_id = $1 AND id = $2`, [shopId, id, status]);
 }
 
-export async function insertCharge(db: Db, shopId: string, appointment: Appointment, chargedBy: string) {
-  const { rows } = await db.query<{ chargedAt: Date }>(
-    `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by)
-     VALUES ($1, $2, $3, $3, $4) RETURNING charged_at AS "chargedAt"`,
-    [shopId, appointment.id, appointment.priceCOP, chargedBy],
+export async function insertCharge(
+  db: Db, shopId: string, appointment: Appointment, chargedBy: string,
+  offer: { promotionId: string; discountCOP: number; totalCOP: number; summary: string } | null,
+) {
+  const { rows } = await db.query<{ chargedAt: Date; listPriceCOP: number; discountCOP: number; totalCOP: number; promotionSummary: string | null }>(
+    `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
+                                     discount_cop, promotion_id, promotion_summary)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING charged_at AS "chargedAt", list_price_cop AS "listPriceCOP", discount_cop AS "discountCOP",
+               total_cop AS "totalCOP", promotion_summary AS "promotionSummary"`,
+    [shopId, appointment.id, appointment.priceCOP, offer?.totalCOP ?? appointment.priceCOP, chargedBy,
+      offer?.discountCOP ?? 0, offer?.promotionId ?? null, offer?.summary ?? null],
   );
   const row = rows[0];
   if (!row) throw new Error('No se pudo registrar el cobro.');
-  return row.chargedAt;
+  return row;
 }
 
 export async function deleteCharge(db: Db, shopId: string, id: string) {

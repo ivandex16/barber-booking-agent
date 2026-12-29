@@ -54,8 +54,7 @@ export interface DayStats {
 
 export function dayStats(agenda: AgendaResponse, date: string): DayStats {
   const appts = live(agenda, date).filter((a) => a.status === "booked");
-  const charges = agenda.appointments.flatMap((a) => a.charge ?? [])
-    .concat(agenda.earlierCharges ?? [])
+  const charges = [...agenda.appointments.flatMap((a) => a.charge ?? []), ...(agenda.earlierCharges ?? [])]
     .filter((charge) => charge.chargedAt.slice(0, 10) === date);
   let capacity = 0;
   for (const b of agenda.barbers) for (const [a, z] of workingWindows(agenda, b, date)) capacity += z - a;

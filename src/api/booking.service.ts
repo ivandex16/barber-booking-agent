@@ -3,6 +3,7 @@
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 // Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
+import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
 import type { AgendaResponse, PanelAppointment } from "./contract";
 import {
@@ -41,6 +42,7 @@ export type ErrorCode =
   | "CONFLICT"
   | "ALREADY_CANCELLED"
   | "ALREADY_CHARGED"
+  | "PROMOTION_UNAVAILABLE"
   | "NOT_CHARGED"
   | "NOT_STARTED"
   | "HAS_UPCOMING"
@@ -393,7 +395,7 @@ async function guardarCita(
 type AppointmentAction =
   | { type: "cancel" }
   | { type: "no_show"; now: Date }
-  | { type: "charge"; now: Date; chargedBy: string }
+  | { type: "charge"; now: Date; chargedBy: string; promotionId: string | null }
   | { type: "void" };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
@@ -404,7 +406,7 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     if (action.type === "void") {
       if (!a.chargedAt) return fail("NOT_CHARGED", "Esta cita no tiene un cobro.");
       await deleteCharge(db, shopId, id);
-      return { ok: true, data: { ...a, chargedAt: null, totalCOP: null } };
+      return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null } };
     }
     if (a.status !== "booked") {
       return fail("ALREADY_CANCELLED", a.status === "no_show"
@@ -415,8 +417,12 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     }
     if (action.type === "charge") {
-      const chargedAt = await insertCharge(db, shopId, a, action.chargedBy);
-      return { ok: true, data: { ...a, chargedAt, totalCOP: a.priceCOP } };
+      const offer = action.promotionId ? await promocionParaCobrar(db, shopId, id, action.promotionId) : null;
+      if (action.promotionId && !offer) {
+        return fail("PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
+      }
+      const charge = await insertCharge(db, shopId, a, action.chargedBy, offer);
+      return { ok: true, data: { ...a, ...charge } };
     }
     const status = action.type === "cancel" ? "cancelled" : "no_show";
     await setAppointmentStatus(db, shopId, id, status);
@@ -440,7 +446,10 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
-    charge: a.chargedAt && a.totalCOP !== null ? { totalCOP: a.totalCOP, chargedAt: formatBogota(a.chargedAt) } : null,
+    charge: a.chargedAt && a.totalCOP !== null && a.listPriceCOP !== null && a.discountCOP !== null ? {
+      totalCOP: a.totalCOP, chargedAt: formatBogota(a.chargedAt), listPriceCOP: a.listPriceCOP,
+      discountCOP: a.discountCOP, promotionSummary: a.promotionSummary,
+    } : null,
     clientId: a.clientId,
     id: a.id,
     barberId: a.barberId,
@@ -523,8 +532,8 @@ export function marcarNoVino(shopId: string, appointmentId: string, now = new Da
   return changeFromPanel(shopId, appointmentId, { type: "no_show", now });
 }
 
-export function cobrarCita(shopId: string, appointmentId: string, chargedBy: string, now = new Date()) {
-  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, now });
+export function cobrarCita(shopId: string, appointmentId: string, chargedBy: string, promotionId: string | null = null, now = new Date()) {
+  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, promotionId, now });
 }
 
 export function anularCobro(shopId: string, appointmentId: string) {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { AppointmentPromotions, OwnerResponse, Promotion, PromotionsResponse } from "../src/api/contract";
+import { AgendaResponse, AppointmentPromotions, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
@@ -50,11 +50,11 @@ describe("promociones para una cita", () => {
     );
     return rows[0].id;
   }
-  async function charge(id: string, promotionId: string) {
+  async function charge(id: string, promotionId: string | null) {
     await pool.query(
       `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
         promotion_id, promotion_summary, charged_at)
-       SELECT shop_id, id, price_cop, price_cop, gen_random_uuid(), $3, 'Prueba', end_at
+       SELECT shop_id, id, price_cop, price_cop, gen_random_uuid(), $3, CASE WHEN $3::uuid IS NOT NULL THEN 'Prueba' END, end_at
        FROM appointments WHERE shop_id = $1 AND id = $2`, [shopId, id, promotionId],
     );
   }
@@ -62,6 +62,112 @@ describe("promociones para una cita", () => {
     `UPDATE clients SET consent_at = now(), consent_source = 'panel', consent_version = 'prueba',
      birth_day = 15, birth_month = 1 WHERE shop_id = $1 AND phone = '3101234567'`, [shopId],
   );
+
+  const payment = (id: string) => `/panel/api/shops/filo/appointments/${id}/charge`;
+
+  test("sin cuerpo, con objeto vacío o con promoción nula cobra el precio reservado", async () => {
+    await enable();
+    await create(calendar);
+    for (const [index, body] of [undefined, {}, { promotionId: null }].entries()) {
+      const post = owner.post(payment(await book(10 + index)));
+      if (body) post.send(body);
+      const a = PanelAppointment.parse((await post.expect(201)).body);
+      expect(a.charge).toMatchObject({ totalCOP: a.priceCOP, listPriceCOP: a.priceCOP, discountCOP: 0, promotionSummary: null });
+    }
+  });
+
+  test("el empleado elige una sola promoción y la agenda conserva el cobro tras editarla", async () => {
+    await enable();
+    const id = await book(15);
+    const fields = { ...calendar, serviceIds: ["corte"], barberIds: ["carlos"], rewardValue: 20 };
+    const p = await create(fields);
+    await create({ ...calendar, rewardValue: 50 });
+    await pool.query("UPDATE services SET name = 'Corte clásico' WHERE shop_id = $1 AND id = 'corte'", [shopId]);
+    const staff = await member(shopId, "staff");
+    const paid = PanelAppointment.parse((await staff.post(payment(id)).send({ promotionId: p.id }).expect(201)).body);
+    expect(paid.charge).toMatchObject({
+      listPriceCOP: paid.priceCOP, discountCOP: paid.priceCOP / 5, totalCOP: paid.priceCOP * 0.8,
+      promotionSummary: "20 % de descuento en Corte clásico, con Carlos.",
+    });
+    await owner.put(`${base}/${p.id}`).send({ ...form, ...fields, rewardValue: 40 }).expect(200);
+    const agenda = await owner.get("/panel/api/shops/filo/agenda?from=2026-01-15&to=2026-01-15").expect(200);
+    expect(AgendaResponse.parse(agenda.body).appointments[0]?.charge).toEqual(paid.charge);
+  });
+
+  test("rechaza promociones inválidas, inexistentes, desactivadas o incompatibles sin registrar cobros", async () => {
+    const id = await book(15);
+    const p = await create(calendar);
+    const reject = async (promotionId: string) => {
+      const response = await owner.post(payment(id)).send({ promotionId }).expect(409);
+      expect(response.body).toEqual({ error: "PROMOTION_UNAVAILABLE", message: "Esta promoción ya no aplica. Revisa la sugerencia." });
+    };
+    await reject(p.id);
+    await enable();
+    await owner.post(payment(id)).send({ promotionId: "mal" }).expect(400);
+    await reject(randomUUID());
+    await reject((await create()).id);
+    for (const status of ["paused", "off"]) {
+      await state(p.id, status);
+      await reject(p.id);
+    }
+    expect((await pool.query("SELECT 1 FROM appointment_charges WHERE shop_id = $1", [shopId])).rows).toEqual([]);
+  });
+
+  test("dos citas compiten por el último uso y solo una consigue cobrar", async () => {
+    await enable();
+    const p = await create({ ...calendar, maxUsesTotal: 1 });
+    const ids = [await book(10), await book(11, null)];
+    const results = await Promise.all(ids.map((id) => owner.post(payment(id)).send({ promotionId: p.id })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error).toBe("PROMOTION_UNAVAILABLE");
+    await owner.post(payment(await book(12))).send({ promotionId: p.id }).expect(409);
+    expect((await pool.query("SELECT promotion_id FROM appointment_charges WHERE shop_id = $1", [shopId])).rows)
+      .toEqual([{ promotion_id: p.id }]);
+  });
+
+  test.each(["visits", "first_visit"])("%s no se puede repetir al cobrar dos citas consecutivas ya iniciadas", async (conditionKind) => {
+    await enable();
+    const stamps = conditionKind === "visits";
+    const p = await create({ ...calendar, conditionKind, conditionValue: stamps ? 2 : null });
+    if (stamps) {
+      await charge(await book(10), null);
+      await charge(await book(11), null);
+    }
+    const cut = await book(12);
+    const { rows: [beard] } = await pool.query(
+      `INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at)
+       SELECT shop_id, barber_id, 'barba', client_name, client_phone, end_at, end_at + interval '20 min'
+       FROM appointments WHERE shop_id = $1 AND id = $2 RETURNING id`, [shopId, cut],
+    );
+    await consent();
+    expect((await offers(beard.id)).map((o) => o.promotionId)).toEqual([p.id]);
+    await owner.post(payment(cut)).send({ promotionId: p.id }).expect(201);
+    // Corte a las 10:00 y barba a las 10:30. El canje llega después de empezar ambas citas.
+    await pool.query(`UPDATE appointment_charges SET charged_at = '2026-01-12T10:40:00-05:00'
+      WHERE shop_id = $1 AND appointment_id = $2`, [shopId, cut]);
+    expect(await offers(beard.id)).toEqual([]);
+    const rejected = await owner.post(payment(beard.id)).send({ promotionId: p.id }).expect(409);
+    expect(rejected.body.error).toBe("PROMOTION_UNAVAILABLE");
+  });
+
+  test("canjear reinicia los sellos y anular recupera el premio para la cita siguiente", async () => {
+    await enable();
+    const p = await create({ ...calendar, conditionKind: "visits", conditionValue: 2 });
+    const first = await book(10);
+    const second = await book(11);
+    const redeem = await book(12);
+    const next = await book(13);
+    await consent();
+    // Simular cada cobro en su fecha para que sea anterior al inicio de la siguiente cita.
+    for (const id of [first, second, redeem]) {
+      await owner.post(payment(id)).send({ promotionId: id === redeem ? p.id : null }).expect(201);
+      await pool.query(`UPDATE appointment_charges ch SET charged_at = a.end_at FROM appointments a
+        WHERE ch.shop_id = $1 AND ch.appointment_id = $2 AND a.shop_id = ch.shop_id AND a.id = ch.appointment_id`, [shopId, id]);
+    }
+    expect(await offers(next)).toEqual([]);
+    await owner.delete(payment(redeem)).expect(200);
+    expect((await offers(next)).map((o) => o.promotionId)).toEqual([p.id]);
+  });
 
   test("la ruta usa las reglas guardadas de canje, premio, vencimiento, redondeo y clientes de paso", async () => {
     await enable();
@@ -149,6 +255,9 @@ describe("promociones para una cita", () => {
     expect(await book(15)).toBe(id);
     expect((await offers(id)).map((item) => item.promotionId)).toEqual([p.id]);
     await other.get(url(id).replace("/filo/", "/norte/")).expect(200, []);
+    const foreign = await other.post(payment(id).replace("/filo/", "/norte/")).send({ promotionId: p.id }).expect(409);
+    expect(foreign.body.error).toBe("PROMOTION_UNAVAILABLE");
+    expect((await pool.query("SELECT 1 FROM appointment_charges WHERE shop_id = $1", [otherId])).rows).toEqual([]);
   });
 });
 

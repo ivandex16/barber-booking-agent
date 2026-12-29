@@ -241,11 +241,18 @@ export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
 
 const Charge = z.object({ totalCOP: z.number().int().nonnegative(), chargedAt: BogotaDateTime });
 
-/** POST …/appointments/:id/charge → 201 PanelAppointment. DELETE en la misma ruta → 200.
- * 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED o ALREADY_CANCELLED, 422 NOT_STARTED.
+export const ChargeBody = z.strictObject({ promotionId: z.uuid().toLowerCase().nullable().default(null) }).default({ promotionId: null });
+export type ChargeBody = z.infer<typeof ChargeBody>;
+
+/** POST …/appointments/:id/charge (ChargeBody opcional) → 201 PanelAppointment. DELETE en la misma ruta → 200.
+ * 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED, ALREADY_CANCELLED o PROMOTION_UNAVAILABLE, 422 NOT_STARTED.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
-  charge: Charge.nullable(),
+  charge: Charge.extend({
+    listPriceCOP: z.int().nonnegative(),
+    discountCOP: z.int().nonnegative(),
+    promotionSummary: z.string().nullable(),
+  }).nullable(),
   clientId: z.uuid().nullable(),
   id: z.string().regex(/^A\d+$/),
   barberId: z.string(),

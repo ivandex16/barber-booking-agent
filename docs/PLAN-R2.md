@@ -167,6 +167,37 @@ Hecha por Codex y revisada por Claude.
 - Canjear una promoción de sellos reinicia el conteo (decisión 1 de `REQUISITOS.md`).
 - **Pruebas:** cobro con y sin descuento, canje y reinicio, promoción editada después del cobro, carrera entre dos cobros por el último uso.
 
+#### Detalle (29 dic 2026)
+
+Sin migración: `appointment_charges` ya tiene `discount_cop`, `promotion_id` y `promotion_summary` desde la parte 2.
+
+- **API.** `POST …/charge` acepta un cuerpo opcional `{ promotionId: uuid | null }`. Sin cuerpo o con `null`, cobra el precio completo, como hoy.
+  - Con una promoción, dentro de la misma transacción y después de bloquear la cita: bloquear la fila de esa promoción (`FOR UPDATE`), volver a calcular el motor con los mismos datos que `GET …/promotions` y buscar esa promoción en el resultado.
+  - Si no aparece, responde 409 con un código nuevo, `PROMOTION_UNAVAILABLE`, y el mensaje «Esta promoción ya no aplica. Revisa la sugerencia.». Esto pasa si la promoción se pausó, se acabaron sus usos o cambió su regla.
+  - Si aparece, guarda `discount_cop`, `total_cop`, `promotion_id` y en `promotion_summary` la frase de la promoción en ese momento.
+  - El cálculo de `promocionesDeCita` se separa para recibir la conexión de la transacción. La ruta GET y el cobro usan la misma función.
+- **Quién y qué.** Dueño y empleado cobran con o sin descuento (D3). Solo se aplica una promoción (D4).
+- **Sellos.** No hace falta lógica nueva: un cobro con la promoción de sellos ya cuenta como canje en el motor y reinicia la tarjeta. Anular el cobro libera el uso y deshace el canje.
+- **Contrato.** `ChargeBody` para el cuerpo. `PanelAppointment.charge` suma `listPriceCOP`, `discountCOP` y `promotionSummary` (o `null`). El detalle muestra lo guardado aunque la promoción cambie después.
+- **Panel.** En el detalle, si la cita puede cobrarse y las promociones están encendidas, se consultan las promociones de la cita:
+  - Viene elegida la de mayor descuento, con su nombre, su motivo y el descuento. Debajo, las demás que aplican y «Sin descuento», para elegir una sola.
+  - El botón dice el total final: «Cobrar $20.000».
+  - Ante el 409, se muestra el mensaje, se vuelve a consultar y se elige otra vez la mejor.
+  - Si la consulta falla, se puede cobrar sin descuento y se muestra un aviso.
+  - Ya cobrada: «Cobrada · $20.000», y debajo «Antes $25.000 · {frase}».
+  - Con componentes de `ui.tsx` y tokens del tema.
+- **Simulaciones.** MSW acepta el cuerpo, guarda el descuento y devuelve 409 si la promoción ya no está en la lista.
+
+#### Avance de Codex (29 dic 2026)
+
+- El cobro acepta una promoción opcional. Después de bloquear la cita, bloquea la promoción de esa barbería y vuelve a consultar el mismo motor que usa la sugerencia. Guarda el descuento, el total y la frase con los nombres vigentes. La agenda y el detalle conservan esos datos aunque se edite la promoción. Los cobros anteriores al rango de Inicio mantienen solo el total y la hora.
+- La hoja propone el mayor descuento, permite elegir otra opción o «Sin descuento» y muestra el total. Ante un 409 actualiza las opciones y vuelve a elegir la mejor. MSW conserva los canjes y los libera al anular.
+- Pasaron `npx tsc --noEmit`, `npm run build` y `npm test` en `descuento_test` (607 pruebas en 46 suites). Se probaron los dos roles, el precio completo, las promociones inválidas, ajenas o no disponibles, la conservación de la frase, el canje y la anulación de sellos. Por el último uso simultáneo hubo un 201 y un 409. El listado de 720 archivos de la raíz no incluye React ni TSX de la web.
+- En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite. En Chromium con MSW se verificaron la sugerencia, «Sin descuento», el 409 al pausar la opción elegida, el cobro con descuento y el aviso con cobro a precio completo si falla la consulta. Las ocho capturas de `.playwright-mcp/r2p6/` a 360 × 780 y 1280 × 800 tienen 0 px de desbordamiento horizontal.
+- Corrección de revisión del 29 dic 2026. La API y MSW pasan al motor todos los cobros del cliente salvo el de la propia cita. El motor los ordena por hora de cobro aunque ya haya empezado el siguiente turno. Con corte a las 10:00, barba a las 10:30 y canje a las 10:40, la segunda cita ya no ofrece el premio de sellos ni «Primera visita». Intentar repetir cualquiera de los dos devuelve 409.
+- Tras la corrección pasaron los tipos y las compilaciones de la raíz y la web. En `descuento_test`, la primera ejecución de `npm test` tuvo un tiempo de espera en `ratelimit.test.ts` (608 de 609). Al repetir sin cambiar el límite pasaron las 609 pruebas de 46 suites.
+- Revisada por Claude: repitió las comprobaciones en su propia base (609 de 609 pruebas) y revisó las capturas. En la revisión pidió que los cobros de citas seguidas cuenten aunque se hagan después de empezar la siguiente. Sin migración.
+
 ### 7. Avance del cliente en su ficha
 - `ClientDetail` suma el avance por promoción de sellos («lleva 2 de 6, vencen el 3 de marzo») y las promociones de cumpleaños próximas. Se muestra en `ClientPage.tsx` y como dato breve al reconocer al cliente en «Nueva cita».
 - Oculto con el interruptor apagado o si la ficha no tiene autorización.
