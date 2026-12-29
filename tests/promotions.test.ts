@@ -63,6 +63,26 @@ describe("promociones para una cita", () => {
      birth_day = 15, birth_month = 1 WHERE shop_id = $1 AND phone = '3101234567'`, [shopId],
   );
 
+  test("la ruta usa las reglas guardadas de canje, premio, vencimiento, redondeo y clientes de paso", async () => {
+    await enable();
+    const stamps = await create({ ...calendar, conditionKind: "visits", conditionValue: 2, stampsExpireMonths: 1,
+      stampsRewardOn: "completing", redeemVisitEarnsStamp: true, stampsExpiryMode: "card", discountRounding: 1000 });
+    const first = await book(10);
+    const current = await book(15);
+    await consent();
+    await charge(first, stamps.id);
+    await pool.query("UPDATE appointments SET price_cop = 25700 WHERE shop_id = $1 AND id = $2", [shopId, current]);
+    expect(await offers(current)).toEqual([expect.objectContaining({ promotionId: stamps.id, discountCOP: 2000 })]);
+    // Al vencer la tarjeta del canje también se pierde el sello del día 11.
+    const other = await create({ ...calendar, maxUsesPerClient: 1, walkInWithClientCap: "deny" });
+    await charge(await book(11), other.id);
+    await pool.query("UPDATE appointment_charges SET charged_at = '2025-12-15T16:00Z' WHERE shop_id = $1 AND appointment_id = $2",
+      [shopId, first]);
+    expect(await offers(current)).toEqual([]);
+    expect(await offers(await book(16, null))).toEqual([]);
+    expect((await offers(await book(17, "3101234568"))).map((p) => p.promotionId)).toEqual([other.id]);
+  });
+
   test("a igual descuento gana la promoción más antigua aunque su id sea mayor", async () => {
     await enable();
     const older = "ffffffff-ffff-4fff-8fff-ffffffffffff";
@@ -134,6 +154,42 @@ describe("promociones para una cita", () => {
 
 const state = async (id: string, status: string) =>
   Promotion.parse((await owner.patch(`${base}/${id}/status`).send({ status }).expect(200)).body);
+
+test("la API devuelve los valores anteriores sin que el cliente tenga que rellenarlos", async () => {
+  await pool.query(`INSERT INTO promotions (shop_id, name, condition_kind, reward_kind, reward_value)
+    VALUES ($1, 'Anterior', 'always', 'percent', 15)`, [shopId]);
+  expect((await owner.get(base).expect(200)).body.promotions).toMatchObject([{ stampsRewardOn: "next",
+    redeemVisitEarnsStamp: false, stampsExpiryMode: "each", walkInWithClientCap: "allow", discountRounding: 1 }]);
+});
+
+test("el dueño guarda las reglas y el empleado solo puede consultarlas", async () => {
+  const staff = await member(shopId, "staff");
+  const rules = { maxUsesPerClient: 2, walkInWithClientCap: "deny" };
+  const p = await create(rules);
+  expect((await list()).promotions[0]).toMatchObject(rules);
+  const changes = { name: "Sellos", conditionKind: "visits", conditionValue: 3, stampsExpireMonths: 6,
+    stampsRewardOn: "completing", redeemVisitEarnsStamp: true, stampsExpiryMode: "card",
+    rewardKind: "percent", rewardValue: 15, discountRounding: 100 };
+  await staff.put(base + "/" + p.id).send(changes).expect(403);
+  await owner.put(base + "/" + p.id).send(changes).expect(200);
+  expect((await staff.get(base).expect(200)).body.promotions).toMatchObject([{ ...changes, walkInWithClientCap: "allow" }]);
+  await owner.post(base).send({ ...form, discountRounding: 1000 }).expect(400);
+});
+
+test("Postgres comprueba las reglas incluso en escrituras directas", async () => {
+  await create();
+  for (const assignments of [
+    "stamps_reward_on = 'completing'", "redeem_visit_earns_stamp = true", "discount_rounding = 100",
+    "condition_kind = 'visits', condition_value = 2, stamps_expiry_mode = 'card'",
+    "condition_kind = 'visits', condition_value = 2, stamps_reward_on = 'later'",
+    "condition_kind = 'visits', condition_value = 2, stamps_expire_months = 6, stamps_expiry_mode = 'bad'",
+    "walk_in_with_client_cap = 'deny'", "walk_in_with_client_cap = 'bad', max_uses_per_client = 1",
+    "condition_kind = 'first_visit', walk_in_with_client_cap = 'deny', max_uses_per_client = 1",
+    "reward_kind = 'percent', reward_value = 20, discount_rounding = 10",
+  ]) {
+    await expect(pool.query(`UPDATE promotions SET ${assignments} WHERE shop_id = $1`, [shopId])).rejects.toMatchObject({ code: "23514" });
+  }
+});
 
 test("crear, reemplazar sin cambiar el estado, apagar y reactivar. Registro por id", async () => {
   const p = await create();

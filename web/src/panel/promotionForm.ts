@@ -1,5 +1,5 @@
 // Los controles dejan números y fechas en blanco. Solo el contrato decide si se pueden guardar.
-import { PromotionBody } from "../../../src/api/contract";
+import { PromotionBody, promotionKind } from "../../../src/api/contract";
 import { toHHMM, toMinutes } from "../dates";
 import { DAY_NAMES, WEEK } from "./schedule";
 
@@ -50,9 +50,10 @@ export const templates = {
   blank: { label: "En blanco", hint: "Elige la condición y el premio desde cero." },
 };
 export type Template = keyof typeof templates;
-type Choices = "serviceIds" | "barberIds" | "stampServiceIds" | "weekdays";
+type TextInput = "conditionValue" | "rewardValue" | "validFrom" | "validTo" | "startMin" | "endMin"
+  | "maxUsesTotal" | "maxUsesPerClient" | "stampsExpireMonths";
 export type PromotionForm = {
-  [K in keyof PromotionBody]: K extends Choices | "conditionKind" | "rewardKind" ? PromotionBody[K] : string;
+  [K in keyof PromotionBody]: K extends TextInput ? string : PromotionBody[K];
 };
 
 export function fromBody(body: PromotionBody): PromotionForm {
@@ -77,6 +78,8 @@ export function newForm(template: Template): PromotionForm {
     name: "", conditionKind: "always", conditionValue: "", rewardKind: "percent", rewardValue: "",
     serviceIds: null, barberIds: null, validFrom: "", validTo: "", weekdays: null, startMin: "", endMin: "",
     maxUsesTotal: "", maxUsesPerClient: "", stampServiceIds: null, stampsExpireMonths: "",
+    stampsRewardOn: "next", redeemVisitEarnsStamp: false, stampsExpiryMode: "each",
+    walkInWithClientCap: "allow", discountRounding: 1,
   };
   if (template === "blank") return base;
   return {
@@ -87,16 +90,34 @@ export function newForm(template: Template): PromotionForm {
   };
 }
 
+export function hasWalkInRule(form: PromotionForm) {
+  return promotionKind(form.conditionKind) === "calendar" && Number(form.maxUsesPerClient) > 0;
+}
+
+export function patchForm(form: PromotionForm, change: Partial<PromotionForm>): PromotionForm {
+  const next = { ...form, ...change };
+  if (next.conditionKind !== "visits") {
+    next.stampServiceIds = null;
+    next.stampsExpireMonths = "";
+    next.stampsRewardOn = "next";
+    next.redeemVisitEarnsStamp = false;
+  }
+  if (!next.stampsExpireMonths) next.stampsExpiryMode = "each";
+  if (!hasWalkInRule(next)) next.walkInWithClientCap = "allow";
+  if (next.rewardKind !== "percent") next.discountRounding = 1;
+  return next;
+}
+
 export function changeCondition(form: PromotionForm, conditionKind: PromotionBody["conditionKind"]): PromotionForm {
   if (conditionKind === form.conditionKind) return form;
-  return { ...form, conditionKind, conditionValue: "", stampServiceIds: null, stampsExpireMonths: "" };
+  return patchForm(form, { conditionKind, conditionValue: "" });
 }
 
 export const needsServices = (reward: PromotionBody["rewardKind"]) => reward === "fixed_price" || reward === "free";
 
 export function changeReward(form: PromotionForm, rewardKind: PromotionBody["rewardKind"]): PromotionForm {
   const serviceIds = needsServices(rewardKind) ? form.serviceIds ?? [] : form.serviceIds;
-  return { ...form, rewardKind, rewardValue: "", serviceIds };
+  return patchForm(form, { rewardKind, rewardValue: "", serviceIds });
 }
 
 export function hasOptions(f: PromotionForm) {

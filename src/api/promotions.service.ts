@@ -15,6 +15,9 @@ const columns = {
   validFrom: "valid_from", validTo: "valid_to", weekdays: "weekdays", startMin: "start_min", endMin: "end_min",
   maxUsesTotal: "max_uses_total", maxUsesPerClient: "max_uses_per_client",
   stampServiceIds: "stamp_service_ids", stampsExpireMonths: "stamps_expire_months",
+  stampsRewardOn: "stamps_reward_on", redeemVisitEarnsStamp: "redeem_visit_earns_stamp",
+  stampsExpiryMode: "stamps_expiry_mode", walkInWithClientCap: "walk_in_with_client_cap",
+  discountRounding: "discount_rounding",
 } satisfies Record<keyof PromotionBody, string>;
 const keys = Object.keys(columns) as (keyof PromotionBody)[];
 const fields = Object.values(columns).join(", ");

@@ -1,5 +1,5 @@
 import {
-  changeCondition, changeReward, choices, days, fromBody, newForm, validateForm, type PromotionForm,
+  changeCondition, changeReward, choices, days, fromBody, newForm, patchForm, validateForm, type PromotionForm,
 } from "../web/src/panel/promotionForm";
 
 const minimal = { ...newForm("blank"), name: "Descuento", rewardValue: "15" };
@@ -35,9 +35,21 @@ describe("Formulario de promociones", () => {
   });
 
   test("dejar las visitas limpia las opciones de sellos", () => {
-    expect(validateForm(changeCondition(full, "always")).body).toMatchObject({
-      conditionValue: null, stampsExpireMonths: null, stampServiceIds: null,
+    const stamps: PromotionForm = { ...full, stampsRewardOn: "completing", redeemVisitEarnsStamp: true, stampsExpiryMode: "card" };
+    expect(patchForm(stamps, { stampsExpireMonths: "" })).toEqual({ ...stamps, stampsExpireMonths: "", stampsExpiryMode: "each" });
+    expect(validateForm(changeCondition(stamps, "always")).body).toMatchObject({
+      conditionValue: null, stampsExpireMonths: null, stampServiceIds: null, stampsRewardOn: "next",
+      redeemVisitEarnsStamp: false, stampsExpiryMode: "each",
     });
+  });
+
+  test("al quitar el tope, cambiar la condición o el premio solo se limpian las reglas que dejan de aplicar", () => {
+    const form: PromotionForm = { ...minimal, maxUsesPerClient: "1", walkInWithClientCap: "deny", discountRounding: 1000 };
+    expect(fromBody(validateForm(form).body!)).toEqual(form);
+    expect(changeCondition(form, "advance").walkInWithClientCap).toBe("deny");
+    expect(changeCondition(form, "birthday")).toMatchObject({ walkInWithClientCap: "allow", discountRounding: 1000 });
+    expect(patchForm(form, { maxUsesPerClient: "" }).walkInWithClientCap).toBe("allow");
+    expect(changeReward(form, "amount")).toMatchObject({ discountRounding: 1, walkInWithClientCap: "deny" });
   });
 
   test("la semana empieza el lunes y el domingo conserva el cero de la API", () => {

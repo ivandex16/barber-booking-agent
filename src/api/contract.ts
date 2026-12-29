@@ -655,6 +655,11 @@ export const PromotionBody = z.object({
   maxUsesPerClient: uses,
   stampServiceIds: promotionIdList("Elige al menos un servicio que sume sellos."),
   stampsExpireMonths: promoInteger.min(1, "Elige de 1 a 36 meses.").max(36, "Elige de 1 a 36 meses.").nullable().default(null),
+  stampsRewardOn: z.enum(["next", "completing"], "Elige cuándo dar el premio.").default("next"),
+  redeemVisitEarnsStamp: z.boolean("Elige si el canje suma un sello.").default(false),
+  stampsExpiryMode: z.enum(["each", "card"], "Elige cómo vencen los sellos.").default("each"),
+  walkInWithClientCap: z.enum(["allow", "deny"], "Elige si aplica a clientes de paso.").default("allow"),
+  discountRounding: z.literal([1, 100, 1000], "Elige si redondear al peso, a $100 o a $1.000.").default(1),
 }).superRefine((b, ctx) => {
   const error = (field: keyof typeof b, message: string) => ctx.addIssue({ code: "custom", path: [field], message });
   const n = b.conditionValue;
@@ -677,6 +682,17 @@ export const PromotionBody = z.object({
   if (b.conditionKind !== "visits") {
     if (b.stampServiceIds !== null) error("stampServiceIds", "Solo las promociones por visitas suman sellos.");
     if (b.stampsExpireMonths !== null) error("stampsExpireMonths", "El vencimiento de sellos solo aplica a las visitas.");
+    if (b.stampsRewardOn !== "next") error("stampsRewardOn", "Solo puedes elegir cuándo dar el premio por visitas.");
+    if (b.redeemVisitEarnsStamp) error("redeemVisitEarnsStamp", "El canje solo puede sumar un sello en promociones por visitas.");
+    if (b.stampsExpiryMode !== "each") error("stampsExpiryMode", "Solo las promociones por visitas tienen tarjeta de sellos.");
+  } else if (b.stampsExpiryMode === "card" && b.stampsExpireMonths === null) {
+    error("stampsExpiryMode", "Elige un plazo para que los sellos venzan juntos.");
+  }
+  if (b.walkInWithClientCap === "deny" && (promotionKind(b.conditionKind) !== "calendar" || b.maxUsesPerClient === null)) {
+    error("walkInWithClientCap", "Solo puedes excluir clientes de paso en promociones de calendario con un máximo por cliente.");
+  }
+  if (b.discountRounding !== 1 && b.rewardKind !== "percent") {
+    error("discountRounding", "Solo puedes redondear descuentos en porcentaje.");
   }
   const value = b.rewardValue;
   switch (b.rewardKind) {
@@ -790,6 +806,13 @@ export function promotionSummary(
   if (days && b.conditionKind !== "always") parts.push(days);
   if (b.startMin != null && b.endMin != null) parts.push(`de ${promotionTime(b.startMin)} a ${promotionTime(b.endMin)}`);
   parts.push(promotionDates(b.validFrom, b.validTo));
+  if (b.stampsRewardOn === "completing") parts.push(`el premio llega en la ${n}.ª visita`);
+  if (b.redeemVisitEarnsStamp) parts.push("el canje suma un sello a la tarjeta nueva");
+  if (b.stampsExpiryMode === "card") parts.push("los sellos vencen todos juntos");
+  if (b.walkInWithClientCap === "deny") parts.push("no aplica a clientes de paso");
+  if (b.discountRounding && b.discountRounding !== 1) {
+    parts.push(`descuento redondeado hacia abajo a ${promoMoney.format(b.discountRounding).replace(/\s/g, "")}`);
+  }
   const text = parts.filter(Boolean).join(", ");
   const times = (count: number) => `${count} ${count === 1 ? "vez" : "veces"}`;
   const limits = [];

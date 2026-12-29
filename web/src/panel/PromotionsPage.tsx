@@ -86,7 +86,8 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
                 <Card key={p.id} className="flex min-w-0 flex-col gap-3 break-words">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="min-w-0 text-lg font-semibold">{p.name}</h2>
-                    {p.kind === "personal" ? <Badge tone="accent">Según el cliente</Badge> : <Badge>Para todos</Badge>}
+                    {p.kind === "personal" ? <Badge tone="accent">Según el cliente</Badge>
+                      : <Badge>{p.walkInWithClientCap === "deny" ? "Con ficha" : "Para todos"}</Badge>}
                   </div>
                   <p>{p.summary}</p>
                   {owner && <Actions slug={slug} promotion={p} edit={() => setSheet(p)} />}

@@ -1426,6 +1426,28 @@ Hecha por Codex y revisada por Claude. Es la primera parte encargada por Orca.
 - **Bajo.** El motivo de la promoción de cumpleaños muestra la fecha («Celebra su cumpleaños el 31 de diciembre») a quien cobra, incluido el empleado. El empleado ya ve esa fecha en la ficha. Se deja así.
 - **Bajo.** Por defecto, quien reserva como cliente de paso no tiene tope por cliente en promociones de calendario, porque no hay ficha donde contar. Alguien podría aprovecharlo reservando varias veces sin dar su teléfono. El tope total sigue aplicando, y la parte 10 permitirá cambiar la opción a «No puede».
 
+## 2026-12-29 · R2, parte 10. Reglas que elige el dueño en cada promoción (rama `feat/r2-reglas-promocion`)
+
+Hecha por Codex y revisada por Claude.
+
+- `db/24-promotion-options.sql`, aditiva: cinco columnas en `promotions` con el comportamiento anterior como valor por defecto, más `CHECK` de valores y de coherencia. Las promociones existentes no cambian.
+- El dueño puede elegir, por promoción:
+  - cuándo llega el premio de sellos;
+  - si la visita del canje suma sello;
+  - si los sellos vencen por separado o todos juntos;
+  - si una promoción de calendario con tope por cliente aplica a clientes de paso;
+  - cómo se redondea un descuento en porcentaje.
+- El contrato valida cada opción con su condición y su premio, y la base repite esas reglas. El motor ya no tiene valores opcionales: los lee de la base. La frase de resumen solo menciona lo que cambia.
+- En la hoja, «Más reglas» aparece cerrado y solo con las opciones que aplican. Si una opción deja de aplicar, vuelve a su valor por defecto. La lista muestra «Con ficha» cuando una promoción de calendario excluye clientes de paso.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 601 pruebas en 45 suites, en la base de Codex y en la de Claude (`revision_reglas_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px con el bloque abierto y cerrado.
+- Codex probó la migración en Postgres local con datos: las promociones conservaron sus datos y recibieron los valores por defecto, y `app_user` y `api_user` tienen permiso sobre las columnas nuevas.
+- Con permiso del dueño, Claude aplicó la 24 en Neon `develop` en una transacción junto con su registro en `schema_migrations`, después de crear el respaldo `develop-respaldo-antes-24`. Verificado: cinco columnas `NOT NULL` con su valor por defecto y permisos de lectura, inserción y actualización para `app_user` y `api_user`. `develop` aún no tenía promociones. `production` no se tocó.
+
+### Revisión de seguridad (parte 10)
+
+- **Sin hallazgos altos, medios ni bajos.** No hay rutas nuevas: se guardan por las mismas rutas del dueño, con `withShop`, RLS y parámetros. Las opciones se validan en el contrato y en la base, así que una combinación incoherente no se guarda aunque llegue directo a la API.
+- El hallazgo bajo de la parte 5 sobre clientes de paso queda mitigado: el dueño puede elegir que no apliquen. El valor por defecto sigue siendo «Sí», como pidió el dueño.
+
 ## Pendientes técnicos (deuda)
 
 
