@@ -180,3 +180,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 9](docs/PLAN-R2.md) · 29 dic 2026. La web de reservas muestra las horas con descuento y el precio final con el anterior tachado. Lo que se muestra al reservar queda guardado y se respeta al cobrar. Requiere la migración 25, ya aplicada en Neon `develop`. Hecha por Codex y revisada por Claude.
 
 [R3, parte 1](docs/PLAN-R3.md) · 29 dic 2026. La API acepta un descuento puntual al cobrar, en porcentaje o pesos y con motivo. Solo lo da el dueño y nunca se suma con una promoción. Los resultados muestran cuánto se dio a mano. Requiere la migración 26, ya aplicada en Neon `develop`. La pantalla es la parte 2. Hecha por Codex y revisada por Claude.
+
+[R3, parte 2](docs/PLAN-R3.md) · 29 dic 2026. El dueño da el descuento puntual desde la hoja de la cita al cobrar, en % o $ y con motivo, y ve el total antes de cobrar. La cita cobrada muestra el motivo y Promociones suma una línea de descuentos puntuales. Sin migración. Con esto R3 queda completo. Hecha por Codex y revisada por Claude.

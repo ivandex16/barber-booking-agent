@@ -1509,3 +1509,13 @@ Las dos capas tienen que contar igual. JavaScript mide el texto en unidades UTF-
 Algo parecido pasó con el monto: un porcentaje pequeño sobre un precio bajo, o cualquier porcentaje sobre un servicio gratis, se redondea a $0, y la base exige un descuento mayor que cero. La API lo detecta antes y responde 422 con un mensaje, en lugar de dejar que falle el `CHECK`.
 
 Regla práctica: cada `CHECK` de la base debería tener su validación equivalente en la API, con el mismo criterio, para que el usuario vea un mensaje y no un error interno.
+
+## 75. Usar el contrato también en el formulario
+
+Hecha por Codex y revisada por Claude.
+
+El formulario del descuento puntual no repite las reglas. Usa el mismo esquema `ChargeBody` y la misma función `manualDiscountCOP` que usa el servidor, importados desde `contract.ts`. Así, el total del botón («Cobrar $21.250») y los mensajes de error son exactamente los que daría la API. Si mañana cambia el redondeo o el largo del motivo, cambia en un solo lugar.
+
+Aun así, el panel no manda el total: solo tipo, valor y motivo. El cálculo del navegador sirve para mostrar; el que vale es el del servidor. Y ocultar la opción al empleado tampoco es la protección: la API responde 403 aunque alguien arme la petición a mano.
+
+La lógica vive en `charge.ts`, sin React, para probarla con Jest desde la raíz sin cargar componentes.

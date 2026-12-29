@@ -20,8 +20,16 @@ export function resultsRange(period: Period, now = new Date()): PromotionResults
 
 export function resultLine(result?: PromotionResultsResponse["results"][number]) {
   if (!result) return "Sin usos en este periodo";
-  const { uses, discountCOP, totalCOP, newClients } = result;
-  const line = `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discountCOP)} descontados · ${cop(totalCOP)} cobrados`;
+  const { newClients } = result;
+  const line = totalsLine(result);
   if (!newClients) return line;
   return line + (newClients === 1 ? " · 1 cliente nuevo" : ` · ${newClients} clientes nuevos`);
+}
+
+export function manualResultLine(manual: PromotionResultsResponse["manual"]) {
+  return manual.uses > 0 ? `Descuentos puntuales: ${totalsLine(manual)}` : null;
+}
+
+function totalsLine({ uses, discountCOP, totalCOP }: PromotionResultsResponse["manual"]) {
+  return `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discountCOP)} descontados · ${cop(totalCOP)} cobrados`;
 }

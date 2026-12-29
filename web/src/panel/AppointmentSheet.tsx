@@ -8,11 +8,13 @@ import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
 import { cop, phoneLabel } from "../format";
 import { ApiError } from "../api/client";
 import { offeredNotice } from "../wizard/offer";
-import { chargeChoice } from "./charge";
+import { chargeChoice, discountLine, manualCharge, type ManualForm } from "./charge";
 import { useAppointmentPromotions, useCancelAppointment, useCharge, useMe, useNoShow, useVoidCharge } from "./hooks";
 import { estadoVisual, STATUS_LABEL, StatusBadge } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
-import { Avatar, Button, ChoiceChips, ContactActions, Sheet } from "./ui";
+import { Avatar, Button, ChoiceChips, ContactActions, Field, FormError, Segmented, Sheet } from "./ui";
+
+const emptyManual: ManualForm = { kind: "percent", value: "", reason: "" };
 
 export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slug: string; owner: boolean; appointment: PanelAppointment; onClose: () => void }) {
   const cancel = useCancelAppointment(slug);
@@ -23,19 +25,33 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
   const [confirm, setConfirm] = useState<"void" | "cancel">();
   const now = useMinuteClock();
   const started = Date.parse(a.start) <= now.getTime();
-  const enabled = useMe().data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
+  const me = useMe();
+  const enabled = me.data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
   const suggest = (!!enabled || !!a.offered) && started && a.status === "booked" && !a.charge;
   const promotions = useAppointmentPromotions(slug, a.id, suggest);
   const [selected, setSelected] = useState<string | null>();
+  const [form, setForm] = useState(emptyManual);
+  const canGiveManual = owner && enabled && suggest;
+  const manual = canGiveManual && selected === "manual" ? manualCharge(a.priceCOP, form) : undefined;
   const offers = suggest && promotions.isSuccess ? promotions.data : [];
   const { offer, label } = chargeChoice(a.priceCOP, offers, selected);
   const checking = suggest && promotions.isFetching;
 
+  function updateForm(change: Partial<ManualForm>) {
+    charge.reset();
+    setForm({ ...form, ...change });
+  }
+
   function collect() {
-    charge.mutate({ promotionId: offer?.promotionId ?? null }, {
-      onSuccess: () => { setConfirm(undefined); setSelected(undefined); },
+    const body = manual ? manual.body : { promotionId: offer?.promotionId ?? null };
+    if (!body) return;
+    charge.mutate(body, {
+      onSuccess: () => { setConfirm(undefined); setSelected(undefined); setForm(emptyManual); },
       onError: (error) => {
-        // El aviso de la mutación muestra el mensaje de la API.
+        if (error instanceof ApiError && error.code === "DISCOUNTS_OFF") {
+          setSelected(null);
+          void me.refetch();
+        }
         if (error instanceof ApiError && error.code === "PROMOTION_UNAVAILABLE") {
           setSelected(undefined);
           void promotions.refetch();
@@ -95,7 +111,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
         <div className="flex flex-col gap-1 break-words">
           <p className="font-semibold">{STATUS_LABEL.charged} · {cop(a.charge.totalCOP)}</p>
           {a.charge.discountCOP > 0 && (
-            <p className="text-sm text-muted">Antes {cop(a.charge.listPriceCOP)} · {a.charge.promotionSummary}</p>
+            <p className="text-sm text-muted">{discountLine(a.charge)}</p>
           )}
           {a.offered && a.charge.usedOfferedPromotion === false && (
             <p className="text-sm text-muted">{offeredNotice(a.offered)}</p>
@@ -125,22 +141,45 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
           {suggest && promotions.isError && (
             <p role="alert" className="text-sm text-muted">No pudimos consultar las promociones. Puedes cobrar sin descuento.</p>
           )}
-          {offers.length > 0 && (
+          {(offers.length > 0 || canGiveManual) && (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Descuento</p>
-              <ChoiceChips label="Descuento" value={[offer?.promotionId ?? ""]}
+              <ChoiceChips label="Descuento" value={[manual ? "manual" : offer?.promotionId ?? ""]}
                 options={[
                   ...offers.map((p) => ({ id: p.promotionId, label: `${p.name} · −${cop(p.discountCOP)}`, disabled: busy })),
+                  ...(canGiveManual ? [{ id: "manual", label: "Descuento puntual", disabled: busy }] : []),
                   { id: "", label: "Sin descuento", disabled: busy },
                 ]}
-                onChange={(next) => { if (next.length) setSelected(next.at(-1) || null); }}
+                onChange={(next) => { if (next.length) { charge.reset(); setSelected(next.at(-1) || null); } }}
               />
               {offer && <p className="text-sm text-muted" aria-live="polite">{offer.reason}</p>}
             </div>
           )}
-          <Button variant="primary" disabled={!started || busy || checking} loading={charge.isPending} loadingText="Cobrando…"
+          {manual && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-end gap-3">
+                <Segmented label="Tipo de descuento" value={form.kind}
+                  options={[{ id: "percent", label: "%", disabled: busy }, { id: "amount", label: "$", disabled: busy }]}
+                  onChange={(kind) => updateForm({ kind })} />
+                <div className="min-w-0 flex-1">
+                  <Field label={form.kind === "percent" ? "Porcentaje" : "Valor en pesos"} required inputMode="numeric"
+                    value={form.value} disabled={busy} aria-invalid={!!manual.valueError}
+                    onChange={(e) => updateForm({ value: e.target.value })} />
+                </div>
+              </div>
+              <FormError message={manual.valueError} />
+              <Field label="Motivo" required hint="No escribas datos personales del cliente."
+                value={form.reason} disabled={busy} aria-invalid={!!manual.reasonError}
+                onChange={(e) => updateForm({ reason: e.target.value })} />
+              <FormError message={manual.reasonError} />
+            </div>
+          )}
+          {charge.error instanceof ApiError && ["FORBIDDEN", "DISCOUNTS_OFF", "INVALID_DISCOUNT"].includes(charge.error.code) && (
+            <FormError message={charge.error.message} />
+          )}
+          <Button variant="primary" disabled={!started || busy || checking || (!!manual && !manual.body)} loading={charge.isPending} loadingText="Cobrando…"
             onClick={collect}>
-            {checking ? "Consultando promociones…" : label}
+            {checking ? "Consultando promociones…" : manual?.label ?? label}
           </Button>
           <Button
             variant="ghost"
