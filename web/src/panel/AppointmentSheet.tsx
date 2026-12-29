@@ -2,12 +2,13 @@
 // En el celular sube desde abajo; en computador es un panel a la derecha.
 
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
 import { cop, phoneLabel } from "../format";
 import { useCancelAppointment, useCharge, useNoShow, useVoidCharge } from "./hooks";
-import { StatusBadge } from "./status";
+import { estadoVisual, STATUS_LABEL, StatusBadge } from "./status";
+import { useMinuteClock } from "./useMinuteClock";
 import { Avatar, Button, ContactActions, Sheet } from "./ui";
 
 export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slug: string; owner: boolean; appointment: PanelAppointment; onClose: () => void }) {
@@ -17,17 +18,8 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
   const voidCharge = useVoidCharge(slug);
   const busy = charge.isPending || voidCharge.isPending || cancel.isPending || noShow.isPending;
   const [confirm, setConfirm] = useState<"void" | "cancel">();
-  const [now, setNow] = useState(Date.now);
-  const start = Date.parse(a.start);
-  const started = start <= now;
-
-  // Si la hoja sigue abierta al empezar la cita, habilita ambas acciones sin esperar otra consulta.
-  useEffect(() => {
-    if (started || a.status !== "booked") return;
-    // Los navegadores limitan la duración de un temporizador. Para citas lejanas, revisar una vez al día.
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(start - Date.now(), 86_400_000));
-    return () => window.clearTimeout(timer);
-  }, [a.status, start, started, now]);
+  const now = useMinuteClock();
+  const started = Date.parse(a.start) <= now.getTime();
 
   const rows: Array<[string, string]> = [
     ["Fecha", longDateLabel(a.start.slice(0, 10))],
@@ -35,7 +27,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
     ["Servicio", a.serviceName],
     ["Precio", cop(a.priceCOP)],
   ];
-  if (a.charge) rows.push(["Cobrada", `${cop(a.charge.totalCOP)} · ${clockLabelWithPeriod(minutesOf(a.charge.chargedAt))}`]);
+  if (a.charge) rows.push([STATUS_LABEL.charged, `${cop(a.charge.totalCOP)} · ${clockLabelWithPeriod(minutesOf(a.charge.chargedAt))}`]);
   if (a.clientPhone) rows.push(["Celular", phoneLabel(a.clientPhone)]);
 
   return (
@@ -43,7 +35,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
       title={a.clientName}
       subtitle={
         <span className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={a.status} />
+          <StatusBadge status={estadoVisual(a, now)} />
           <span>Cita {a.id}</span>
           {a.clientPhone && a.clientId && (
             <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: a.clientId }} className="font-semibold text-accent hover:underline">

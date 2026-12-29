@@ -2,15 +2,38 @@
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
 import { CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
-import { addDays, bogotaDateTime, todayInBogota } from "../dates";
+import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
 export const promotionSettings = { enabled: false };
 
-const yesterday = addDays(todayInBogota(), -1);
+const today = todayInBogota();
+const yesterday = addDays(today, -1);
+const nextSlot = Math.min(1120, Math.max(690, Math.ceil(nowMinutesInBogota() / 10) * 10));
 export const mockContact = { clientId: crypto.randomUUID(), clientName: "José Peña", clientPhone: "3001234567" };
 const cut = { barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000 };
 
+// A media mañana se ven los cinco estados en la primera columna, incluidos turnos de 10 y 20 minutos.
+function shortSlot(id: string, start: number, duration: number, state: "booked" | "charged" | "no_show" | "cancelled", name?: string) {
+  const priceCOP = duration === 10 ? 8000 : 15000;
+  const end = bogotaDateTime(today, start + duration);
+  const finished = Date.parse(end) <= Date.now();
+  return {
+    id, barberId: "andres", barberName: "Andrés", priceCOP, start: bogotaDateTime(today, start), end,
+    ...(duration === 10 ? { serviceId: "cejas", serviceName: "Cejas" } : { serviceId: "barba", serviceName: "Barba" }),
+    ...(name ? { clientId: null, clientName: name, clientPhone: null } : mockContact),
+    status: state === "charged" || (state === "no_show" && !finished) ? "booked" : state,
+    charge: state === "charged" && finished ? { totalCOP: priceCOP, chargedAt: end } : null,
+  };
+}
+
 export const mockAppointments = PanelAppointment.array().parse([
+  shortSlot("A003", 540, 20, "charged"),
+  shortSlot("A004", 560, 10, "charged", "Nico"),
+  shortSlot("A005", 570, 20, "booked"),
+  shortSlot("A006", 590, 10, "booked", "Pablo"),
+  shortSlot("A007", 600, 20, "no_show", "Leo"),
+  shortSlot("A008", 620, 20, "cancelled", "Tomás"),
+  shortSlot("A009", nextSlot, 20, "booked", "Mateo"),
   {
     ...mockContact, ...cut, id: "A001", status: "booked",
     start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630),

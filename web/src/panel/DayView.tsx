@@ -5,6 +5,7 @@
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { clockLabel, clockLabelWithPeriod, minutesOf, nowMinutesInBogota, toMinutes, weekdayOf } from "../dates";
 import { absencesOn } from "./metrics";
+import { appointmentLabel, estadoVisual, STATUS_LABEL, STATUS_STYLE } from "./status";
 import { Avatar, ChargeMark } from "./ui";
 
 const PX = 1.2; // píxeles por minuto: una hora = 72 px
@@ -19,11 +20,13 @@ export function DayView({
   date,
   agenda,
   today,
+  now,
   onSelect,
 }: {
   date: string;
   agenda: AgendaResponse;
   today: string;
+  now: Date;
   onSelect: (a: PanelAppointment) => void;
 }) {
   const open = toMinutes(agenda.businessHours.open);
@@ -32,7 +35,7 @@ export function DayView({
   const weekday = weekdayOf(date);
   const shopOpen = agenda.businessHours.days.includes(weekday);
   const hours = Array.from({ length: Math.floor((close - open) / 60) + 1 }, (_, i) => open + i * 60);
-  const nowMin = nowMinutesInBogota();
+  const nowMin = nowMinutesInBogota(now);
   const showNow = date === today && nowMin >= open && nowMin <= close;
   const ofDay = agenda.appointments.filter((a) => a.start.slice(0, 10) === date);
   const y = (m: number) => (m - open) * PX;
@@ -153,13 +156,9 @@ export function DayView({
                     const timeOnly = cardHeight < ONE_LINE;
                     // En 10 minutos quedan 10 px para la hora. Los bordes laterales no le restan altura.
                     const frame = timeOnly ? "border-x px-1.5" : compact ? "border px-1.5" : "border px-2 py-1";
-                    const title = `${clockLabelWithPeriod(start)} · ${a.clientName} · ${a.serviceName}${a.charge ? " · Cobrada" : ""}`;
-                    const styles = {
-                      booked: "border-accent bg-accent-container text-text",
-                      cancelled: "border-border bg-surface-raised text-muted line-through opacity-70",
-                      no_show: "border-danger bg-danger-container text-on-danger-container",
-                    }[a.status];
-                    const timeColor = { booked: "text-accent", cancelled: "text-muted", no_show: "text-on-danger-container" }[a.status];
+                    const status = estadoVisual(a, now);
+                    const title = appointmentLabel(a, status);
+                    const { day: styles, time: timeColor } = STATUS_STYLE[status];
                     return (
                       <button
                         key={a.id}
@@ -168,17 +167,17 @@ export function DayView({
                         className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] text-left leading-tight transition-colors hover:brightness-110 ${frame} ${styles}`}
                         style={{ top: y(start) + 1, height: cardHeight }}
                         title={title}
-                        aria-label={timeOnly ? title : undefined}
+                        aria-label={title}
                       >
                         {timeOnly ? (
-                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}{a.charge && <ChargeMark />}</span>
+                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}{status === "charged" && <ChargeMark />}</span>
                         ) : (
                           <span className="block truncate text-xs/4 font-medium">
                             <span className={`text-[11px] leading-tight font-normal tabular-nums ${timeColor} ${compact ? "" : "block"}`}>
                               {clockLabel(start)}
                               {!compact && ` – ${clockLabelWithPeriod(end)}`}
-                              {a.charge && <ChargeMark />}
-                              {a.status === "no_show" && " · No vino"}
+                              {status === "charged" && <ChargeMark />}
+                              {status === "no_show" && ` · ${STATUS_LABEL[status]}`}
                             </span>
                             {compact && " · "}{a.clientName} · {a.serviceName}
                           </span>

@@ -1390,7 +1390,7 @@ En `DayView` las dos líneas necesitan 40 px al sumar la hora (14 px), el nombre
 
 ## 64. Cómo se evita cobrar y cancelar la misma cita
 
-Hecha por Codex. Pendiente de revisión por Claude.
+Hecha por Codex y revisada por Claude.
 
 El estado de la cita indica si ocupa el turno, se canceló o el cliente no vino. El cobro responde a otra pregunta, cuánto se recibió y cuándo. Por eso una cita cobrada sigue en `booked` y tiene una fila en `appointment_charges`. El precio se copia de la reserva, aunque el servicio ya cueste otra cosa. Si el dueño anula el cobro, se borra esa fila y la cita conserva su horario. La ficha pierde una visita y mantiene la cita en el historial.
 
@@ -1402,7 +1402,7 @@ El Inicio usa dos fechas de Bogotá. Una cita del domingo que se cobra el lunes 
 
 ## 65. Cómo se valida una promoción y por qué se conserva
 
-Hecha por Codex. Pendiente de revisión por Claude.
+Hecha por Codex y revisada por Claude.
 
 Para saber si el número 0 es válido hace falta mirar otro campo. En cumpleaños significa «solo el día del cumpleaños». En una promoción de visitas queda fuera del rango de 2 a 50. El contrato usa `superRefine` para revisar juntos esos campos y señalar cuál corregir. El formulario podrá mostrar el mensaje al lado de la casilla correspondiente.
 
@@ -1411,3 +1411,11 @@ Postgres repite las reglas con `CHECK` para que también se cumplan al escribir 
 Las promociones se apagan y pueden reactivarse. Un cobro conserva el id y el resumen que tenía la promoción al cobrar, aunque el dueño cambie su nombre o sus reglas. La clave foránea incluye la barbería y evita enlazar una promoción ajena. Como la migración 18 concede permiso de borrado por defecto a `api_user`, la 23 se lo retira explícitamente para esta tabla.
 
 El límite de 100 incluye activas, pausadas y apagadas. Si dos solicitudes intentan crear la última promoción, ambas tienen que bloquear primero la misma fila de la barbería. La segunda cuenta después de que termine la primera y recibe un conflicto si ya se ocupó el último lugar.
+
+## 66. Cuándo pasa una cita a «Por cobrar»
+
+Hecha por Codex y revisada por Claude.
+
+Una cita de 9:00 a 9:20 permite cobrar desde las 9:00. Si a las 9:15 sigue sin cobro, se muestra «Reservada» porque el turno continúa. A las 9:20 pasa a «Por cobrar». Si ya se cobró, aparece «Cobrada» incluso antes de terminar. Una cancelación o un «No vino» tienen prioridad.
+
+La función `estadoVisual` recibe la cita y la hora como argumentos. Así se puede comprobar el minuto exacto del cambio sin esperar en una prueba. La línea roja de la agenda y las etiquetas leen un mismo reloj que se actualiza al comenzar cada minuto y al volver a la pestaña. El estado guardado de la cita se mantiene intacto.

@@ -28,8 +28,11 @@ const clients = ClientDetail.array().parse([
 ]);
 
 function withVisits(client: ClientDetail): ClientDetail {
-  const history = mockAppointments.filter((a) => a.clientId === client.id);
-  return { ...client, history, visits: history.filter((a) => a.charge).length };
+  const appointments = mockAppointments.filter((a) => a.clientId === client.id).sort((a, b) => a.start.localeCompare(b.start));
+  const time = Date.now();
+  const upcoming = appointments.filter((a) => Date.parse(a.start) >= time && a.status === "booked");
+  const history = appointments.filter((a) => Date.parse(a.start) < time).reverse();
+  return { ...client, upcoming, history, visits: appointments.filter((a) => a.charge).length };
 }
 
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

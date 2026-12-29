@@ -1,13 +1,9 @@
-import type { AppointmentStatus } from "@contract";
+// Etiqueta del estado de una cita. La regla y los colores viven en visualStatus.ts (sin React).
 import { Badge } from "./ui";
+import { STATUS_LABEL, STATUS_STYLE, type VisualStatus } from "./visualStatus";
 
-export const STATUS_LABEL: Record<AppointmentStatus, string> = {
-  booked: "Reservada",
-  cancelled: "Cancelada",
-  no_show: "No vino",
-};
+export { appointmentLabel, estadoVisual, STATUS_LABEL, STATUS_STYLE, type VisualStatus } from "./visualStatus";
 
-export function StatusBadge({ status }: { status: AppointmentStatus }) {
-  const tone = ({ booked: "accent", cancelled: "neutral", no_show: "danger" } as const)[status];
-  return <Badge tone={tone}>{STATUS_LABEL[status]}</Badge>;
+export function StatusBadge({ status }: { status: VisualStatus }) {
+  return <Badge tone={STATUS_STYLE[status].tone}>{STATUS_LABEL[status]}</Badge>;
 }

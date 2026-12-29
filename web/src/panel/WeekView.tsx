@@ -3,19 +3,21 @@
 
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { addDays, clockLabelWithPeriod, dayNumber, minutesOf, weekdayLabel, weekdayOf } from "../dates";
-import { StatusBadge } from "./status";
+import { appointmentLabel, estadoVisual, STATUS_STYLE, StatusBadge } from "./status";
 import { ChargeMark } from "./ui";
 
 export function WeekView({
   from,
   agenda,
   today,
+  now,
   onSelect,
   onOpenDay,
 }: {
   from: string;
   agenda: AgendaResponse;
   today: string;
+  now: Date;
   onSelect: (a: PanelAppointment) => void;
   onOpenDay: (date: string) => void;
 }) {
@@ -45,26 +47,32 @@ export function WeekView({
             </button>
             {list.length > 0 ? (
               <ul className="flex flex-col gap-1 p-2">
-                {list.map((a) => (
-                  <li key={a.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect(a)}
-                      className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] border-l-2 px-2.5 py-2 text-left text-xs transition-colors hover:bg-surface-raised ${
-                        a.status === "booked" ? "border-accent bg-accent-container/40" : a.status === "no_show" ? "border-danger bg-danger-container/40" : "border-border text-muted"
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="font-semibold whitespace-nowrap tabular-nums">{clockLabelWithPeriod(minutesOf(a.start))}{a.charge && <ChargeMark />}</span>
-                        {a.status !== "booked" && <StatusBadge status={a.status} />}
-                      </span>
-                      <span className={`truncate ${a.status === "cancelled" ? "line-through" : ""}`}>{a.clientName}</span>
-                      <span className="truncate text-muted">
-                        {a.serviceName} · {a.barberName}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {list.map((a) => {
+                  const status = estadoVisual(a, now);
+                  const title = appointmentLabel(a, status);
+                  return (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelect(a)}
+                        title={title}
+                        aria-label={title}
+                        className={`flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] border-l-2 px-2.5 py-2 text-left text-xs transition-colors hover:bg-surface-raised ${STATUS_STYLE[status].week}`}
+                      >
+                        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                          <span className="font-semibold whitespace-nowrap tabular-nums">
+                            {clockLabelWithPeriod(minutesOf(a.start))}{status === "charged" && <ChargeMark />}
+                          </span>
+                          {status !== "booked" && <StatusBadge status={status} />}
+                        </span>
+                        <span className={`truncate ${status === "cancelled" ? "line-through" : ""}`}>{a.clientName}</span>
+                        <span className="truncate text-muted">
+                          {a.serviceName} · {a.barberName}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               open && <p className="hidden p-3 text-xs text-muted lg:block">Sin citas</p>

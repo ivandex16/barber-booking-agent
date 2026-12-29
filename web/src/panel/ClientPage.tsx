@@ -10,7 +10,8 @@ import { errorText } from "./AuthPages";
 import { ClientSheet } from "./ClientSheet";
 import { useClient } from "./hooks";
 import { PageBody, PanelFrame } from "./PanelFrame";
-import { StatusBadge } from "./status";
+import { estadoVisual, StatusBadge } from "./status";
+import { useMinuteClock } from "./useMinuteClock";
 import { Avatar, Badge, Button, Card, ChargeMark, ContactActions, Empty, FormError, Skeleton } from "./ui";
 
 const sourceLabel = { web: "en la web", whatsapp: "por WhatsApp", panel: "en el local" };
@@ -45,6 +46,7 @@ function ClientData({ client: { birthday, consent } }: { client: ClientDetail })
 }
 
 function Appointments({ title, items, empty }: { title: string; items: PanelAppointment[]; empty: string }) {
+  const now = useMinuteClock();
   return (
     <Card>
       <h2 className="text-lg font-semibold">{title}</h2>
@@ -52,20 +54,25 @@ function Appointments({ title, items, empty }: { title: string; items: PanelAppo
         <p className="mt-3 text-sm text-muted">{empty}</p>
       ) : (
         <ul className="mt-2 divide-y divide-border">
-          {items.map((a) => (
-            <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-4 text-sm last:pb-0 md:grid-cols-[12rem_minmax(0,1fr)_auto_7rem]">
-              <time dateTime={a.start} className="tabular-nums">
-                {appointmentDate.format(new Date(a.start))}
-                <span className="block text-muted">{clockLabelWithPeriod(minutesOf(a.start))}{a.charge && <ChargeMark />}</span>
-              </time>
-              <div className="col-start-1 row-start-2 [overflow-wrap:anywhere] md:col-auto md:row-auto">
-                <p className="font-medium">{a.serviceName}</p>
-                <p className="text-muted">{a.barberName}</p>
-              </div>
-              <span className="text-right font-medium tabular-nums">{cop(a.priceCOP)}</span>
-              <div className="justify-self-end"><StatusBadge status={a.status} /></div>
-            </li>
-          ))}
+          {items.map((a) => {
+            const status = estadoVisual(a, now);
+            return (
+              <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-4 text-sm last:pb-0 md:grid-cols-[12rem_minmax(0,1fr)_auto_7rem]">
+                <time dateTime={a.start} className="tabular-nums">
+                  {appointmentDate.format(new Date(a.start))}
+                  <span className={status === "charged" ? "block text-success" : "block text-muted"}>
+                    {clockLabelWithPeriod(minutesOf(a.start))}{status === "charged" && <ChargeMark />}
+                  </span>
+                </time>
+                <div className="col-start-1 row-start-2 [overflow-wrap:anywhere] md:col-auto md:row-auto">
+                  <p className="font-medium">{a.serviceName}</p>
+                  <p className="text-muted">{a.barberName}</p>
+                </div>
+                <span className="text-right font-medium tabular-nums">{cop(a.priceCOP)}</span>
+                <div className="justify-self-end"><StatusBadge status={status} /></div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

@@ -13,6 +13,8 @@ import { useAgenda } from "./hooks";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
 import { PageBody, PanelFrame } from "./PanelFrame";
 import { Button, FormError, Segmented, Skeleton } from "./ui";
+import { STATUS_LABEL, STATUS_STYLE, type VisualStatus } from "./status";
+import { useMinuteClock } from "./useMinuteClock";
 import { WeekView } from "./WeekView";
 
 /** Lunes de la semana de una fecha. */
@@ -22,7 +24,8 @@ export function AgendaPage() {
   const { slug } = useParams({ from: "/panel/$slug/agenda" });
   const search = useSearch({ from: "/panel/$slug/agenda" });
   const navigate = useNavigate({ from: "/panel/$slug/agenda" });
-  const today = todayInBogota();
+  const now = useMinuteClock();
+  const today = todayInBogota(now);
   const day = search.dia ?? today;
   const view = search.vista ?? "dia";
   const [from, to] = view === "dia" ? [day, day] : [mondayOf(day), addDays(mondayOf(day), 6)];
@@ -103,13 +106,22 @@ export function AgendaPage() {
             </div>
           </header>
 
+          <ul aria-label="Estados de las citas" className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted">
+            {(Object.keys(STATUS_LABEL) as VisualStatus[]).map((status) => (
+              <li key={status} className="flex items-center gap-1.5">
+                <span aria-hidden="true" className={`h-3 w-4 rounded-sm border ${STATUS_STYLE[status].day}`} />
+                {STATUS_LABEL[status]}
+              </li>
+            ))}
+          </ul>
+
           {agenda.isPending && <Skeleton className="h-[480px]" />}
           {agenda.error && <FormError message={errorText(agenda.error)} />}
           {agenda.data &&
             (view === "dia" ? (
-              <DayView date={day} agenda={agenda.data} today={today} onSelect={(a) => setSelectedId(a.id)} />
+              <DayView date={day} agenda={agenda.data} today={today} now={now} onSelect={(a) => setSelectedId(a.id)} />
             ) : (
-              <WeekView from={from} agenda={agenda.data} today={today} onSelect={(a) => setSelectedId(a.id)} onOpenDay={(d) => void navigate({ search: { dia: d, vista: "dia" } })} />
+              <WeekView from={from} agenda={agenda.data} today={today} now={now} onSelect={(a) => setSelectedId(a.id)} onOpenDay={(d) => void navigate({ search: { dia: d, vista: "dia" } })} />
             ))}
 
           {/* Celular: botón flotante sobre las pestañas. */}
