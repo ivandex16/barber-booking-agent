@@ -166,3 +166,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 **Agenda · 28 dic 2026.** El día, la semana, el detalle y la ficha distinguen las citas cobradas en verde y las terminadas sin cobrar con «Por cobrar». El reloj del panel actualiza el estado al terminar el turno. Hecha por Codex y revisada por Claude.
 
 [R2, parte 4](docs/PLAN-R2.md) · 28 dic 2026. El dueño puede encender las promociones en Ajustes, crearlas desde una plantilla o en blanco y cambiar su estado. El empleado puede consultarlas. Hecha por Codex y revisada por Claude.
+
+[R2, parte 5](docs/PLAN-R2.md) · 28 dic 2026. El panel ya puede consultar qué promociones le tocan a una cita y por qué, de mayor a menor descuento. Las personales solo se ofrecen a fichas con autorización. El motor acepta cinco reglas que el dueño podrá elegir en la parte 10, aprobada para hacerse antes de la 6. Hecha por Codex y revisada por Claude.

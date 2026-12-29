@@ -2,6 +2,8 @@
 import type { Result } from "./booking.service";
 import { MAX_PROMOTIONS, promotionKind, promotionSummary, type Promotion, type PromotionBody } from "./contract";
 import { withShop, type Db } from "./db";
+import type { AppointmentPromotions } from "./contract";
+import { promotionsFor, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
 
 type Row = PromotionBody & { id: string; status: Promotion["status"]; createdAt: Date };
 const missing = { ok: false, code: "NOT_FOUND", message: "No encontramos esa promoción." } as const;
@@ -55,6 +57,53 @@ async function catalog(db: Db, shopId: string, selection?: PromotionBody) {
     };
   }
   return { validate, present };
+}
+
+type AppointmentRow = PromotionAppointment & {
+  enabled: boolean; available: boolean; clientId: string | null;
+  hasConsent: boolean; day: number | null; month: number | null;
+};
+
+export function promocionesDeCita(shopId: string, appointmentId: string): Promise<Result<AppointmentPromotions>> {
+  return withShop<Result<AppointmentPromotions>>(shopId, async (db) => {
+    const { rows: [a] } = await db.query<AppointmentRow>(
+      `SELECT s.promotions_enabled AS enabled, a.status = 'booked' AND ch.appointment_id IS NULL AS available,
+              a.service_id AS "serviceId", a.barber_id AS "barberId", a.price_cop AS "priceCOP",
+              a.start_at AS start, a.created_at AS "createdAt", c.id AS "clientId",
+              c.consent_at IS NOT NULL AS "hasConsent", c.birth_day AS day, c.birth_month AS month
+       FROM appointments a JOIN shops s ON s.id = a.shop_id
+       LEFT JOIN clients c ON c.shop_id = a.shop_id AND c.id = a.client_id
+       LEFT JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+       WHERE a.shop_id = $1 AND a.id = $2`, [shopId, appointmentId],
+    );
+    if (!a) return { ok: false, code: "NOT_FOUND", message: "No existe la cita." };
+    if (!a.enabled || !a.available) return { ok: true, data: [] };
+
+    // Los topes cuentan canjes incluso fuera del periodo de los sellos y sin leer el historial personal.
+    const { rows: promotions } = await db.query<EnginePromotion>(
+      `SELECT ${select}, coalesce(u.total, 0) AS "usesTotal", coalesce(u.individual, 0) AS "usesByClient"
+       FROM promotions
+       LEFT JOIN (
+         SELECT ch.promotion_id, count(*)::int AS total, count(*) FILTER (WHERE a.client_id = $2)::int AS individual
+         FROM appointment_charges ch
+         JOIN appointments a ON a.shop_id = ch.shop_id AND a.id = ch.appointment_id
+         WHERE ch.shop_id = $1 AND ch.promotion_id IS NOT NULL GROUP BY ch.promotion_id
+       ) u ON u.promotion_id = promotions.id
+       WHERE shop_id = $1 AND status = 'active' ORDER BY created_at, id`, [shopId, a.clientId],
+    );
+    const birthday = a.day && a.month ? { day: a.day, month: a.month } : null;
+    const client = a.clientId ? { hasConsent: a.hasConsent, birthday } : null;
+    let visits: ChargedVisit[] = [];
+    if (client?.hasConsent && promotions.some((p) => ["visits", "first_visit", "win_back"].includes(p.conditionKind))) {
+      const { rows } = await db.query<ChargedVisit>(
+        `SELECT a.service_id AS "serviceId", ch.charged_at AS "chargedAt", ch.promotion_id AS "promotionId"
+         FROM appointments a JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+         WHERE a.shop_id = $1 AND a.client_id = $2 AND ch.charged_at < $3`, [shopId, a.clientId, a.start],
+      );
+      visits = rows;
+    }
+    return { ok: true, data: promotionsFor(a, client, visits, promotions, new Date()) };
+  });
 }
 
 export function listarPromociones(shopId: string): Promise<Promotion[]> {

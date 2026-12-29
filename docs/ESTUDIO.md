@@ -1431,3 +1431,15 @@ La misma distinción sirve para los servicios. «Todos» se guarda como `null`. 
 Cuando los datos son válidos, la hoja llama a `promotionSummary` con el cuerpo ya normalizado y los nombres del catálogo. La API usa esa misma función al leer las promociones. Así se puede comprobar qué dirá una promoción antes de guardarla. Las plantillas solo rellenan la hoja.
 
 La conversión y las plantillas se prueban en la raíz sin cargar React. El módulo comparte los días de la semana con Barberos y ambos llegan al contrato por una ruta relativa, que también entiende TypeScript fuera de Vite.
+
+## 68. Por qué el motor de promociones es una función pura
+
+Hecha por Codex y revisada por Claude.
+
+Decidir si una promoción aplica depende de muchos datos: la cita, la ficha, sus visitas cobradas y las reglas de cada promoción. Si el cálculo consultara la base, cada prueba necesitaría crear barberías, citas y cobros. Por eso se separa en dos piezas. `promotionsFor` solo recibe datos y devuelve resultados. El servicio `promocionesDeCita` hace las consultas y le pasa lo necesario. Así, casos difíciles como el 29 de febrero, un cumpleaños que cruza el fin de año o una anticipación de justo 24 horas se prueban en milisegundos y sin base de datos.
+
+Los sellos no se guardan, se cuentan. El motor ordena las visitas por fecha de cobro y las recorre una por una. Un canje de esa promoción vuelve la tarjeta a cero. Una visita de un servicio que no suma se salta. Según la opción elegida, cada sello vence por separado o toda la tarjeta vence a los N meses del primero. Recorrer en orden permite que una misma función atienda las dos formas de vencer sin contadores guardados que puedan desajustarse.
+
+Para fechas como «el 31 de enero más un mes», el motor representa cada día de Bogotá como medianoche UTC y ajusta al último día del mes: el 31 de enero más un mes da el 28 de febrero. Las opciones que todavía no se guardan en la base llegan como campos opcionales con un valor por defecto. Así, la parte que las guarde no tendrá que cambiar el motor.
+
+La autorización se respeta en las dos piezas. El servicio no consulta el historial de un cliente sin autorización, y el motor descarta las promociones personales si la ficha no la tiene. Si una de las dos falla, la otra sigue protegiendo los datos.

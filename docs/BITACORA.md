@@ -1406,6 +1406,26 @@ Hecha por Codex y revisada por Claude.
 - En la API local se comprobaron ambos roles, los cambios de estado, la creación y edición, los errores, la selección inactiva y el interruptor sin recargar. Las 38 capturas de `.playwright-mcp/r2p4/` tienen 0 px de desbordamiento horizontal a 360 × 780 y 1280 × 800. Se usaron las fuentes de reserva del tema con las solicitudes externas bloqueadas.
 - Ajustes de la revisión: la tarjeta de promociones pasa debajo de WhatsApp y "Apagar" usa el estilo de peligro.
 
+## 2026-12-28 · R2, parte 5. Motor de promociones (rama `feat/r2-motor`)
+
+Hecha por Codex y revisada por Claude. Es la primera parte encargada por Orca.
+
+- `promotionsFor` (`src/api/promotions.engine.ts`) decide qué promociones le tocan a una cita y explica por qué, sin consultar la base. `GET …/appointments/:id/promotions` reúne los datos y lo llama. Dueño y empleado pueden consultarlo. Responde vacío con el interruptor apagado o si la cita ya se cobró, se canceló o fue «No vino».
+- Reglas que el dueño confirmó durante la parte:
+  - Gana la de mayor descuento y, si empatan, la creada primero.
+  - El 29 de febrero se celebra el 28 en los años comunes.
+  - Las fechas son de Bogotá y se toman del inicio de la cita.
+  - Por defecto, el premio de sellos llega en la visita siguiente a la N, la visita del canje no suma sello y cada sello vence por separado.
+  - Un cliente de paso puede usar una promoción de calendario aunque tenga tope por cliente.
+- El dueño pidió que cada barbería elija sus reglas. El motor ya acepta cinco opciones con valor por defecto. Guardarlas y mostrarlas en el panel queda para la parte 10 del plan, aprobada el mismo día.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 594 pruebas en 45 suites, tanto en la base de Codex como en la de Claude (`revision_motor_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Sin pantallas ni capturas: esta parte no cambia la interfaz.
+
+### Revisión de seguridad (parte 5)
+
+- **Sin hallazgos altos ni medios.** La ruta usa `withShop` y RLS, y filtra cada consulta por `shop_id` con parámetros. Una cita de otra barbería da 404 aunque tenga el mismo código. Sin autorización, no se lee el historial de visitas del cliente.
+- **Bajo.** El motivo de la promoción de cumpleaños muestra la fecha («Celebra su cumpleaños el 31 de diciembre») a quien cobra, incluido el empleado. El empleado ya ve esa fecha en la ficha. Se deja así.
+- **Bajo.** Por defecto, quien reserva como cliente de paso no tiene tope por cliente en promociones de calendario, porque no hay ficha donde contar. Alguien podría aprovecharlo reservando varias veces sin dar su teléfono. El tope total sigue aplicando, y la parte 10 permitirá cambiar la opción a «No puede».
+
 ## Pendientes técnicos (deuda)
 
 

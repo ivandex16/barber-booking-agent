@@ -7,6 +7,7 @@
 //   POST /panel/api/shops/:slug/appointments                cita creada por el dueño
 //   POST /panel/api/shops/:slug/appointments/:id/cancel     cancelar
 //   POST /panel/api/shops/:slug/appointments/:id/charge     cobrar (dueño o empleado)
+//   GET  /panel/api/shops/:slug/appointments/:id/promotions descuentos disponibles
 //   DELETE /panel/api/shops/:slug/appointments/:id/charge   anular cobro (solo dueño)
 //   POST /panel/api/shops/:slug/appointments/:id/no-show    "no vino"
 //
@@ -65,7 +66,7 @@ import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from 
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { PromotionBody, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
-import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones } from "./promotions.service";
+import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
@@ -159,6 +160,12 @@ export function createPanelRouter(): Router {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
     await done(req, res, await marcarNoVino(shopIdOf(res), args.appointmentId), "appointment.no_show", args.appointmentId);
+  });
+
+  router.get(`${base}/appointments/:appointmentId/promotions`, ...guard, async (req, res) => {
+    const args = parse(CancelarCitaArgs, req.params, res);
+    if (!args) return;
+    send(res, await promocionesDeCita(shopIdOf(res), args.appointmentId));
   });
 
   router.post(`${base}/appointments/:appointmentId/charge`, ...guard, async (req, res) => {

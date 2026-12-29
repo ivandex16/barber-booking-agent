@@ -2,9 +2,11 @@
 import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
-  promotionKind, promotionSummary,
+  AppointmentPromotions, promotionKind, promotionSummary,
 } from "@contract";
-import { catalog, promotionSettings } from "./fixtures";
+import { promotionsFor } from "../../../src/api/promotions.engine";
+import { clients } from "./clients";
+import { catalog, mockAppointments, promotionSettings } from "./fixtures";
 
 const shop = "/api/panel/api/shops/filo";
 const base = `${shop}/promotions`;
@@ -47,11 +49,28 @@ async function save(request: Request, previous?: Promotion) {
   }
   const item = make(body, previous?.status ?? "active", previous);
   if (previous) Object.assign(previous, item);
-  else promotions.unshift(item);
+  else promotions.push(item);
   return HttpResponse.json(item, { status: previous ? 200 : 201 });
 }
 
 export const promotionHandlers = [
+  http.get(`${shop}/appointments/:appointmentId/promotions`, ({ params }) => {
+    const a = mockAppointments.find((item) => item.id === params.appointmentId);
+    if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
+    if (!promotionSettings.enabled || a.charge || a.status !== "booked") return HttpResponse.json([]);
+    const client = clients.find((c) => c.id === a.clientId);
+    // Las citas de ejemplo no guardan fecha de creación ni tienen canjes.
+    const visits = mockAppointments.flatMap((v) => v.clientId === client?.id && v.charge
+      ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: null }] : []);
+    const choices = promotionsFor(
+      { ...a, start: new Date(a.start), createdAt: null },
+      client ? { hasConsent: !!client.consent, birthday: client.birthday } : null, visits,
+      promotions.map((p) => ({ ...p, usesTotal: 0, usesByClient: 0 })).sort((a, b) =>
+        a.createdAt && b.createdAt ? a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id) : 0),
+      new Date(),
+    );
+    return HttpResponse.json(AppointmentPromotions.parse(choices));
+  }),
   // Catálogos que necesita la hoja de edición.
   http.get(`${shop}/services`, () => HttpResponse.json(catalog.services.map((s) => PanelService.parse({
     ...s, active: true, upcomingAppointments: 0, includes: s.id === "corte-barba" ? ["corte", "barba"] : [],
