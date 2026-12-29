@@ -6,7 +6,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttribute
 
 /** El icono sigue el tamaño de la hora, incluso en las tarjetas de diez minutos. */
 export function ChargeMark() {
-  return <Check role="img" aria-label="Cobrada" className="ml-1 inline-block size-[1em] align-middle text-accent" strokeWidth={3} />;
+  return <Check aria-hidden="true" className="ml-1 inline-block size-[1em] align-middle text-current" strokeWidth={3} />;
 }
 
 const contactAction =

@@ -78,6 +78,7 @@ Hecha por Codex y revisada por Claude.
 
 - El cobro guarda el precio reservado, el total, la hora y quién cobró. Las rutas de cobro y anulación registran la acción con el id de la cita. Ambas comparten el bloqueo de la cita con cancelar y marcar «No vino». Una cita cobrada sigue en `booked`.
 - El detalle permite cobrar al dueño y al empleado, y anular solo al dueño. Día, semana e historial muestran la marca junto a la hora. Las fichas cuentan únicamente las visitas cobradas y muestran las 50 citas pasadas más recientes de cualquier estado.
+- Ajuste de agenda del 28 dic 2026. El detalle y el historial muestran «Cobrada» en verde cuando existe un cobro. Al terminar un turno reservado sin cobro, la etiqueta pasa a «Por cobrar». Día y semana comparten la misma leyenda.
 - El Inicio suma por fecha del cobro en Bogotá. Si la cita es anterior al rango de la agenda, `earlierCharges` aporta solo el importe y la hora. Las simulaciones comparten los cobros entre agenda y fichas.
 
 #### Comprobado
