@@ -1542,6 +1542,26 @@ Hecha por Codex y revisada por Claude. Requiere la migración 26.
 - **Bajo, aceptado.** El interruptor se lee sin bloqueo dentro del cobro. Si el dueño lo apaga en el mismo instante en que cobra, ese cobro podría salir con descuento puntual. Es casi imposible y lo da el propio dueño.
 - **Bajo, para la parte 2.** El motivo es texto libre. El panel debe recordar no escribir datos personales del cliente (D4).
 
+## 2026-12-29 · R3, parte 2. Descuento puntual en el panel (rama `feat/r3-descuento-panel`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- Al cobrar, el dueño ve «Descuento puntual» entre las promociones sugeridas y «Sin descuento». Aparece aunque no haya sugerencias o falle la consulta. No aparece para el empleado ni con las promociones apagadas.
+- Al elegirlo, se escoge % o $, se escribe el valor y el motivo, con el recordatorio «No escribas datos personales del cliente.». El botón muestra el total («Cobrar $21.250») calculado con la misma función del servidor (`manualDiscountCOP`). Si el valor o el motivo no sirven, el botón queda apagado y se explica por qué.
+- El panel envía solo tipo, valor y motivo recortado, con `promotionId: null`. El total lo calcula el servidor.
+- Si la API responde `FORBIDDEN`, `DISCOUNTS_OFF` o `INVALID_DISCOUNT`, el mensaje sale debajo del formulario. Con `DISCOUNTS_OFF` se recarga la sesión y la opción desaparece.
+- La cita cobrada dice «Antes $25.000 · Descuento puntual: Cliente frecuente». Antes, sin promoción, la línea quedaba cortada en «Antes $25.000 · ».
+- En Promociones, el dueño ve «Descuentos puntuales: N usos · $X descontados · $Y cobrados» si hubo alguno en el periodo, aunque no haya creado promociones.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 660 pruebas en 51 suites, en la base de Codex y en la de Claude (`revision_panel_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios.
+- 60 capturas en `.playwright-mcp/r3p2/` (360 y 1280 px; Oro y cuatro paletas aplicadas solo en el navegador de prueba). Claude revisó porcentaje, pesos, error de motivo, cita A011, resultados y empleado, en móvil y escritorio. Sin desbordes.
+- Se anotó R8 en `docs/REQUISITOS.md`: centro de notificaciones del panel, para que el equipo sepa cuándo el dueño activa o cambia una promoción. Depende de R7.
+
+### Revisión de seguridad (parte 2 de R3)
+
+- **Sin hallazgos altos ni medios.** Ocultar la opción al empleado es solo comodidad: la API ya rechaza con 403 a quien no es dueño. El navegador no envía el total.
+- **Bajo, resuelto.** El recordatorio de no escribir datos personales en el motivo está en el campo (D4).
+- **Nota, sin riesgo.** Un error de cobro sale dos veces: en el aviso general del panel y debajo del formulario. Se deja así; el de abajo queda visible mientras se corrige.
+
 ## Pendientes técnicos (deuda)
 
 

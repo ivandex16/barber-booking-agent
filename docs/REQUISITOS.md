@@ -66,6 +66,16 @@ Ejemplos:
 - Hecho cuando: un empleado entra con su propia cuenta, cobra y atiende la agenda, y el dueño puede quitarle el acceso.
 - Anotado el 29 dic 2026, al planear R3.
 
+### R8. Centro de notificaciones del panel (depende de R7)
+- Problema: cuando el dueño activa, pausa o apaga una promoción, nadie más se entera. El empleado solo la descubre si abre la lista o cuando la hoja de cobro la sugiere, y no puede anticiparla con los clientes.
+- En el panel hay un centro de notificaciones (por ejemplo, una campana con contador de no leídas). En el momento en que el dueño activa una promoción, el equipo ve un aviso: «Nueva promoción activa: Martes de barba · $5.000 menos en barba, solo los martes».
+- También avisa cuando una promoción se pausa, se apaga o cambia sus condiciones, y cuando se enciende o apaga «Usar promociones».
+- Cada persona marca sus avisos como leídos. El dueño no recibe aviso de sus propios cambios.
+- Primera versión dentro del panel, sin depender de Meta ni de correo. Avisos por WhatsApp o correo, después (WhatsApp necesita plantilla aprobada).
+- Hecho cuando: el dueño activa una promoción y el empleado, al abrir el panel, ve el aviso con la frase de resumen antes de que llegue el primer cliente que la usa.
+- Más adelante puede avisar otras cosas (citas nuevas, cancelaciones), pero empieza por las promociones.
+- Anotado el 29 dic 2026, a pedido del dueño del proyecto.
+
 ## Antes de construir
 - Guardar historial y cumpleaños son datos personales (Ley 1581): pedir autorización y actualizar la política de privacidad.
 - Enviar el enlace de calificación por WhatsApp fuera de las 24 horas necesita una plantilla aprobada por Meta.

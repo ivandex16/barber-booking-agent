@@ -67,6 +67,14 @@ Claude revisa cada parte antes de pasar a la siguiente.
 - **Resultados.** En la lista de promociones, debajo de las líneas por promoción, una línea «Descuentos puntuales: N usos · $X descontados» si hubo alguno en el periodo.
 - **Diseño.** Tokens del tema, Lucide, móvil primero. Capturas a 360 y 1280 px en los temas del panel: hoja con descuento puntual en % y en $, error de motivo, cita cobrada y resultados.
 
+#### Avance de Codex (29 dic 2026)
+
+- El dueño puede elegir «Descuento puntual» antes de «Sin descuento» en una cita cobrable con promociones encendidas, incluso sin sugerencias o si falla la consulta. Se valida el motivo con el contrato y se calcula el total con `manualDiscountCOP`. El cobro envía el tipo, el valor y el motivo recortado con `promotionId: null`.
+- La cita cobrada muestra el motivo. El dueño ve usos, descuento y total cobrado por periodo aunque no haya creado promociones. Sin usos se oculta la línea.
+- Pasaron `npx tsc --noEmit`, la comprobación de los 728 archivos de raíz sin React ni TSX web, ambas compilaciones y `npm run typecheck` de la web. Vite avisó del tamaño del paquete. En `puntual_panel_test`, la primera ejecución falló en la preparación de una prueba de RLS. Al repetir `npm test` sin otras tareas en paralelo pasaron las 660 pruebas de 51 suites.
+- Con MSW se verificaron el cobro, el periodo, los roles, la consulta vacía o fallida y los tres errores, incluida la recarga de sesión al apagar las promociones. Capturas en `.playwright-mcp/r3p2/` a 360 × 780 y 1280 × 800 sin desbordamiento horizontal. El panel usa Oro. Las otras cuatro paletas se aplicaron solo en el navegador de prueba. Servidor cerrado.
+- Pendiente la revisión de Claude. Sin cambios en la API, las simulaciones ni Neon.
+
 ## Decisiones (aprobadas el 29 dic 2026)
 
 - **D1. Quién lo da.** Solo el dueño. *Decidida el 29 dic 2026.* Si hace falta que lo dé otra persona, se resuelve en R7 (equipo y rol de encargado).

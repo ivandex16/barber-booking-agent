@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Promotion } from "@contract";
 import { errorText } from "./AuthPages";
 import { usePromotionResults, usePromotions, useSetPromotionStatus } from "./hooks";
-import { periods, resultLine, resultsRange, type Period } from "./promotionResults";
+import { manualResultLine, periods, resultLine, resultsRange, type Period } from "./promotionResults";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { templates, type Template } from "./promotionForm";
 import { PromotionSheet } from "./PromotionSheet";
@@ -62,11 +62,19 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
   const close = () => setSheet(undefined);
   const promotions = list.data?.promotions ?? [];
   const [period, setPeriod] = useState<Period>("current");
-  const results = usePromotionResults(slug, resultsRange(period), owner && promotions.length > 0);
+  const results = usePromotionResults(slug, resultsRange(period), owner);
+  const manual = owner && results.isSuccess && manualResultLine(results.data.manual);
   const visible = promotions.filter((p) => p.status === tab);
   const options = (Object.keys(groups) as Status[]).map((id) => ({
     id, label: `${groups[id]} ${promotions.filter((p) => p.status === id).length}`,
   }));
+
+  const periodSelector = owner && (
+    <div className="flex w-full max-w-md flex-col gap-2 max-sm:[&_[role=tab]]:flex-auto max-sm:[&_[role=tab]]:px-1">
+      <Segmented label="Periodo de resultados" options={periods} value={period} onChange={setPeriod} />
+      {results.error && <FormError message="No se pudieron cargar los resultados de este periodo." />}
+    </div>
+  );
 
   return (
     <>
@@ -75,20 +83,18 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
       )} />
       {list.isPending ? <Skeleton className="h-44" /> : list.error ? <FormError message={errorText(list.error)} /> :
         promotions.length === 0 ? (
-          <Empty title="Todavía no hay promociones" action={owner && <Templates onSelect={setSheet} />}>
-            {owner && "Elige una plantilla o empieza en blanco."}
-          </Empty>
+          <>
+            {periodSelector}
+            <Empty title="Todavía no hay promociones" action={owner && <Templates onSelect={setSheet} />}>
+              {owner && "Elige una plantilla o empieza en blanco."}
+            </Empty>
+          </>
         ) : (
           <>
             <div className="flex w-full max-w-md [&_[role=tablist]]:w-full max-sm:[&_[role=tab]]:px-1.5">
               <Segmented label="Estado de las promociones" options={options} value={tab} onChange={setTab} />
             </div>
-            {owner && (
-              <div className="flex w-full max-w-md flex-col gap-2 max-sm:[&_[role=tab]]:flex-auto max-sm:[&_[role=tab]]:px-1">
-                <Segmented label="Periodo de resultados" options={periods} value={period} onChange={setPeriod} />
-                {results.error && <FormError message="No se pudieron cargar los resultados de este periodo." />}
-              </div>
-            )}
+            {periodSelector}
             {visible.length === 0 && <Empty title={`No hay promociones ${groups[tab].toLowerCase()}`} />}
             <div className="grid items-start gap-4 md:grid-cols-2">
               {visible.map((p) => (
@@ -108,6 +114,7 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
             </div>
           </>
         )}
+      {manual && <p className="text-sm text-muted">{manual}</p>}
       {owner && sheet === "choose" && (
         <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
       )}
