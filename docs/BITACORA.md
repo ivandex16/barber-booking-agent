@@ -1562,6 +1562,26 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - **Bajo, resuelto.** El recordatorio de no escribir datos personales en el motivo está en el campo (D4).
 - **Nota, sin riesgo.** Un error de cobro sale dos veces: en el aviso general del panel y debajo del formulario. Se deja así; el de abajo queda visible mientras se corrige.
 
+## 2026-12-29 · R4, parte 1. Tarjeta del cliente por WhatsApp (rama `feat/r4-tarjeta-whatsapp`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- El cliente escribe «sellos», «mis sellos», «mi tarjeta», «puntos» o «cuántos llevo» y el bot le responde su avance: «🎟️ *Tu tarjeta en Filo Barber Club* · Llevas *4 de 6* sellos. Te faltan 2 para 50 % en cualquier servicio. El próximo sello vence el 24 de noviembre.». También cubre la tarjeta completa, «Tu próxima visita completa la tarjeta» (premio al completar), varias promociones de sellos y el cumpleaños dentro de su ventana.
+- Sin nada que mostrar, un solo texto: «Todavía no tienes sellos en {barbería}…», sin decir si falta la ficha, la autorización o si las promociones están apagadas (D5).
+- La detección pide una palabra clave y solo palabras de relleno («mis», «ver», «por favor»…), hasta cinco. En la revisión se cambió una excepción por frase exacta («sello de la cita») por esta regla general. No se activa con una confirmación ✅/❌ pendiente.
+- El saludo suma «Escribe *sellos* para ver tu tarjeta.» si hay una promoción de sellos activa; los tres botones no cambian (D7).
+- La confirmación de la reserva suma «🎟️ Llevas 4 de 6 sellos.» o «🎟️ En esta visita puedes usar tu premio.». Antes de decir lo segundo comprueba que el premio aplica a esa cita (servicio, fecha, topes). Si la consulta falla o tarda más de 750 ms, la confirmación y el saludo salen sin esa línea.
+- `ClientPromotion` de sellos suma `rewardSummary` y `rewardOn`. La ficha del panel y «Nueva cita» dicen «Su próxima visita completa la tarjeta» con premio al completar: queda resuelto ese pendiente técnico.
+- La demo no cambia: sin `clientCard`, el bot responde como antes.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 692 pruebas en 52 suites en la base de Claude (`revision_tarjeta_test`), después del ajuste; antes, 685 en la de Codex y en la de Claude. El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios.
+- Capturas del simulador local (sin Meta) en `.playwright-mcp/r4p1/`, a 360 y 1280 px: «sellos» sin avance y con 4 de 6, el saludo, la reserva con la línea de sellos y la ficha con 5 de 6.
+
+### Revisión de seguridad (parte 1 de R4)
+
+- **Sin hallazgos altos ni medios.** La tarjeta se busca con el celular exacto del remitente, que WhatsApp ya verifica, y dentro de su barbería (`withShop` y `shop_id`). La respuesta va solo a ese número. Los registros no guardan el avance ni el nombre. Sin ficha autorizada no se muestra nada, y el texto no revela por qué.
+- **Bajo, aceptado.** «sellos» no tiene tope por celular: cada mensaje hace dos consultas pequeñas. Solo responde al propio remitente y WhatsApp ya limita el envío. Si se ve abuso, se suma al tope de SEC-06.
+- **Nota.** El saludo hace una consulta más (si hay sellos activos), con límite de 750 ms; si falla, saluda igual.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1573,5 +1593,5 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
-- Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la próxima visita recibe el premio, pero la ficha solo dice «lleva 5 de 6». Mejora: decir «Su próxima visita completa la tarjeta».
+- ~~Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la ficha solo dice «lleva 5 de 6»~~ → resuelto en R4, parte 1.
 - `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.

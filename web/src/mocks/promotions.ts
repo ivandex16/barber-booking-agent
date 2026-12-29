@@ -69,7 +69,7 @@ function chargedVisits(clientId?: string, excludeId?: string) {
 
 export function mockProgress(client: ClientDetail) {
   if (!promotionSettings.enabled || !client.consent) return [];
-  const rules = promotions.map((p) => ({ ...p, rewardSummary: promotionRewardSummary(p, names.services) }));
+  const rules = promotions.map((p) => ({ ...p, rewardSummary: promotionRewardSummary(p, names.services, p.conditionKind !== "visits") }));
   return clientProgress({ hasConsent: true, birthday: client.birthday }, chargedVisits(client.id), rules, new Date());
 }
 

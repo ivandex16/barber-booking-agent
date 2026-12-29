@@ -5,6 +5,7 @@ import { createApp } from "../src/api/app";
 import { AgendaResponse, AppointmentPromotions, ClientDetail, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
 import { PromotionResultsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
+import { tarjetaDeCliente, haySellosActivos } from "../src/api/promotions.service";
 import { hashPassword } from "../src/api/passwords";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
 
@@ -52,12 +53,12 @@ describe("promociones para una cita", () => {
     );
     return rows[0].id;
   }
-  async function charge(id: string, promotionId: string | null) {
+  async function charge(id: string, promotionId: string | null, shop = shopId) {
     await pool.query(
       `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
         promotion_id, promotion_summary, charged_at)
        SELECT shop_id, id, price_cop, price_cop, gen_random_uuid(), $3, CASE WHEN $3::uuid IS NOT NULL THEN 'Prueba' END, end_at
-       FROM appointments WHERE shop_id = $1 AND id = $2`, [shopId, id, promotionId],
+       FROM appointments WHERE shop_id = $1 AND id = $2`, [shop, id, promotionId],
     );
   }
   const consent = () => pool.query(
@@ -66,6 +67,75 @@ describe("promociones para una cita", () => {
   );
 
   const payment = (id: string) => `/panel/api/shops/filo/appointments/${id}/charge`;
+
+  describe("tarjeta por WhatsApp", () => {
+    const phone = "3101234567";
+    const visits = { ...calendar, conditionKind: "visits", conditionValue: 2 };
+    const now = new Date("2026-01-15T12:00Z");
+    const card = (shop = shopId) => tarjetaDeCliente(shop, phone, now);
+
+    test("solo con ficha autorizada, interruptor encendido y sellos activos", async () => {
+      const p = await create(visits);
+      expect(await card()).toEqual([]);
+      await charge(await book(10), null);
+      await enable();
+      expect(await card()).toEqual([]);
+      await consent();
+      expect(await haySellosActivos(shopId, now)).toBe(true);
+      expect(await card()).toMatchObject([{ stamps: 1 }]);
+      await owner.put(base + "/enabled").send({ enabled: false }).expect(200);
+      expect(await card()).toEqual([]);
+      expect(await haySellosActivos(shopId, now)).toBe(false);
+      await enable();
+      await state(p.id, "paused");
+      expect(await card()).toEqual([]);
+      expect(await haySellosActivos(shopId, now)).toBe(false);
+    });
+
+    test("varias tarjetas, premio al completar y vencimientos", async () => {
+      await enable();
+      await create({ ...visits, stampsExpireMonths: 1 });
+      await create({ ...visits, stampsExpireMonths: 2, stampsExpiryMode: "card" });
+      await create({ ...visits, stampsExpireMonths: null, stampsRewardOn: "completing" });
+      await charge(await book(10), null);
+      await consent();
+      expect(await card()).toMatchObject([
+        { stamps: 1, stampsExpiryMode: "each", expiresOn: "2026-02-10", rewardOn: "next", rewardSummary: "10 % de descuento en cualquier servicio" },
+        { stamps: 1, stampsExpiryMode: "card", expiresOn: "2026-03-10" },
+        { stamps: 1, ready: false, rewardOn: "completing", expiresOn: null },
+      ]);
+      await charge(await book(11), null);
+      expect((await card()).map((p) => p.kind === "stamps" && p.ready)).toEqual([true, true, true]);
+    });
+
+    test("solo muestra el cumpleaños dentro de la ventana de Bogotá, incluidos ambos extremos", async () => {
+      await enable();
+      await create({ ...calendar, conditionKind: "birthday", conditionValue: 3 });
+      await book(10);
+      await consent();
+      expect(await haySellosActivos(shopId, now)).toBe(false);
+      const at = (iso: string) => tarjetaDeCliente(shopId, phone, new Date(iso));
+      expect(await at("2026-01-12T04:59Z")).toEqual([]);
+      expect(await at("2026-01-12T05:00Z")).toMatchObject([{ kind: "birthday" }]);
+      expect(await at("2026-01-19T04:59Z")).toMatchObject([{ kind: "birthday" }]);
+      expect(await at("2026-01-19T05:00Z")).toEqual([]);
+    });
+
+    test("cada barbería devuelve su propio avance para el mismo celular", async () => {
+      await enable();
+      const local = await create(visits);
+      await charge(await book(10), null);
+      await consent();
+      const other = (await pool.query("INSERT INTO shops (slug, name, promotions_enabled) VALUES ('norte', 'Norte', true) RETURNING id")).rows[0].id;
+      await seedBarber(other, "carlos", "Carlos");
+      await seedService(other, "corte", "Corte", 30, 10000);
+      const remote = await (await member(other, "owner")).post(otherBase).send({ ...visits, name: "Norte" }).expect(201);
+      for (const day of [10, 11]) await charge(await book(day, phone, other), null, other);
+      await pool.query("UPDATE clients SET consent_at = now(), consent_source = 'panel', consent_version = 'prueba' WHERE shop_id = $1 AND phone = $2", [other, phone]);
+      expect(await card(other)).toMatchObject([{ promotionId: remote.body.id, stamps: 2 }]);
+      expect(await card()).toMatchObject([{ promotionId: local.id, stamps: 1 }]);
+    });
+  });
 
   const emptyManual = { uses: 0, discountCOP: 0, totalCOP: 0 };
 

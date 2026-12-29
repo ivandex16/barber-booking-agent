@@ -23,6 +23,7 @@ import type { Router } from "express";
 import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
 import { findAppointment, pool } from "../api/db";
+import { haySellosActivos, promocionesDeCita, tarjetaDeCliente } from "../api/promotions.service";
 import { crearSesion } from "../api/sessions.service";
 import { defaultShopId, findShopById, findShopBySlug } from "../api/shops";
 import { createUsageLimits, type UsageLimits } from "../api/usage";
@@ -186,9 +187,19 @@ export function createShopRuntimes(options: {
       createSession: (input: { clientPhone: string; clientName?: string | null }) => crearSesion(shopId, input),
       webUrl,
       shop: shopFromProfile(env, shopId),
+      ...(env.WHATSAPP_SIMULATOR === "demo" ? {} : {
+        clientCard: (phone: string) => tarjetaDeCliente(shopId, phone),
+        hasActiveStamps: () => haySellosActivos(shopId),
+      }),
       ...(limits ? { allowLink: (phone: string) => limits.bookingLink(shopId, phone) } : {}),
     };
-    const notify = createBookingNotifier({ wa, shop: botDeps.shop, renderCard: renderBookingCard });
+    const notify = createBookingNotifier({
+      wa, shop: botDeps.shop, renderCard: renderBookingCard, clientCard: botDeps.clientCard,
+      async eligibleRewards(id) {
+        const offers = await promocionesDeCita(shopId, id);
+        return offers.ok ? offers.data.map((p) => p.promotionId) : [];
+      },
+    });
     const createAgent = makeAgent(shopId);
     const assistant = createAgent
       ? createWhatsAppAssistant({

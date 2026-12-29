@@ -1,4 +1,5 @@
 // R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
+import { todayInBogota } from "./time";
 import type { Result } from "./booking.service";
 import { MAX_PROMOTIONS, promotionKind, promotionRewardSummary, promotionSummary, type Promotion, type PromotionBody } from "./contract";
 import { withShop, type Appointment, type Db } from "./db";
@@ -61,7 +62,7 @@ async function catalog(db: Db, shopId: string, selection?: PromotionBody) {
     };
   }
   function forProgress(row: Row) {
-    return { ...present(row), rewardSummary: promotionRewardSummary(row, names.services) };
+    return { ...present(row), rewardSummary: promotionRewardSummary(row, names.services, row.conditionKind !== "visits") };
   }
   return { validate, present, forProgress };
 }
@@ -187,6 +188,35 @@ async function chargedVisits(db: Db, shopId: string, clientId: string, excludeId
      WHERE a.shop_id = $1 AND a.client_id = $2 AND a.id IS DISTINCT FROM $3`, [shopId, clientId, excludeId],
   );
   return rows;
+}
+
+/** La búsqueda del panel acepta coincidencias parciales. Aquí solo sirve el celular exacto del remitente. */
+export async function tarjetaDeCliente(shopId: string, phone: string, now = new Date()) {
+  const client = await withShop(shopId, async (db) => {
+    const { rows } = await db.query<{ id: string; hasConsent: boolean; day: number | null; month: number | null }>(
+      `SELECT id, consent_at IS NOT NULL AS "hasConsent", birth_day AS day, birth_month AS month
+       FROM clients WHERE shop_id = $1 AND phone = $2`, [shopId, phone],
+    );
+    return rows[0];
+  });
+  if (!client) return [];
+  const { id, hasConsent, day, month } = client;
+  const birthday = day && month ? { day, month } : null;
+  const progress = await promocionesDeCliente(shopId, id, { hasConsent, birthday }, now);
+  const today = todayInBogota(now);
+  return progress.filter((p) => p.kind === "stamps" || (p.from <= today && today <= p.to));
+}
+
+export function haySellosActivos(shopId: string, now = new Date()) {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query(
+      `SELECT 1 FROM promotions p JOIN shops s ON s.id = p.shop_id
+       WHERE p.shop_id = $1 AND s.promotions_enabled AND p.status = 'active' AND p.condition_kind = 'visits'
+         AND (p.valid_from IS NULL OR p.valid_from <= $2) AND (p.valid_to IS NULL OR p.valid_to >= $2)
+       LIMIT 1`, [shopId, todayInBogota(now)],
+    );
+    return rows.length > 0;
+  });
 }
 
 export function promocionesDeCliente(shopId: string, clientId: string, client: PromotionClient, now: Date) {

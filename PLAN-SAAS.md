@@ -182,3 +182,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R3, parte 1](docs/PLAN-R3.md) · 29 dic 2026. La API acepta un descuento puntual al cobrar, en porcentaje o pesos y con motivo. Solo lo da el dueño y nunca se suma con una promoción. Los resultados muestran cuánto se dio a mano. Requiere la migración 26, ya aplicada en Neon `develop`. La pantalla es la parte 2. Hecha por Codex y revisada por Claude.
 
 [R3, parte 2](docs/PLAN-R3.md) · 29 dic 2026. El dueño da el descuento puntual desde la hoja de la cita al cobrar, en % o $ y con motivo, y ve el total antes de cobrar. La cita cobrada muestra el motivo y Promociones suma una línea de descuentos puntuales. Sin migración. Con esto R3 queda completo. Hecha por Codex y revisada por Claude.
+
+[R4, parte 1](docs/PLAN-R4.md) · 29 dic 2026. El cliente escribe «sellos» por WhatsApp y recibe su tarjeta: cuántos lleva, cuántos le faltan, el premio y cuándo vence. La confirmación de la reserva suma la línea de sellos y la ficha del panel avisa cuando la próxima visita completa la tarjeta. Sin migración. La tarjeta en imagen es la parte 2. Hecha por Codex y revisada por Claude.

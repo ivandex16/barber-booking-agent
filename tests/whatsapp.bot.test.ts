@@ -111,15 +111,66 @@ describe("otros botones y mensajes", () => {
 
 describe("con asistente de Gemini (A7)", () => {
   function setupWithAssistant(pending = false) {
+    const clientCard = jest.fn(async () => []);
+    const hasActiveStamps = jest.fn(async () => true);
     const base = setup();
     const assistant = {
       hasPending: jest.fn(() => pending),
       handleButton: jest.fn(async (m: InboundMessage) => m.buttonId === "confirm:yes"),
       handleText: jest.fn(async () => {}),
     };
-    const bot = createBot({ wa: base.wa, createSession: base.createSession, webUrl: "https://x.example", shop, assistant, log: () => {} });
-    return { ...base, bot, assistant };
+    const bot = createBot({ wa: base.wa, createSession: base.createSession, webUrl: "https://x.example", shop, assistant, clientCard, hasActiveStamps, log: () => {} });
+    return { ...base, bot, assistant, clientCard, hasActiveStamps };
   }
+
+  test.each(["sellos", "sello", "MI TARJETA", "tarjeta", "puntos", "¿CUÁNTOS llevo?", "cuantos sellos", "mis sellos", "ver mis sellos por favor"])(
+    "%s consulta solo el celular del remitente", async (text) => {
+      const { bot, sent, assistant, clientCard } = setupWithAssistant();
+      await bot(msg({ text }));
+      expect(clientCard).toHaveBeenCalledWith("3001234567");
+      expect(sent[0]!.m.body).toContain("Todavía no tienes sellos en Filo Barber Club");
+      expect(assistant.handleText).not.toHaveBeenCalled();
+    },
+  );
+
+  test("enlace de mis sellos va al pedido de enlace", async () => {
+    const { bot, sent, clientCard, assistant } = setupWithAssistant();
+    await bot(msg({ text: "enlace de mis sellos" }));
+    expect(clientCard).not.toHaveBeenCalled();
+    expect(assistant.handleText).not.toHaveBeenCalled();
+    expect(sent[0]!.kind).toBe("cta");
+  });
+
+  test.each([
+    "sello de la cita", "el sello de mi cita", "sello en la cita", "¿Puedo pagar con tarjeta?",
+    "Quiero saber si el sello de la cita cuenta", "¿Puedo pagar con tarjeta de crédito?",
+    "quiero ver mis sellos por favor", "cuantos tengo", "sellos",
+  ])(
+    "otro pedido o confirmación pendiente → asistente (%s)", async (text) => {
+      const { bot, clientCard, assistant } = setupWithAssistant(text === "sellos");
+      await bot(msg({ text }));
+      expect(clientCard).not.toHaveBeenCalled();
+      expect(assistant.handleText).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test("número extranjero y consulta fallida", async () => {
+    const { bot, sent, clientCard } = setupWithAssistant();
+    await bot(msg({ text: "sellos", from: "14155550123" }));
+    expect(sent[0]!.m.body).toContain("números de Colombia");
+    expect(clientCard).not.toHaveBeenCalled();
+    clientCard.mockRejectedValueOnce(new Error("interno"));
+    await bot(msg({ text: "sellos" }));
+    expect(sent[1]!.m.body).toBe("No pudimos consultar tu tarjeta ahora. Intenta de nuevo más tarde.");
+  });
+
+  test("solo anuncia sellos activos, incluso si falla la consulta conserva los tres botones", async () => {
+    const { bot, sent, hasActiveStamps } = setupWithAssistant();
+    hasActiveStamps.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error());
+    for (let i = 0; i < 3; i++) await bot(msg({}));
+    expect(sent.map(({ m }) => m.body.includes("Escribe *sellos*"))).toEqual([true, false, false]);
+    for (const { m } of sent) expect(m.buttons).toEqual(Object.values(BUTTONS));
+  });
 
   test.each(["hola", "Hola!", "buenas", "Buenos días", "menú", "Menu"])("'%s' → menú con botones (no gasta Gemini)", async (t) => {
     const { bot, sent, assistant } = setupWithAssistant();

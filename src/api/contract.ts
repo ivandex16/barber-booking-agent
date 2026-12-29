@@ -333,6 +333,7 @@ const ClientPromotionBase = z.object({ promotionId: z.uuid(), name: z.string(), 
 export const ClientPromotion = z.discriminatedUnion("kind", [
   ClientPromotionBase.extend({
     kind: z.literal("stamps"), stamps: z.int().positive(), needed: z.int().min(2), ready: z.boolean(),
+    rewardSummary: z.string(), rewardOn: z.enum(["next", "completing"]),
     stampsExpiryMode: z.enum(["each", "card"]), expiresOn: z.iso.date().nullable(),
   }),
   ClientPromotionBase.extend({
