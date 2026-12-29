@@ -1,6 +1,8 @@
 // Cita agendada: check animado, "¡Listo, {cliente}!" y la tarjeta-ticket. El resumen también llega por WhatsApp (A5).
 // El nombre grande es el del CLIENTE (sale de la sesión); el barbero va con su foto en la tarjeta.
 
+import { Check, MapPin } from "lucide-react";
+import { OfferPrice } from "../OfferPrice";
 import type { AppointmentResponse, CatalogBarber } from "@contract";
 import { BarberAvatar } from "../../components/BarberAvatar";
 import { TopBar } from "../../components/TopBar";
@@ -20,7 +22,7 @@ export function DoneStep({ appointment, barber }: { appointment: AppointmentResp
       <TopBar />
       <main className="flex flex-1 flex-col items-center justify-center gap-5 px-5 text-center">
         <div className="done-check grid size-24 place-items-center rounded-full bg-accent text-5xl text-on-accent shadow-[var(--shadow-accent)]" aria-hidden="true">
-          ✓
+          <Check className="size-12" />
         </div>
         <h1 className="font-heading text-3xl leading-[1.05] uppercase">
           ¡Listo,
@@ -39,13 +41,14 @@ export function DoneStep({ appointment, barber }: { appointment: AppointmentResp
               {appointment.service} con <strong className="font-semibold text-accent">{appointment.barber}</strong>
             </p>
             <p className="text-sm text-muted first-letter:uppercase">
-              {longDateLabel(appointment.start.slice(0, 10))} · {cop(appointment.priceCOP)}
+              {longDateLabel(appointment.start.slice(0, 10))}
+              {appointment.offer ? <><br /><OfferPrice offer={appointment.offer} /></> : ` · ${cop(appointment.priceCOP)}`}
             </p>
           </div>
         </div>
         {shop?.address && (
           <p className="text-sm text-muted">
-            📍 {shop.address}
+            <MapPin aria-hidden="true" className="inline size-4 text-accent" /> {shop.address}
             {shop.mapsUrl && (
               <>
                 {" · "}

@@ -4,6 +4,8 @@
 // (como la referencia): las libres se pueden tocar y las ocupadas salen tachadas. Así el cliente
 // entiende que el día no está vacío, solo lleno. Las horas que ya pasaron hoy no se muestran.
 
+import { Tag } from "lucide-react";
+import { OfferPrice } from "../OfferPrice";
 import { useEffect, useState } from "react";
 import type { CatalogBarber, CatalogResponse, CatalogService } from "@contract";
 import { ApiError } from "../../api/client";
@@ -69,6 +71,7 @@ export function TimeStep({
     if (start && slots.data && !slots.data.slots.some((s) => minutesOf(s) === minutesOf(start))) setStart(undefined);
   }, [slots.data, start]);
 
+  const offer = slots.data?.offers?.find((o) => o.start === start);
   const pickDate = (d: string) => {
     setDate(d);
     setStart(undefined);
@@ -79,13 +82,20 @@ export function TimeStep({
     <StepLayout
       step={3}
       footer={
-        <PrimaryButton disabled={!start} onClick={() => start && onChooseTime(start)}>
-          {start ? "Continuar" : "Elige una hora"}
-        </PrimaryButton>
+        <>
+          {offer && (
+            <p aria-live="polite" className="mb-2 rounded-[var(--radius-sm)] bg-surface px-3 py-2 text-center">
+              <OfferPrice offer={offer} />
+            </p>
+          )}
+          <PrimaryButton disabled={!start} onClick={() => start && onChooseTime(start)}>
+            {start ? "Continuar" : "Elige una hora"}
+          </PrimaryButton>
+        </>
       }
     >
       <ChosenCard
-        label={`${service.name} · ${duration(service.durationMin)} · ${cop(service.priceCOP)}`}
+        label={`${service.name} · ${duration(service.durationMin)} · ${cop(offer?.totalCOP ?? service.priceCOP)}`}
         title={barber.name}
         imageUrl={barber.photoUrl}
         initial={barber.name}
@@ -138,6 +148,7 @@ export function TimeStep({
           serviceMin={service.durationMin}
           businessHours={businessHours}
           free={slots.data?.slots}
+          discounted={new Set(slots.data?.offers?.map((o) => o.start))}
           loading={slots.isLoading}
           error={slots.error}
           onRetry={() => void slots.refetch()}
@@ -155,6 +166,7 @@ function TimeGrid({
   serviceMin,
   businessHours,
   free,
+  discounted,
   loading,
   error,
   onRetry,
@@ -166,6 +178,7 @@ function TimeGrid({
   serviceMin: number;
   businessHours: CatalogResponse["businessHours"];
   free?: string[];
+  discounted: Set<string>;
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
@@ -217,9 +230,9 @@ function TimeGrid({
                   type="button"
                   disabled={!available}
                   aria-pressed={isSelected}
-                  aria-label={`${clockLabel(m)} ${m < AFTERNOON_FROM ? "de la mañana" : "de la tarde"}${available ? "" : ", ocupada"}`}
+                  aria-label={`${clockLabel(m)} ${m < AFTERNOON_FROM ? "de la mañana" : "de la tarde"}${available ? "" : ", ocupada"}${discounted.has(value) ? ", con descuento" : ""}`}
                   onClick={() => onSelect(value)}
-                  className={`h-12 rounded-[var(--radius-sm)] border font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-text ${
+                  className={`relative h-12 rounded-[var(--radius-sm)] border font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-text ${
                     isSelected
                       ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]"
                       : available
@@ -228,6 +241,7 @@ function TimeGrid({
                   }`}
                 >
                   {clockLabel(m)}
+                  {discounted.has(value) && <Tag aria-hidden="true" className="absolute top-1 right-1 size-3 text-accent" />}
                 </button>
               );
             })}

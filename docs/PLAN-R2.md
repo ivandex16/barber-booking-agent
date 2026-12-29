@@ -286,6 +286,60 @@ Sin migración: `appointment_charges` ya guarda el descuento, el total y la prom
 - Simulaciones en `web/src/mocks/` y capturas en todos los temas (`web/DESIGN.md` manda).
 - **Pruebas:** hora con y sin promoción, promoción solo para un barbero, anticipación, promoción pausada entre reservar y cobrar, interruptor apagado.
 
+#### Detalle (29 dic 2026)
+
+La web de reservas solo reserva con el enlace de WhatsApp (`reservarConSesion`). El agente de WhatsApp, el MCP y el panel llaman a `listarHorarios` directamente, así que no cambian.
+
+- **Migración `db/25-booking-promotion.sql`, aditiva.** En `appointments`:
+  - `offered_promotion_id UUID`, `offered_promotion_summary TEXT` y `offered_discount_cop INT`, los tres nulos o los tres llenos;
+  - `offered_discount_cop` entre 1 y `price_cop`;
+  - una llave `(shop_id, offered_promotion_id)` hacia `promotions`.
+  - Los permisos ya están sobre toda la tabla (`db/05` y `db/18`). Se prueba en Postgres local con datos y, con permiso, se aplica en Neon `develop` antes del merge.
+- **Horarios (solo `GET /slots` público).** `SlotsResponse` suma un campo opcional `offers: [{ start, name, discountCOP, totalCOP }]`, solo para horas con promoción. `slots` no cambia.
+  - Una función nueva arma las ofertas: carga una vez las promociones activas de calendario y sus usos, y llama al motor por cada hora con `ficha = null` y `createdAt = ahora`, para medir la anticipación.
+  - El tope por cliente no se revisa aquí, porque todavía no se sabe quién es el cliente; se revisa al reservar.
+  - Con el interruptor apagado, sin `offers`.
+- **Reserva por la web.** Dentro de la transacción de `reservarConSesion`, después de crear la cita:
+  - se recalcula la mejor promoción de calendario con el cliente de la sesión, ya con su tope por cliente;
+  - si aplica, se guardan en la cita el id, la frase y el descuento;
+  - el servidor nunca recibe el precio ni la promoción desde la web.
+  - `AppointmentResponse` suma `offer: { name, discountCOP, totalCOP } | null`. Si el resultado cambió desde que se vio la hora, la confirmación muestra lo que quedó guardado.
+  - El mensaje de confirmación por WhatsApp no cambia.
+- **Al cobrar.** `calcularPromociones` incluye la promoción guardada en la cita como una alternativa más:
+  - con el descuento guardado, aunque la promoción se haya pausado, apagado, editado o se haya acabado su cupo, y aunque se haya apagado el interruptor;
+  - con el motivo «Se le mostró al reservar.»;
+  - si el motor la calcula hoy con un descuento mayor, se usa el mayor;
+  - sigue la regla de no sumar (D4): se sugiere la de mayor descuento;
+  - `promocionParaCobrar` la acepta y guarda la frase de la cita.
+  - **Si quien cobra la quita**, queda registrado: el cobro guarda la promoción usada (o ninguna) y la cita la que se mostró. El detalle de la cita cobrada lo dice: «Al reservar se le mostró Martes de barba · $5.000.».
+  - `PanelAppointment` suma `offered: { summary, discountCOP } | null`.
+- **Web de reservas** (`web/DESIGN.md` manda, solo tokens del tema):
+  - en el paso de la hora, las horas con promoción llevan una marca discreta;
+  - al elegir una, se ve «Martes de barba · $20.000» con el precio normal tachado;
+  - el resumen y la confirmación muestran el precio con descuento.
+  - Sin promociones o con el interruptor apagado, la web se ve como hoy.
+- **Simulaciones.** MSW devuelve `offers` en los horarios, `offer` al reservar y `offered` en la agenda.
+- **Pruebas:**
+  - hora con y sin promoción;
+  - promoción solo para un barbero o solo un día;
+  - anticipación;
+  - tope por cliente revisado al reservar;
+  - interruptor apagado;
+  - promoción pausada, editada o con el cupo agotado entre reservar y cobrar, que se respeta;
+  - mejor promoción al cobrar (sellos), sin sumar;
+  - cobro sin la promoción mostrada;
+  - WhatsApp y el panel no guardan oferta;
+  - personales nunca en `offers`;
+  - otra barbería.
+
+#### Avance de Codex (29 dic 2026)
+
+- Solo los horarios públicos incluyen la mejor oferta de calendario por hora libre. Al reservar se comprueba el tope individual con la ficha enlazada por teléfono y se guarda la oferta en la misma transacción. La confirmación usa lo que devolvió la reserva. El mensaje de WhatsApp sigue igual.
+- Al cobrar se conserva el descuento ofrecido incluso si la promoción cambió, se agotó o se apagó. Si hay una opción mejor se sugiere sin sumar. Con una oferta guardada, `charge.usedOfferedPromotion` compara los identificadores para distinguir el cobro con esa promoción, con otra o sin descuento. El detalle avisa en los dos últimos casos.
+- En `precio_test` se aplicó la migración 25 sobre la 24 con una cita existente. La fila se conservó con los tres valores nulos. Se probaron los límites, combinaciones inválidas, aislamiento entre barberías, anticipación, topes y cobros. Pasaron `npm test` (637 pruebas en 51 suites), `npx tsc --noEmit` y `npm run build`. El listado de TypeScript de la raíz no incluyó React ni TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite.
+- MSW arranca con promociones de mañana activadas. Se comprobó también el interruptor apagado y la confirmación cuando se apaga entre resumen y reserva. Se revisaron 13 capturas en `.playwright-mcp/r2p9/` a 360 × 780 y 1280 × 800, incluidos los cinco temas en móvil, con 0 px de desbordamiento horizontal. Servidor cerrado.
+- Pendientes la revisión de Claude y, con permiso, la aplicación y registro de la migración 25 en Neon `develop`.
+
 ### 10. Reglas que elige el dueño en cada promoción
 El dueño decide cómo ofrece sus promociones. El motor ya acepta estas cinco opciones con un valor por defecto (parte 5). Esta parte las guarda y las muestra en el panel.
 

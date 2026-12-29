@@ -6,6 +6,7 @@ import { bookingCardTree, CARD_HEIGHT, CARD_WIDTH, loadBarberPhoto, renderBookin
 
 const shop = { name: "Filo Barber Club", address: "Calle 30 # 8-15, Cartagena", hours: "" };
 const cita: AppointmentView = {
+  offer: null,
   id: "A005",
   barber: "Luis",
   barberPhotoUrl: "/img/barbers/luis.webp",

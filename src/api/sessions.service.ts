@@ -9,6 +9,7 @@
 //   - sirve para UNA sola reserva. Si la hora estaba ocupada, la sesión no se gasta y puede intentar otra.
 
 import { randomBytes } from "node:crypto";
+import { guardarOferta } from "./promotions.service";
 import { reservarCita, type AppointmentView, type ErrorCode } from "./booking.service";
 import type { SessionBookingBody, SessionErrorCode, SessionResponse } from "./contract";
 import { pool, withShop } from "./db";
@@ -147,6 +148,7 @@ export async function reservarConSesion(
     // Hora ocupada, fuera de horario... La sesión NO se gasta: el cliente elige otra hora.
     if (!result.ok) return result;
 
+    result.data.offer = await guardarOferta(client, shopId, result.data.id);
     await client.query(`UPDATE booking_sessions SET used_at = $2, appointment_id = $3 WHERE token = $1`, [
       token,
       now,

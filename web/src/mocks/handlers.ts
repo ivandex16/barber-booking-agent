@@ -2,6 +2,7 @@
 // Mientras el carril A avanza, la web se construye contra esto.
 
 import { http, HttpResponse, delay } from "msw";
+import { mockCalendar } from "./promotions";
 import { AppointmentResponse, SessionBookingBody } from "@contract";
 import { catalog, CONFLICT_TIME, MOCK_TOKENS, mockShop, slotsFor } from "./fixtures";
 
@@ -34,7 +35,12 @@ export const handlers = [
     const service = catalog.services.find((s) => s.id === url.searchParams.get("serviceId"));
     const date = url.searchParams.get("date") ?? "";
     if (!barber || !service || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return error(400, "invalid_arguments", "Parámetros inválidos.");
-    return HttpResponse.json(slotsFor(barber.name, service.name, date));
+    const result = slotsFor(barber.name, service.name, date);
+    if (url.pathname === "/api/slots") {
+      const offers = mockCalendar(barber.id, service.id, service.priceCOP, result.slots);
+      if (offers.length) result.offers = offers;
+    }
+    return HttpResponse.json(result);
   }),
 
   http.post("/api/sessions/:token/appointments", async ({ params, request }) => {
@@ -54,6 +60,7 @@ export const handlers = [
     const endBogota = new Date(end.getTime() - 5 * 3_600_000).toISOString().slice(0, 16) + ":00-05:00";
     return HttpResponse.json(
       AppointmentResponse.parse({
+        offer: mockCalendar(barberId, serviceId, service.priceCOP, [start], true)[0] ?? null,
         id: "A001",
         barber: barber.name,
         barberPhotoUrl: barber.photoUrl,

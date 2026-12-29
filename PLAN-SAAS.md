@@ -176,3 +176,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 7](docs/PLAN-R2.md) · 29 dic 2026. La ficha del cliente muestra cuántos sellos lleva, cuándo vencen y su cumpleaños próximo con el premio. «Nueva cita» muestra el dato más útil al reconocer al cliente. Solo con autorización y con las promociones encendidas. Sin migración. Hecha por Codex y revisada por Claude.
 
 [R2, parte 8](docs/PLAN-R2.md) · 29 dic 2026. En la lista de promociones, el dueño ve por periodo (este mes, mes pasado o 90 días) cuántas veces se usó cada promoción, cuánto se descontó, cuánto se cobró y cuántos clientes nuevos trajo. Sin migración. Hecha por Codex y revisada por Claude.
+
+[R2, parte 9](docs/PLAN-R2.md) · 29 dic 2026. La web de reservas muestra las horas con descuento y el precio final con el anterior tachado. Lo que se muestra al reservar queda guardado y se respeta al cobrar. Requiere la migración 25, ya aplicada en Neon `develop`. Hecha por Codex y revisada por Claude.

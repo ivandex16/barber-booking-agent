@@ -4,7 +4,7 @@
 import { ClientDetail, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
-export const promotionSettings = { enabled: false };
+export const promotionSettings = { enabled: true };
 
 const today = todayInBogota();
 const yesterday = addDays(today, -1);
@@ -21,6 +21,7 @@ function shortSlot(id: string, start: number, duration: number, state: "booked" 
   const end = bogotaDateTime(today, start + duration);
   const finished = Date.parse(end) <= Date.now();
   return {
+    offered: null,
     id, barberId: "andres", barberName: "Andrés", priceCOP, start: bogotaDateTime(today, start), end,
     ...(duration === 10 ? { serviceId: "cejas", serviceName: "Cejas" } : { serviceId: "barba", serviceName: "Barba" }),
     ...(name ? { clientId: null, clientName: name, clientPhone: null } : mockContact),
@@ -40,12 +41,19 @@ export const mockAppointments = PanelAppointment.array().parse([
   shortSlot("A008", 620, 20, "cancelled", "Tomás"),
   shortSlot("A009", nextSlot, 20, "booked", "Mateo"),
   {
-    ...mockContact, ...cut, id: "A001", status: "booked",
+    ...mockContact, ...cut, id: "A010", status: "booked",
+    start: bogotaDateTime(yesterday, 660), end: bogotaDateTime(yesterday, 690),
+    offered: { summary: discountedCut.promotionSummary, discountCOP: 5000 },
+    charge: { listPriceCOP: cut.priceCOP, totalCOP: cut.priceCOP, discountCOP: 0, promotionSummary: null,
+      chargedAt: bogotaDateTime(yesterday, 690), usedOfferedPromotion: false },
+  },
+  {
+    ...mockContact, ...cut, id: "A001", status: "booked", offered: null,
     start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630),
     charge: { ...discountedCut, chargedAt: bogotaDateTime(yesterday, 630) },
   },
   {
-    ...mockContact, ...cut, id: "A002", status: "booked", charge: null,
+    ...mockContact, ...cut, id: "A002", status: "booked", charge: null, offered: null,
     start: bogotaDateTime(yesterday, 540), end: bogotaDateTime(yesterday, 570),
   },
 ]);
@@ -78,7 +86,7 @@ for (const [index, count] of [2, 6].entries()) {
     const end = bogotaDateTime(date, 630);
     mockAppointments.push(PanelAppointment.parse({
       ...cut, id: "A" + (100 + index * 10 + i), clientId: client.id, clientName: client.name, clientPhone: client.phone,
-      status: "booked", start: bogotaDateTime(date, 600), end,
+      status: "booked", start: bogotaDateTime(date, 600), end, offered: null,
       charge: i === count - 1 ? { ...discountedCut, chargedAt: end }
         : { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, chargedAt: end },
     }));

@@ -6,6 +6,7 @@
 
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
+import { ofertasPorHora } from "./promotions.service";
 import { type AppointmentView, listarHorarios } from "./booking.service";
 import { SessionBookingBody, SessionParams } from "./contract";
 import { pool } from "./db";
@@ -96,7 +97,10 @@ export function createRouter(options: RouterOptions = {}): Router {
     if (!args) return;
     const shopId = await shopFor(req, res);
     if (!shopId) return;
-    send(res, await listarHorarios(shopId, args));
+    const result = await listarHorarios(shopId, args);
+    if (!result.ok) return send(res, result);
+    const offers = await ofertasPorHora(shopId, args, result.data.slots);
+    send(res, { ok: true, data: offers.length ? { ...result.data, offers } : result.data });
   });
 
   // ---------------------------------------------------------------------------

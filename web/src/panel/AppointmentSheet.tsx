@@ -7,6 +7,7 @@ import type { PanelAppointment } from "@contract";
 import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
 import { cop, phoneLabel } from "../format";
 import { ApiError } from "../api/client";
+import { offeredNotice } from "../wizard/offer";
 import { chargeChoice } from "./charge";
 import { useAppointmentPromotions, useCancelAppointment, useCharge, useMe, useNoShow, useVoidCharge } from "./hooks";
 import { estadoVisual, STATUS_LABEL, StatusBadge } from "./status";
@@ -23,7 +24,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
   const now = useMinuteClock();
   const started = Date.parse(a.start) <= now.getTime();
   const enabled = useMe().data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
-  const suggest = !!enabled && started && a.status === "booked" && !a.charge;
+  const suggest = (!!enabled || !!a.offered) && started && a.status === "booked" && !a.charge;
   const promotions = useAppointmentPromotions(slug, a.id, suggest);
   const [selected, setSelected] = useState<string | null>();
   const offers = suggest && promotions.isSuccess ? promotions.data : [];
@@ -95,6 +96,9 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
           <p className="font-semibold">{STATUS_LABEL.charged} · {cop(a.charge.totalCOP)}</p>
           {a.charge.discountCOP > 0 && (
             <p className="text-sm text-muted">Antes {cop(a.charge.listPriceCOP)} · {a.charge.promotionSummary}</p>
+          )}
+          {a.offered && a.charge.usedOfferedPromotion === false && (
+            <p className="text-sm text-muted">{offeredNotice(a.offered)}</p>
           )}
         </div>
       )}

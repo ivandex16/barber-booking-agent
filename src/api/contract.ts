@@ -74,11 +74,14 @@ export type CatalogResponse = z.infer<typeof CatalogResponse>;
 /** Instante con offset de Bogotá, como lo devuelve formatBogota: 2026-12-15T10:30:00-05:00 */
 const BogotaDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00-05:00$/);
 
+const BookingOffer = z.object({ name: z.string(), discountCOP: z.int().positive(), totalCOP: z.int().nonnegative() });
+
 export const SlotsResponse = z.object({
   date: z.iso.date(),
   barber: z.string(), // nombre, no id
   service: z.string(),
   slots: z.array(BogotaDateTime),
+  offers: z.array(BookingOffer.extend({ start: BogotaDateTime })).optional(),
 });
 export type SlotsResponse = z.infer<typeof SlotsResponse>;
 
@@ -135,11 +138,15 @@ const BookingSlot = ReservarCitaArgs.pick({
   serviceId: true,
   start: true,
 });
-export const SessionBookingBody = BookingSlot.extend({ walkIn: z.never().optional() });
+export const SessionBookingBody = BookingSlot.extend({
+  walkIn: z.never().optional(), priceCOP: z.never().optional(), promotionId: z.never().optional(),
+  offer: z.never().optional(), discountCOP: z.never().optional(), totalCOP: z.never().optional(),
+});
 export type SessionBookingBody = z.infer<typeof SessionBookingBody>;
 
 /** Igual a AppointmentView de booking.service.ts. */
 export const AppointmentResponse = z.object({
+  offer: BookingOffer.nullable(),
   id: z.string().regex(/^A\d+$/),
   barber: z.string(),
   barberPhotoUrl: z.string().nullable(),
@@ -248,7 +255,9 @@ export type ChargeBody = z.infer<typeof ChargeBody>;
  * 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED, ALREADY_CANCELLED o PROMOTION_UNAVAILABLE, 422 NOT_STARTED.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
+  offered: z.object({ summary: z.string(), discountCOP: z.int().positive() }).nullable(),
   charge: Charge.extend({
+    usedOfferedPromotion: z.boolean().optional(),
     listPriceCOP: z.int().nonnegative(),
     discountCOP: z.int().nonnegative(),
     promotionSummary: z.string().nullable(),

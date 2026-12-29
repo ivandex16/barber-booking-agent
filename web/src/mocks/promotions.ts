@@ -5,8 +5,8 @@ import {
   PromotionResultsQuery, PromotionResultsResponse,
   AppointmentPromotions, type ClientDetail, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
 } from "@contract";
-import { clientProgress, promotionsFor } from "../../../src/api/promotions.engine";
-import { clients, catalog, mockAppointments, promotionSettings } from "./fixtures";
+import { clientProgress, promotionsFor, withBookingOffer } from "../../../src/api/promotions.engine";
+import { clients, catalog, mockAppointments, mockContact, promotionSettings } from "./fixtures";
 
 const shop = "/api/panel/api/shops/filo";
 const base = `${shop}/promotions`;
@@ -24,7 +24,7 @@ function make(body: PromotionBody, status: Promotion["status"], previous?: Promo
 
 const promotions = [
   make(PromotionBody.parse({ name: "Descuento del día", conditionKind: "always",
-    rewardKind: "amount", rewardValue: 2000 }), "active"),
+    rewardKind: "amount", rewardValue: 2000, startMin: 540, endMin: 720 }), "active"),
   make(PromotionBody.parse({ name: "Sellos", conditionKind: "visits", conditionValue: 6,
     rewardKind: "percent", rewardValue: 50, stampsExpireMonths: 12, stampsRewardOn: "completing",
     redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
@@ -34,7 +34,8 @@ const promotions = [
     rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
 const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKind: "always",
-  rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"] }), "active");
+  rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"], startMin: 540, endMin: 720 }), "active");
+export const offeredIds = new Map([["A010", cutOffer.id]]);
 promotions.unshift(cutOffer);
 export const redemptions = new Map(mockAppointments.flatMap((a) =>
   a.charge?.promotionSummary ? [[a.id, cutOffer.id] as const] : []));
@@ -72,18 +73,41 @@ export function mockProgress(client: ClientDetail) {
   return clientProgress({ hasConsent: true, birthday: client.birthday }, chargedVisits(client.id), rules, new Date());
 }
 
+export function mockCalendar(barberId: string, serviceId: string, priceCOP: number, slots: string[], booking = false) {
+  if (!promotionSettings.enabled) return [];
+  const visits = booking ? chargedVisits(mockContact.clientId) : [];
+  const rules = promotions.filter((p) => p.kind === "calendar").map((p) => ({
+    ...p, usesTotal: [...redemptions.values()].filter((id) => id === p.id).length,
+    maxUsesPerClient: booking ? p.maxUsesPerClient : null,
+    usesByClient: visits.filter((v) => v.promotionId === p.id).length,
+  })).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const createdAt = new Date();
+  return slots.flatMap((start) => {
+    const [best] = promotionsFor({ barberId, serviceId, priceCOP, start: new Date(start), createdAt },
+      booking ? { hasConsent: true, birthday: null } : null, [], rules, createdAt);
+    return best ? [{ start, name: best.name, discountCOP: best.discountCOP, totalCOP: best.totalCOP }] : [];
+  });
+}
+
 export function mockOffers(a: PanelAppointment) {
-  if (!promotionSettings.enabled || a.charge || a.status !== "booked") return [];
+  if (a.charge || a.status !== "booked") return [];
   const client = clients.find((c) => c.id === a.clientId);
   const visits = chargedVisits(client?.id, a.id);
   const rules = promotions.map((p) => ({
     ...p, usesTotal: [...redemptions.values()].filter((id) => id === p.id).length,
     usesByClient: visits.filter((v) => v.promotionId === p.id).length,
   })).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  return promotionsFor(
+  const current = promotionSettings.enabled ? promotionsFor(
     { ...a, start: new Date(a.start), createdAt: null },
     client ? { hasConsent: !!client.consent, birthday: client.birthday } : null, visits, rules, new Date(),
-  ).map((offer) => ({ ...offer, summary: rules.find((p) => p.id === offer.promotionId)!.summary }));
+  ) : [];
+  const saved = rules.find((p) => p.id === offeredIds.get(a.id));
+  const offers = saved && a.offered ? withBookingOffer(current, a.priceCOP, {
+    promotionId: saved.id, name: saved.name, discountCOP: a.offered.discountCOP,
+  }) : current;
+  return offers.map((offer) => ({ ...offer, summary:
+    saved?.id === offer.promotionId && a.offered && offer.discountCOP <= a.offered.discountCOP
+      ? a.offered.summary : rules.find((p) => p.id === offer.promotionId)!.summary }));
 }
 
 function mockResults({ from, to }: PromotionResultsQuery) {
