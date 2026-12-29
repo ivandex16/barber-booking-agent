@@ -202,6 +202,37 @@ Sin migración: `appointment_charges` ya tiene `discount_cop`, `promotion_id` y 
 - `ClientDetail` suma el avance por promoción de sellos («lleva 2 de 6, vencen el 3 de marzo») y las promociones de cumpleaños próximas. Se muestra en `ClientPage.tsx` y como dato breve al reconocer al cliente en «Nueva cita».
 - Oculto con el interruptor apagado o si la ficha no tiene autorización.
 
+#### Detalle (29 dic 2026)
+
+Sin migración: el avance se calcula de los cobros, como en el motor.
+
+- **Motor.** Una función pura nueva, `clientProgress(ficha, visitas, promociones, hoy)`, en `promotions.engine.ts`. El conteo de sellos se comparte con `stampReason` para que la ficha y el cobro nunca den números distintos. Las pruebas actuales del motor no cambian.
+  - **Sellos.** Para cada promoción activa de visitas con al menos un sello vigente, devuelve:
+    - los sellos y los que hacen falta;
+    - si ya puede canjear;
+    - la fecha en que baja el avance: el sello más antiguo en «cada uno por separado» o la tarjeta en «todos juntos», o `null` si no vencen.
+  - **Cumpleaños.** Para cada promoción activa de cumpleaños, devuelve la fecha de la celebración y la ventana (días antes y después). Solo si hoy está dentro de la ventana o si empieza en los próximos 30 días.
+  - Se omiten las promociones fuera de vigencia (`validTo` pasado) y las que no son de sellos ni de cumpleaños.
+- **Contrato.** `ClientDetail` suma `promotions`, una lista de `{ kind: "stamps", promotionId, name, summary, stamps, needed, ready, expiresOn }` o `{ kind: "birthday", promotionId, name, summary, celebration, from, to }`. Las fechas van como `AAAA-MM-DD`. La lista viene vacía con el interruptor apagado o sin autorización, y en ese caso no se consulta el historial.
+- **API.** `detalleCliente` reúne las promociones activas y los cobros del cliente con la misma consulta que usa el cobro, y llama al motor. Dueño y empleado ven lo mismo que hoy en la ficha.
+- **Panel.**
+  - En `ClientPage.tsx`, una sección «Promociones» con una línea por promoción:
+    - sellos: «Sellos · lleva 2 de 6. El próximo vence el 3 de marzo.», o «Ya puede canjear su premio.»;
+    - cumpleaños: «Cumpleaños el 3 de marzo · 20 % de descuento, del 28 de febrero al 6 de marzo.».
+  - En «Nueva cita», al reconocer un cliente con autorización, una línea breve con el dato más útil: un premio listo, luego el cumpleaños y luego los sellos.
+  - Los textos se arman en un `.ts` sin React. Se usan los componentes de `ui.tsx`.
+- **Simulaciones.** Una ficha con sellos a medias, otra con el premio listo y otra con cumpleaños próximo.
+- **Pruebas:** avance con sellos que vencen por separado y por tarjeta, canje que reinicia, servicios que no suman, cumpleaños dentro y fuera de la ventana (incluido el fin de año), interruptor apagado, ficha sin autorización (sin leer el historial), promoción pausada o vencida, empleado y barbería ajena.
+
+#### Avance de Codex (29 dic 2026)
+
+- La ficha y el cobro comparten la consulta de visitas, el conteo de sellos y el cálculo del cumpleaños en Bogotá. Sin autorización o con el interruptor apagado se omite la lectura de cobros para promociones y se conservan las visitas y el historial de R1.
+- El contrato incluye `stampsExpiryMode` y `rewardSummary` según el tipo. El resumen corto y la frase completa usan la misma función para el premio. La ficha muestra los vencimientos y las ventanas de cumpleaños. «Nueva cita» da prioridad al premio listo, luego al cumpleaños en curso y por último a los sellos.
+- Pasaron `npx tsc --noEmit`, `npm run build` y `npm test` (620 pruebas en 48 suites en `avance_test`). El listado de TypeScript de la raíz no incluyó React ni TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite.
+- Se comprobaron los vencimientos, el canje y su anulación, los límites de la ventana de cumpleaños, la autorización, el interruptor, ambos roles y el aislamiento entre barberías. Con MSW se revisaron tres fichas y «Nueva cita» a 360 × 780 y 1280 × 800. Las ocho capturas de `.playwright-mcp/r2p7/` tienen 0 px de desbordamiento horizontal. Servidor de prueba cerrado.
+- Corrección de revisión del 29 dic 2026. La ficha indica el año cuando difiere del actual en Bogotá para cada vencimiento, celebración y extremo de la ventana de cumpleaños. Se probaron ambos lados del cambio de año. Pasaron las 622 pruebas de 48 suites en `avance_test`, los tipos y las compilaciones de la raíz y la web. Se renovaron `avance-360.png` y `avance-1280.png` con 0 px de desbordamiento horizontal y se cerró el servidor de prueba.
+- Revisada por Claude: repitió las comprobaciones en su propia base (622 de 622 pruebas) y revisó las capturas. En la revisión pidió mostrar el año en las fechas que no son del año en curso. Sin migración.
+
 ### 8. Resultados por promoción
 - API (dueño): `GET …/promotions/results?desde&hasta` calculado desde `appointment_charges`: por promoción, cuántas veces se usó, cuánto se descontó, cuánto se cobró en esas citas y cuántos clientes nuevos llegaron con ella (su primera cita cobrada usó la promoción).
 - Panel: en la lista de promociones, una línea por promoción («12 usos · $84.000 descontados · $216.000 cobrados») y un selector de periodo (este mes, mes pasado, 90 días). Con los componentes de `ui.tsx`.

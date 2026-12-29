@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import pg from "pg";
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { AgendaResponse, AppointmentPromotions, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
+import { AgendaResponse, AppointmentPromotions, ClientDetail, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
@@ -148,6 +149,51 @@ describe("promociones para una cita", () => {
     expect(await offers(beard.id)).toEqual([]);
     const rejected = await owner.post(payment(beard.id)).send({ promotionId: p.id }).expect(409);
     expect(rejected.body.error).toBe("PROMOTION_UNAVAILABLE");
+  });
+
+  test("la ficha omite la lectura de sellos sin autorización o con el interruptor apagado", async () => {
+    await create({ ...calendar, conditionKind: "visits", conditionValue: 2 });
+    await charge(await book(10), null);
+    const { rows: [client] } = await pool.query("SELECT id FROM clients WHERE shop_id = $1 AND phone = '3101234567'", [shopId]);
+    const detail = async () => ClientDetail.parse((await owner.get("/panel/api/shops/filo/clients/" + client.id).expect(200)).body);
+    const query = jest.spyOn(pg.Client.prototype, "query");
+    const reads = () => query.mock.calls.filter(([sql]) => String(sql).includes('ch.charged_at AS "chargedAt"')
+      && String(sql).includes('ch.promotion_id AS "promotionId"'));
+    try {
+      await enable();
+      expect(await detail()).toMatchObject({ promotions: [], visits: 1 });
+      await consent();
+      await owner.put(base + "/enabled").send({ enabled: false }).expect(200);
+      expect(await detail()).toMatchObject({ promotions: [], visits: 1 });
+      expect(reads()).toHaveLength(0);
+      await enable();
+      expect((await detail()).promotions[0]).toMatchObject({ stamps: 1 });
+      expect(reads()).toHaveLength(1);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  test("el avance coincide para ambos roles, se recupera al anular y queda aislado por barbería", async () => {
+    await enable();
+    const p = await create({ ...calendar, conditionKind: "visits", conditionValue: 2, serviceIds: ["corte"] });
+    await charge(await book(10), null);
+    await charge(await book(11), null);
+    const redeem = await book(12);
+    await consent();
+    await pool.query("UPDATE services SET name = 'Corte clásico' WHERE shop_id = $1 AND id = 'corte'", [shopId]);
+    const { rows: [client] } = await pool.query("SELECT id FROM clients WHERE shop_id = $1 AND phone = '3101234567'", [shopId]);
+    const url = "/panel/api/shops/filo/clients/" + client.id;
+    const progress = async (agent = owner) => ClientDetail.parse((await agent.get(url).expect(200)).body).promotions;
+    const initial = await progress();
+    expect(initial).toMatchObject([{ promotionId: p.id, ready: true, stamps: 2, summary: expect.stringContaining("Corte clásico") }]);
+    expect(await progress(await member(shopId, "staff"))).toEqual(initial);
+    await owner.post(payment(redeem)).send({ promotionId: p.id }).expect(201);
+    expect(await progress()).toEqual([]);
+    await owner.delete(payment(redeem)).expect(200);
+    expect(await progress()).toEqual(initial);
+    const other = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
+    await (await member(other, "owner")).get(url.replace("/filo/", "/norte/")).expect(404);
   });
 
   test("canjear reinicia los sellos y anular recupera el premio para la cita siguiente", async () => {

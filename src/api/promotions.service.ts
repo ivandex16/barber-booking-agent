@@ -1,9 +1,9 @@
 // R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
 import type { Result } from "./booking.service";
-import { MAX_PROMOTIONS, promotionKind, promotionSummary, type Promotion, type PromotionBody } from "./contract";
+import { MAX_PROMOTIONS, promotionKind, promotionRewardSummary, promotionSummary, type Promotion, type PromotionBody } from "./contract";
 import { withShop, type Db } from "./db";
 import type { AppointmentPromotions } from "./contract";
-import { promotionsFor, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
+import { clientProgress, promotionsFor, type PromotionClient, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
 
 type Row = PromotionBody & { id: string; status: Promotion["status"]; createdAt: Date };
 const missing = { ok: false, code: "NOT_FOUND", message: "No encontramos esa promoción." } as const;
@@ -59,7 +59,10 @@ async function catalog(db: Db, shopId: string, selection?: PromotionBody) {
       kind: promotionKind(row.conditionKind), summary: promotionSummary(row, names),
     };
   }
-  return { validate, present };
+  function forProgress(row: Row) {
+    return { ...present(row), rewardSummary: promotionRewardSummary(row, names.services) };
+  }
+  return { validate, present, forProgress };
 }
 
 type AppointmentRow = PromotionAppointment & {
@@ -114,14 +117,34 @@ async function calcularPromociones(db: Db, shopId: string, appointmentId: string
   const client = a.clientId ? { hasConsent: a.hasConsent, birthday } : null;
   let visits: ChargedVisit[] = [];
   if (client?.hasConsent && promotions.some((p) => ["visits", "first_visit", "win_back"].includes(p.conditionKind))) {
-    const { rows } = await db.query<ChargedVisit>(
-      `SELECT a.service_id AS "serviceId", ch.charged_at AS "chargedAt", ch.promotion_id AS "promotionId"
-       FROM appointments a JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
-       WHERE a.shop_id = $1 AND a.client_id = $2 AND a.id <> $3`, [shopId, a.clientId, appointmentId],
-    );
-    visits = rows;
+    visits = await chargedVisits(db, shopId, a.clientId!, appointmentId);
   }
   return { ok: true, data: promotionsFor(a, client, visits, promotions, new Date()) };
+}
+
+async function chargedVisits(db: Db, shopId: string, clientId: string, excludeId: string | null = null) {
+  const { rows } = await db.query<ChargedVisit>(
+    `SELECT a.service_id AS "serviceId", ch.charged_at AS "chargedAt", ch.promotion_id AS "promotionId"
+     FROM appointments a JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+     WHERE a.shop_id = $1 AND a.client_id = $2 AND a.id IS DISTINCT FROM $3`, [shopId, clientId, excludeId],
+  );
+  return rows;
+}
+
+export function promocionesDeCliente(shopId: string, clientId: string, client: PromotionClient, now: Date) {
+  if (!client.hasConsent) return [];
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<Row>(
+      `SELECT ${select} FROM promotions
+       WHERE shop_id = $1 AND status = 'active' AND condition_kind IN ('visits', 'birthday')
+         AND EXISTS (SELECT 1 FROM shops WHERE id = $1 AND promotions_enabled)
+       ORDER BY created_at, id`, [shopId],
+    );
+    if (!rows.length) return [];
+    const visits = rows.some((p) => p.conditionKind === "visits") ? await chargedVisits(db, shopId, clientId) : [];
+    const { forProgress } = await catalog(db, shopId);
+    return clientProgress(client, visits, rows.map(forProgress), now);
+  });
 }
 
 export function listarPromociones(shopId: string): Promise<Promotion[]> {

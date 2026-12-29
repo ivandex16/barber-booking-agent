@@ -1,7 +1,7 @@
 // Datos simulados con la forma EXACTA del contrato. Se validan con .parse() al cargarse:
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
-import { CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
+import { ClientDetail, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
 export const promotionSettings = { enabled: false };
@@ -47,6 +47,40 @@ export const mockAppointments = PanelAppointment.array().parse([
     start: bogotaDateTime(yesterday, 540), end: bogotaDateTime(yesterday, 570),
   },
 ]);
+
+export function newClient(name: string, phone: string): ClientDetail {
+  return {
+    id: crypto.randomUUID(), name, phone, createdAt: new Date().toISOString(), birthday: null, consent: null,
+    promotions: [], visits: 0, upcoming: [], history: [],
+  };
+}
+
+const birthday = new Date(addDays(today, 2));
+const authorized = { at: new Date().toISOString(), source: "web" as const };
+export const clients = ClientDetail.array().parse([
+  { ...newClient("Lucía Torres", "3101234567"), birthday: { day: birthday.getUTCDate(), month: birthday.getUTCMonth() + 1 }, consent: authorized },
+  { ...newClient("Daniel Ríos", "3111234567"), consent: authorized },
+  { ...newClient("Elena López", "3121234567"), birthday: { day: birthday.getUTCDate(), month: birthday.getUTCMonth() + 1 }, consent: authorized },
+  newClient("Samuel Ruiz", "3201234567"),
+  {
+    ...newClient(mockContact.clientName, mockContact.clientPhone),
+    id: mockContact.clientId,
+  },
+]);
+
+// Cobros separados por dos semanas para mantener estable el avance de las fichas de ejemplo.
+for (const [index, count] of [2, 6].entries()) {
+  const client = clients[index]!;
+  for (let i = 0; i < count; i++) {
+    const date = addDays(today, -14 * (i + 1) - index);
+    const end = bogotaDateTime(date, 630);
+    mockAppointments.push(PanelAppointment.parse({
+      ...cut, id: "A" + (100 + index * 10 + i), clientId: client.id, clientName: client.name, clientPhone: client.phone,
+      status: "booked", start: bogotaDateTime(date, 600), end,
+      charge: { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, chargedAt: end },
+    }));
+  }
+}
 
 export const catalog = CatalogResponse.parse({
   businessHours: { days: [2, 3, 4, 5, 6], open: "09:00", close: "19:00", slotStepMin: 10 },

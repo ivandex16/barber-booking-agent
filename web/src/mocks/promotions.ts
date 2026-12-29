@@ -2,11 +2,10 @@
 import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
-  AppointmentPromotions, type PanelAppointment, promotionKind, promotionSummary,
+  AppointmentPromotions, type ClientDetail, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
 } from "@contract";
-import { promotionsFor } from "../../../src/api/promotions.engine";
-import { clients } from "./clients";
-import { catalog, mockAppointments, promotionSettings } from "./fixtures";
+import { clientProgress, promotionsFor } from "../../../src/api/promotions.engine";
+import { clients, catalog, mockAppointments, promotionSettings } from "./fixtures";
 
 const shop = "/api/panel/api/shops/filo";
 const base = `${shop}/promotions`;
@@ -33,7 +32,7 @@ const promotions = [
     rewardKind: "percent", rewardValue: 50, stampsExpireMonths: 12, stampsRewardOn: "completing",
     redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
   make(PromotionBody.parse({ name: "Cumpleaños", conditionKind: "birthday", conditionValue: 3,
-    rewardKind: "percent", rewardValue: 20, discountRounding: 1000 }), "paused"),
+    rewardKind: "percent", rewardValue: 20, discountRounding: 1000 }), "active"),
   make(PromotionBody.parse({ name: "Martes de barba", conditionKind: "always", weekdays: [2],
     rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
@@ -60,11 +59,21 @@ async function save(request: Request, previous?: Promotion) {
   return HttpResponse.json(item, { status: previous ? 200 : 201 });
 }
 
+function chargedVisits(clientId?: string, excludeId?: string) {
+  return mockAppointments.flatMap((v) => v.id !== excludeId && v.clientId === clientId && v.charge
+    ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: redemptions.get(v.id) ?? null }] : []);
+}
+
+export function mockProgress(client: ClientDetail) {
+  if (!promotionSettings.enabled || !client.consent) return [];
+  const rules = promotions.map((p) => ({ ...p, rewardSummary: promotionRewardSummary(p, names.services) }));
+  return clientProgress({ hasConsent: true, birthday: client.birthday }, chargedVisits(client.id), rules, new Date());
+}
+
 export function mockOffers(a: PanelAppointment) {
   if (!promotionSettings.enabled || a.charge || a.status !== "booked") return [];
   const client = clients.find((c) => c.id === a.clientId);
-  const visits = mockAppointments.flatMap((v) => v.id !== a.id && v.clientId === client?.id && v.charge
-    ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: redemptions.get(v.id) ?? null }] : []);
+  const visits = chargedVisits(client?.id, a.id);
   const rules = promotions.map((p) => ({
     ...p, usesTotal: [...redemptions.values()].filter((id) => id === p.id).length,
     usesByClient: visits.filter((v) => v.promotionId === p.id).length,

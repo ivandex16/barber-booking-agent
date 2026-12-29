@@ -1,5 +1,5 @@
 // R2. El motor recibe solo los datos necesarios para calcular cada alternativa de cobro.
-import { promotionKind, type AppointmentPromotions, type Birthday, type Promotion, type PromotionBody } from "./contract";
+import { promotionKind, type AppointmentPromotions, type Birthday, type ClientPromotion, type Promotion, type PromotionBody } from "./contract";
 import { toBogotaParts, weekdayOf } from "./time";
 
 export type PromotionAppointment = {
@@ -27,15 +27,15 @@ function calendarDay(year: number, month: number, day: number) {
   return Date.UTC(year, month - 1, Math.min(day, last));
 }
 
-function birthdayReason(birthday: Birthday | null, date: number, margin: number) {
+function birthdayWindow(birthday: Birthday | null, date: number, margin: number, ahead = 0) {
   if (!birthday) return;
   const { day, month } = birthday;
   const year = new Date(date).getUTCFullYear();
   for (const y of [year - 1, year, year + 1]) {
     const celebration = calendarDay(y, month, day);
-    if (Math.abs(celebration - date) <= margin * dayMs) {
-      return `Celebra su cumpleaños el ${birthdayLabel.format(celebration)}.`;
-    }
+    const from = celebration - margin * dayMs;
+    const to = celebration + margin * dayMs;
+    if (date <= to && from <= date + ahead * dayMs) return { celebration, from, to };
   }
 }
 
@@ -44,30 +44,36 @@ function expiresOn(day: Date, months: number) {
 }
 
 // Las visitas llegan por hora de cobro. La tarjeta se reinicia antes de contar el sello del canje.
-function stampReason(p: EnginePromotion, visits: readonly VisitDay[], date: number, serviceId: string) {
+function stampCount(p: PromotionBody & { id: string }, visits: readonly VisitDay[], date: number) {
   const earns = (id: string) => !p.stampServiceIds || p.stampServiceIds.includes(id);
   const { stampsExpireMonths: months, stampsExpiryMode, redeemVisitEarnsStamp } = p;
   let stamps = 0;
-  let cardExpiry = Infinity;
+  let expiry = Infinity;
   for (const visit of visits) {
     if (visit.promotionId === p.id) {
       stamps = 0;
-      cardExpiry = Infinity;
+      expiry = Infinity;
       if (!redeemVisitEarnsStamp) continue;
     }
     if (!earns(visit.serviceId)) continue;
     const { day } = visit;
     if (months !== null) {
       if (stampsExpiryMode === "each") {
-        if (date >= expiresOn(day, months)) continue;
-      } else if (!stamps || day.getTime() >= cardExpiry) {
+        const end = expiresOn(day, months);
+        if (date >= end) continue;
+        if (!stamps) expiry = end;
+      } else if (!stamps || day.getTime() >= expiry) {
         stamps = 0;
-        cardExpiry = expiresOn(day, months);
+        expiry = expiresOn(day, months);
       }
     }
     stamps++;
   }
-  if (date >= cardExpiry) stamps = 0;
+  return { stamps: date >= expiry ? 0 : stamps, expiry, earns };
+}
+
+function stampReason(p: EnginePromotion, visits: readonly VisitDay[], date: number, serviceId: string) {
+  const { stamps, earns } = stampCount(p, visits, date);
   const n = p.conditionValue!;
   if (stamps >= n) return `Ya reunió ${stamps} sellos.`;
   if (p.stampsRewardOn === "completing" && stamps === n - 1 && earns(serviceId)) {
@@ -85,7 +91,11 @@ function reasonFor(p: EnginePromotion, appointment: PromotionAppointment, client
         return `Reservó con al menos ${n} ${n === 1 ? "hora" : "horas"} de anticipación.`;
       }
       return;
-    case "birthday": return birthdayReason(client?.birthday ?? null, date, n);
+    case "birthday": {
+      const window = birthdayWindow(client?.birthday ?? null, date, n);
+      if (window) return `Celebra su cumpleaños el ${birthdayLabel.format(window.celebration)}.`;
+      return;
+    }
     case "visits": return stampReason(p, visits, date, appointment.serviceId);
     case "first_visit": return visits.length === 0 ? "Es su primera visita." : undefined;
     case "win_back": {
@@ -110,6 +120,45 @@ function discount(p: EnginePromotion, price: number) {
   }
 }
 
+function visitDays(visitas: readonly ChargedVisit[]) {
+  return visitas
+    .map((v) => ({ ...v, day: new Date(toBogotaParts(v.chargedAt).date) }))
+    .sort((a, b) => a.chargedAt.getTime() - b.chargedAt.getTime());
+}
+
+const isoDay = (day: number) => new Date(day).toISOString().slice(0, 10);
+
+export function clientProgress(
+  ficha: PromotionClient | null, visitas: readonly ChargedVisit[],
+  promociones: readonly (PromotionBody & Pick<Promotion, "id" | "status" | "summary"> & { rewardSummary: string })[],
+  hoy: Date,
+): ClientPromotion[] {
+  if (!ficha?.hasConsent) return [];
+  const { date } = toBogotaParts(hoy);
+  const today = Date.parse(date);
+  const visits = visitDays(visitas);
+  const results: ClientPromotion[] = [];
+  for (const p of promociones) {
+    if (p.status !== "active" || (p.validFrom && date < p.validFrom) || (p.validTo && date > p.validTo)) continue;
+    const base = { promotionId: p.id, name: p.name, summary: p.summary };
+    const n = p.conditionValue!;
+    if (p.conditionKind === "visits") {
+      const { stamps, expiry } = stampCount(p, visits, today);
+      if (stamps) results.push({
+        ...base, kind: "stamps", stamps, needed: n, ready: stamps >= n,
+        stampsExpiryMode: p.stampsExpiryMode, expiresOn: Number.isFinite(expiry) ? isoDay(expiry) : null,
+      });
+    } else if (p.conditionKind === "birthday") {
+      const window = birthdayWindow(ficha.birthday, today, n, 30);
+      if (window) results.push({
+        ...base, kind: "birthday", rewardSummary: p.rewardSummary,
+        celebration: isoDay(window.celebration), from: isoDay(window.from), to: isoDay(window.to),
+      });
+    }
+  }
+  return results;
+}
+
 /** Las visitas recibidas son todas las ya cobradas antes de este cobro, incluso si la cita ya empezó. */
 export function promotionsFor(
   cita: PromotionAppointment, ficha: PromotionClient | null, visitas: readonly ChargedVisit[],
@@ -118,9 +167,7 @@ export function promotionsFor(
   const { date, minutes } = toBogotaParts(cita.start);
   const weekday = weekdayOf(date);
   const appointmentDay = Date.parse(date);
-  const previous = ficha?.hasConsent ? visitas
-    .map((v) => ({ ...v, day: new Date(toBogotaParts(v.chargedAt).date) }))
-    .sort((a, b) => a.chargedAt.getTime() - b.chargedAt.getTime()) : [];
+  const previous = ficha?.hasConsent ? visitDays(visitas) : [];
   const results: AppointmentPromotions = [];
   for (const p of promociones) {
     if (p.status !== "active") continue;

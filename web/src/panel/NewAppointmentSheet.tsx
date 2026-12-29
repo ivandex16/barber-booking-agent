@@ -8,10 +8,18 @@ import { clockLabelWithPeriod, dayNumber, minutesOf, monthLabel, todayInBogota }
 import { cop, duration, normalizePhone } from "../format";
 import { errorText } from "./AuthPages";
 import { ConsentCheckbox } from "./ConsentCheckbox";
-import { useClientByPhone, useCreateAppointment, usePanelSlots } from "./hooks";
+import { promotionHint } from "./clientPromotions";
+import { useClient, useClientByPhone, useMe, useCreateAppointment, usePanelSlots } from "./hooks";
 import { Button, Field, FormError, Segmented, Select, Sheet } from "./ui";
 
 type ClientMode = "contact" | "walkIn";
+
+function ClientHint({ slug, id }: { slug: string; id: string }) {
+  const { data, isFetching, isError } = useClient(slug, id);
+  if (!data || isFetching || isError) return null;
+  const hint = promotionHint(data.promotions, todayInBogota());
+  return hint && <span className="w-full font-medium text-text [overflow-wrap:anywhere]">{hint}</span>;
+}
 
 export function NewAppointmentSheet({
   slug,
@@ -45,6 +53,7 @@ export function NewAppointmentSheet({
   // El nombre sugerido vive solo en la ficha del número actual. Lo escrito a mano tiene prioridad.
   const clientName = typedName ?? client?.name ?? "";
   const showConsent = client !== undefined && !client?.hasConsent;
+  const enabled = useMe().data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
   const last = client?.lastVisit;
   const lastDate = last?.start.slice(0, 10);
   const [error, setError] = useState<string>();
@@ -120,6 +129,7 @@ export function NewAppointmentSheet({
                       target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
                       Ver ficha
                     </Link>
+                    {enabled && client.hasConsent && <ClientHint slug={slug} id={client.id} />}
                   </>
                 )}
               </div>

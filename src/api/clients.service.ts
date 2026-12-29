@@ -2,6 +2,7 @@
 import { toPanel, type Result } from "./booking.service";
 import type { ClientDetail, ClientSummary, NewClientBody, UpdateClientBody } from "./contract";
 import { clientAppointments, findClient, insertClient, searchClients, updateClient } from "./db";
+import { promocionesDeCliente } from "./promotions.service";
 import { formatBogota } from "./time";
 
 const fail = (code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT", message: string) => ({ ok: false as const, code, message });
@@ -18,6 +19,8 @@ export async function buscarClientes(shopId: string, q = ""): Promise<ClientSumm
 export async function detalleCliente(shopId: string, id: string, now = new Date()): Promise<Result<ClientDetail>> {
   const client = await findClient(shopId, id);
   if (!client) return missing();
+  const birthday = client.birthDay === null ? null : { day: client.birthDay, month: client.birthMonth! };
+  const promotions = await promocionesDeCliente(shopId, id, { hasConsent: !!client.consentAt, birthday }, now);
   const { upcoming, history } = await clientAppointments(shopId, id, now);
   return {
     ok: true,
@@ -25,7 +28,8 @@ export async function detalleCliente(shopId: string, id: string, now = new Date(
       id: client.id,
       name: client.name,
       phone: client.phone,
-      birthday: client.birthDay === null ? null : { day: client.birthDay, month: client.birthMonth! },
+      birthday,
+      promotions,
       consent: client.consentAt ? { at: client.consentAt.toISOString(), source: client.consentSource! } : null,
       createdAt: client.createdAt.toISOString(),
       visits: client.visits,
