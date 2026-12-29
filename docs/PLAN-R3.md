@@ -48,6 +48,14 @@ Claude revisa cada parte antes de pasar a la siguiente.
 - **Simulaciones.** MSW acepta `manualDiscount`, aplica las mismas reglas (dueño, interruptor, límites) y suma el resumen de resultados.
 - **Pruebas:** porcentaje y pesos, redondeo, límites (0, 101, más que el precio), motivo corto o largo, `promotionId` y `manualDiscount` juntos, empleado (403), interruptor apagado (409), otra barbería (404), anular un cobro con descuento puntual, sellos después de un cobro con descuento puntual y el resumen de resultados.
 
+#### Avance de Codex (29 dic 2026)
+
+- El cobro valida el rol de la sesión y el interruptor dentro de la transacción. La API y MSW calculan el descuento con el precio de la cita y devuelven el motivo recortado. El empleado puede verlo y sigue cobrando a precio completo o con promoción.
+- Con el interruptor apagado se devuelve 409 `DISCOUNTS_OFF`. Se acordó devolver 422 `INVALID_DISCOUNT` si el descuento supera el precio o queda por debajo de un peso, incluso si el servicio es gratis. La respuesta de resultados separa `manual` en la misma consulta y con los mismos días de Bogotá. El motor de sellos ya cuenta estas visitas sin reiniciar la tarjeta.
+- En Postgres local (`descuento_puntual_test`) se aplicó la 26 sobre la 25 con dos cobros, uno con promoción y otro sin ella. Se conservaron todas sus columnas anteriores y ambos motivos quedaron en `NULL`. Se probaron los tres controles de la migración, los límites del descuento y el motivo, permisos, aislamiento, sellos, medianoche y anulación.
+- Pasaron `npx tsc --noEmit`, `npm run build` y `npm test` (646 pruebas en 51 suites). Los 728 archivos de TypeScript de la raíz no incluyen React ni TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite. Se probaron en memoria el cobro, los rechazos, los resultados y la anulación de MSW. La cita simulada A011 muestra un descuento puntual de $3.750.
+- Pendientes la revisión de Claude, la migración de Neon `develop` con permiso y la parte 2 del panel.
+
 ### 2. Descuento puntual en el panel
 
 - **Hoja de cobro** (`AppointmentSheet.tsx`), solo para el dueño y con promociones encendidas:

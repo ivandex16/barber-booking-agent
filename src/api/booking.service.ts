@@ -5,6 +5,7 @@
 
 import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
+import { DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, type ChargeBody } from "./contract";
 import type { AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
@@ -42,6 +43,9 @@ export type ErrorCode =
   | "CONFLICT"
   | "ALREADY_CANCELLED"
   | "ALREADY_CHARGED"
+  | "FORBIDDEN"
+  | "INVALID_DISCOUNT"
+  | "DISCOUNTS_OFF"
   | "PROMOTION_UNAVAILABLE"
   | "NOT_CHARGED"
   | "NOT_STARTED"
@@ -397,18 +401,21 @@ async function guardarCita(
 type AppointmentAction =
   | { type: "cancel" }
   | { type: "no_show"; now: Date }
-  | { type: "charge"; now: Date; chargedBy: string; promotionId: string | null }
+  | { type: "charge"; now: Date; chargedBy: string; role: "owner" | "staff"; body: ChargeBody }
   | { type: "void" };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
 async function changeAppointment(shopId: string, id: string, action: AppointmentAction): Promise<Result<Appointment>> {
   return withShop<Result<Appointment>>(shopId, async (db) => {
+    if (action.type === "charge" && action.body.manualDiscount && action.role !== "owner") {
+      return fail("FORBIDDEN", "Solo el dueño puede dar un descuento puntual.");
+    }
     const a = await lockAppointment(db, shopId, id);
     if (!a) return fail("NOT_FOUND", `No existe la cita '${id}'.`);
     if (action.type === "void") {
       if (!a.chargedAt) return fail("NOT_CHARGED", "Esta cita no tiene un cobro.");
       await deleteCharge(db, shopId, id);
-      return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null } };
+      return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null, manualReason: null } };
     }
     if (a.status !== "booked") {
       return fail("ALREADY_CANCELLED", a.status === "no_show"
@@ -419,11 +426,20 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     }
     if (action.type === "charge") {
-      const offer = action.promotionId ? await promocionParaCobrar(db, shopId, a, action.promotionId) : null;
-      if (action.promotionId && !offer) {
+      const { promotionId, manualDiscount } = action.body;
+      let manual = null;
+      if (manualDiscount) {
+        const { rows } = await db.query("SELECT 1 FROM shops WHERE id = $1 AND promotions_enabled", [shopId]);
+        if (!rows.length) return fail("DISCOUNTS_OFF", DISCOUNTS_OFF_MESSAGE);
+        const discount = manualDiscountCOP(a.priceCOP, manualDiscount);
+        if (!discount.ok) return fail("INVALID_DISCOUNT", discount.message);
+        manual = { discountCOP: discount.amount, reason: manualDiscount.reason };
+      }
+      const offer = promotionId ? await promocionParaCobrar(db, shopId, a, promotionId) : null;
+      if (promotionId && !offer) {
         return fail("PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
       }
-      const charge = await insertCharge(db, shopId, a, action.chargedBy, offer);
+      const charge = await insertCharge(db, shopId, a, action.chargedBy, offer, manual);
       return { ok: true, data: { ...a, ...charge, chargedPromotionId: offer?.promotionId ?? null } };
     }
     const status = action.type === "cancel" ? "cancelled" : "no_show";
@@ -453,7 +469,7 @@ export function toPanel(a: Appointment): PanelAppointment {
     charge: a.chargedAt && a.totalCOP !== null && a.listPriceCOP !== null && a.discountCOP !== null ? {
       ...(a.offeredPromotionId && { usedOfferedPromotion: a.chargedPromotionId === a.offeredPromotionId }),
       totalCOP: a.totalCOP, chargedAt: formatBogota(a.chargedAt), listPriceCOP: a.listPriceCOP,
-      discountCOP: a.discountCOP, promotionSummary: a.promotionSummary,
+      discountCOP: a.discountCOP, promotionSummary: a.promotionSummary, manualReason: a.manualReason,
     } : null,
     clientId: a.clientId,
     id: a.id,
@@ -537,8 +553,10 @@ export function marcarNoVino(shopId: string, appointmentId: string, now = new Da
   return changeFromPanel(shopId, appointmentId, { type: "no_show", now });
 }
 
-export function cobrarCita(shopId: string, appointmentId: string, chargedBy: string, promotionId: string | null = null, now = new Date()) {
-  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, promotionId, now });
+export function cobrarCita(
+  shopId: string, appointmentId: string, chargedBy: string, role: "owner" | "staff", body: ChargeBody, now = new Date(),
+) {
+  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, role, body, now });
 }
 
 export function anularCobro(shopId: string, appointmentId: string) {

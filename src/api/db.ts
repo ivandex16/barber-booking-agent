@@ -81,6 +81,7 @@ export interface Appointment {
   listPriceCOP: number | null;
   discountCOP: number | null;
   promotionSummary: string | null;
+  manualReason: string | null;
   chargedPromotionId: string | null;
   offeredPromotionId: string | null;
   offeredSummary: string | null;
@@ -276,7 +277,7 @@ const APPOINTMENT_SELECT = `
          a.offered_promotion_id AS "offeredPromotionId", a.offered_promotion_summary AS "offeredSummary",
          a.offered_discount_cop AS "offeredDiscountCOP", ch.promotion_id AS "chargedPromotionId",
          ch.list_price_cop AS "listPriceCOP", ch.discount_cop AS "discountCOP", ch.promotion_summary AS "promotionSummary",
-         ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
+         ch.manual_reason AS "manualReason", ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
          a.status
   FROM %SOURCE% a
   LEFT JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
@@ -796,16 +797,21 @@ export async function setAppointmentStatus(db: Db, shopId: string, id: string, s
 
 export async function insertCharge(
   db: Db, shopId: string, appointment: Appointment, chargedBy: string,
-  offer: { promotionId: string; discountCOP: number; totalCOP: number; summary: string } | null,
+  offer: { promotionId: string; discountCOP: number; summary: string } | null,
+  manual: { discountCOP: number; reason: string } | null,
 ) {
-  const { rows } = await db.query<{ chargedAt: Date; listPriceCOP: number; discountCOP: number; totalCOP: number; promotionSummary: string | null }>(
+  const discountCOP = manual?.discountCOP ?? offer?.discountCOP ?? 0;
+  const { rows } = await db.query<{
+    chargedAt: Date; listPriceCOP: number; discountCOP: number; totalCOP: number;
+    promotionSummary: string | null; manualReason: string | null;
+  }>(
     `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
-                                     discount_cop, promotion_id, promotion_summary)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                                     discount_cop, promotion_id, promotion_summary, manual_reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING charged_at AS "chargedAt", list_price_cop AS "listPriceCOP", discount_cop AS "discountCOP",
-               total_cop AS "totalCOP", promotion_summary AS "promotionSummary"`,
-    [shopId, appointment.id, appointment.priceCOP, offer?.totalCOP ?? appointment.priceCOP, chargedBy,
-      offer?.discountCOP ?? 0, offer?.promotionId ?? null, offer?.summary ?? null],
+               total_cop AS "totalCOP", promotion_summary AS "promotionSummary", manual_reason AS "manualReason"`,
+    [shopId, appointment.id, appointment.priceCOP, appointment.priceCOP - discountCOP, chargedBy,
+      discountCOP, offer?.promotionId ?? null, offer?.summary ?? null, manual?.reason ?? null],
   );
   const row = rows[0];
   if (!row) throw new Error('No se pudo registrar el cobro.');

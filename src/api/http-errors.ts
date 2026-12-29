@@ -20,6 +20,9 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 404;
     case "INVALID_INPUT":
       return 400;
+    case "FORBIDDEN":
+      return 403;
+    case "INVALID_DISCOUNT":
     case "OUTSIDE_HOURS":
       return 422;
     case "IN_PAST":
@@ -28,6 +31,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 422;
     case "CONFLICT":
       return 409;
+    case "DISCOUNTS_OFF":
     case "PROMOTION_UNAVAILABLE":
     case "ALREADY_CHARGED":
     case "ALREADY_CANCELLED":

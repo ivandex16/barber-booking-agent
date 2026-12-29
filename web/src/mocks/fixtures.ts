@@ -4,6 +4,7 @@
 import { ClientDetail, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
+export const mockMember: { role: "owner" | "staff" } = { role: "owner" };
 export const promotionSettings = { enabled: true };
 
 const today = todayInBogota();
@@ -13,7 +14,7 @@ export const mockContact = { clientId: crypto.randomUUID(), clientName: "José P
 const cut = { barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000 };
 
 const discountedCut = { listPriceCOP: cut.priceCOP, discountCOP: 5000, totalCOP: 20000,
-  promotionSummary: "20 % de descuento en Corte." };
+  promotionSummary: "20 % de descuento en Corte.", manualReason: null };
 
 // A media mañana se ven los cinco estados en la primera columna, incluidos turnos de 10 y 20 minutos.
 function shortSlot(id: string, start: number, duration: number, state: "booked" | "charged" | "no_show" | "cancelled", name?: string) {
@@ -27,12 +28,18 @@ function shortSlot(id: string, start: number, duration: number, state: "booked" 
     ...(name ? { clientId: null, clientName: name, clientPhone: null } : mockContact),
     status: state === "charged" || (state === "no_show" && !finished) ? "booked" : state,
     charge: state === "charged" && finished ? {
-      listPriceCOP: priceCOP, discountCOP: 0, promotionSummary: null, totalCOP: priceCOP, chargedAt: end,
+      listPriceCOP: priceCOP, discountCOP: 0, promotionSummary: null, manualReason: null, totalCOP: priceCOP, chargedAt: end,
     } : null,
   };
 }
 
 export const mockAppointments = PanelAppointment.array().parse([
+  {
+    ...cut, id: "A011", status: "booked", clientId: null, clientName: "Ana", clientPhone: null, offered: null,
+    start: bogotaDateTime(yesterday, 720), end: bogotaDateTime(yesterday, 750),
+    charge: { listPriceCOP: cut.priceCOP, totalCOP: 21250, discountCOP: 3750, promotionSummary: null,
+      manualReason: "Cliente frecuente", chargedAt: bogotaDateTime(yesterday, 750) },
+  },
   shortSlot("A003", 540, 20, "charged"),
   shortSlot("A004", 560, 10, "charged", "Nico"),
   shortSlot("A005", 570, 20, "booked"),
@@ -44,7 +51,7 @@ export const mockAppointments = PanelAppointment.array().parse([
     ...mockContact, ...cut, id: "A010", status: "booked",
     start: bogotaDateTime(yesterday, 660), end: bogotaDateTime(yesterday, 690),
     offered: { summary: discountedCut.promotionSummary, discountCOP: 5000 },
-    charge: { listPriceCOP: cut.priceCOP, totalCOP: cut.priceCOP, discountCOP: 0, promotionSummary: null,
+    charge: { listPriceCOP: cut.priceCOP, totalCOP: cut.priceCOP, discountCOP: 0, promotionSummary: null, manualReason: null,
       chargedAt: bogotaDateTime(yesterday, 690), usedOfferedPromotion: false },
   },
   {
@@ -88,7 +95,7 @@ for (const [index, count] of [2, 6].entries()) {
       ...cut, id: "A" + (100 + index * 10 + i), clientId: client.id, clientName: client.name, clientPhone: client.phone,
       status: "booked", start: bogotaDateTime(date, 600), end, offered: null,
       charge: i === count - 1 ? { ...discountedCut, chargedAt: end }
-        : { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, chargedAt: end },
+        : { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, manualReason: null, chargedAt: end },
     }));
   }
 }

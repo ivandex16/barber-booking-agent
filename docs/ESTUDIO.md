@@ -1497,3 +1497,15 @@ Si la web le muestra al cliente «Corte · $20.000», eso es una promesa. Pero l
 El precio nunca viene del navegador. La web solo manda barbero, servicio y hora, y el esquema rechaza cualquier campo de precio o promoción. El servidor vuelve a calcular la oferta dentro de la misma transacción de la reserva. Para entonces ya conoce la ficha por el teléfono, así que puede revisar el tope por cliente, algo que la lista pública de horas no sabe. Si cambia algo, la confirmación muestra lo que quedó guardado.
 
 Al cobrar, la oferta guardada compite con las de hoy y gana el mayor descuento; nunca se suman (`withBookingOffer`). Es una función pura, igual que el resto del motor, así que los casos raros se prueban sin base de datos.
+
+## 74. Validar lo mismo en la API y en la base
+
+Hecha por Codex y revisada por Claude.
+
+El descuento puntual tiene reglas en dos capas. La API (Zod) da mensajes claros: «El motivo debe tener entre 3 y 120 caracteres». La base (`CHECK`) es la última defensa: aunque alguien llegue por otro camino, no puede guardar un motivo junto a una promoción, ni un motivo sin descuento.
+
+Las dos capas tienen que contar igual. JavaScript mide el texto en unidades UTF-16, y un emoji ocupa dos. Postgres, con `char_length`, cuenta caracteres, y el emoji es uno. Con `min(3)` de Zod, «a😀» pasaba la API y luego la base lo rechazaba con un error poco claro. La solución fue una expresión regular con la bandera `u`, que cuenta por caracteres como Postgres, y que además excluye el carácter nulo, que un `TEXT` de Postgres no admite.
+
+Algo parecido pasó con el monto: un porcentaje pequeño sobre un precio bajo, o cualquier porcentaje sobre un servicio gratis, se redondea a $0, y la base exige un descuento mayor que cero. La API lo detecta antes y responde 422 con un mensaje, en lugar de dejar que falle el `CHECK`.
+
+Regla práctica: cada `CHECK` de la base debería tener su validación equivalente en la API, con el mismo criterio, para que el usuario vea un mensaje y no un error interno.

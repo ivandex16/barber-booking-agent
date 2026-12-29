@@ -67,6 +67,133 @@ describe("promociones para una cita", () => {
 
   const payment = (id: string) => `/panel/api/shops/filo/appointments/${id}/charge`;
 
+  const emptyManual = { uses: 0, discountCOP: 0, totalCOP: 0 };
+
+  describe("descuento puntual", () => {
+    const percent = { kind: "percent", value: 15, reason: "  Cliente frecuente  " };
+    const amount = { kind: "amount", value: 5000, reason: "Cortesía" };
+    const post = (id: string, manualDiscount: object, agent = owner) => agent.post(payment(id)).send({ manualDiscount });
+    const saved = () => withShop(shopId, (db) => db.query(
+      "SELECT appointment_id, promotion_id, manual_reason FROM appointment_charges WHERE shop_id = $1", [shopId],
+    ));
+    async function priced(day: number, price: number) {
+      const id = await book(day);
+      await withShop(shopId, (db) => db.query(
+        "UPDATE appointments SET price_cop = $3 WHERE shop_id = $1 AND id = $2", [shopId, id, price],
+      ));
+      return id;
+    }
+
+    test("calcula pesos y porcentajes al peso inferior, recorta el motivo y permite el 100 %", async () => {
+      await enable();
+      const id = await priced(10, 25000);
+      const paid = PanelAppointment.parse((await post(id, percent).expect(201)).body);
+      expect(paid.charge).toMatchObject({
+        listPriceCOP: 25000, discountCOP: 3750, totalCOP: 21250, manualReason: "Cliente frecuente", promotionSummary: null,
+      });
+      expect((await saved()).rows).toEqual([{ appointment_id: id, promotion_id: null, manual_reason: "Cliente frecuente" }]);
+      expect((await post(id, amount).expect(409)).body.error).toBe("ALREADY_CHARGED");
+      const staff = await member(shopId, "staff");
+      const agenda = await staff.get("/panel/api/shops/filo/agenda?from=2026-01-10&to=2026-01-10").expect(200);
+      expect(AgendaResponse.parse(agenda.body).appointments[0]?.charge).toEqual(paid.charge);
+      expect((await post(await priced(11, 25006), percent).expect(201)).body.charge)
+        .toMatchObject({ discountCOP: 3750, totalCOP: 21256 });
+      expect((await post(await priced(12, 25000), amount).expect(201)).body.charge)
+        .toMatchObject({ discountCOP: 5000, totalCOP: 20000, manualReason: amount.reason });
+      expect((await post(await priced(13, 25000), { ...percent, value: 100 }).expect(201)).body.charge)
+        .toMatchObject({ discountCOP: 25000, totalCOP: 0 });
+    });
+
+    test("rechaza valores y motivos inválidos, datos calculados por el panel y descuentos combinados", async () => {
+      await enable();
+      const id = await book(10);
+      for (const invalid of [
+        { ...percent, value: 0 }, { ...percent, value: 101 }, { ...amount, value: 0 }, { ...amount, value: 1.5 },
+        { ...percent, reason: "a\u{1F600}" }, { ...amount, reason: "abc\u0000" },
+        { ...percent, reason: " ab " }, { ...amount, reason: "x".repeat(121) }, { ...amount, totalCOP: 0 },
+      ]) await post(id, invalid).expect(400);
+      await owner.post(payment(id)).send({ promotionId: randomUUID(), manualDiscount: amount }).expect(400);
+      expect((await saved()).rows).toEqual([]);
+    });
+
+    test.each([
+      [25000, { ...amount, value: 25001 }, "precio"],
+      [0, percent, "un peso"],
+      [6, percent, "un peso"],
+    ] as const)("rechaza un descuento fuera de rango para un precio de %i", async (price, discount, message) => {
+      await enable();
+      const response = await post(await priced(10, price), discount).expect(422);
+      expect(response.body).toEqual({ error: "INVALID_DISCOUNT", message: expect.stringContaining(message) });
+      expect((await saved()).rows).toEqual([]);
+    });
+
+    test("respeta el interruptor, el rol de la sesión y la barbería", async () => {
+      const id = await book(10);
+      expect((await post(id, amount).expect(409)).body).toEqual({
+        error: "DISCOUNTS_OFF", message: "Las promociones están apagadas. Cobra sin descuento o enciéndelas en Ajustes.",
+      });
+      await enable();
+      const staff = await member(shopId, "staff");
+      await staff.post(payment(id)).send({ role: "owner", manualDiscount: amount }).expect(400);
+      expect((await post(id, amount, staff).expect(403)).body.error).toBe("FORBIDDEN");
+      const other = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
+      await (await member(other, "owner")).post(payment(id).replace("/filo/", "/norte/")).send({ manualDiscount: amount }).expect(404);
+      expect((await saved()).rows).toEqual([]);
+      await staff.post(payment(id)).expect(201);
+    });
+
+    test("suma una visita y un sello sin reiniciar la tarjeta", async () => {
+      await enable();
+      const p = await create({ ...calendar, conditionKind: "visits", conditionValue: 2, stampServiceIds: ["corte"] });
+      const first = await book(10);
+      const second = await book(11);
+      await consent();
+      await owner.post(payment(first)).expect(201);
+      const paid = PanelAppointment.parse((await post(second, amount).expect(201)).body);
+      const detail = await owner.get("/panel/api/shops/filo/clients/" + paid.clientId).expect(200);
+      expect(ClientDetail.parse(detail.body)).toMatchObject({
+        visits: 2, promotions: [{ promotionId: p.id, ready: true, stamps: 2 }],
+      });
+    });
+
+    test("suma solo los cobros puntuales del día de Bogotá y los quita al anular", async () => {
+      await enable();
+      const range = { from: "2026-01-20", to: "2026-01-20" };
+      const results = async () => PromotionResultsResponse.parse((await owner.get(base + "/results").query(range).expect(200)).body);
+      const times = ["2026-01-20T04:59:59Z", "2026-01-20T05:00:00Z", "2026-01-21T04:59:59Z", "2026-01-21T05:00:00Z"];
+      const ids: string[] = [];
+      for (const [i, time] of times.entries()) {
+        const id = await priced(10 + i, 25000);
+        ids.push(id);
+        await post(id, i === 1 ? percent : amount).expect(201);
+        await withShop(shopId, (db) => db.query(
+          "UPDATE appointment_charges SET charged_at = $3 WHERE shop_id = $1 AND appointment_id = $2", [shopId, id, time],
+        ));
+      }
+      expect(await results()).toEqual({ ...range, results: [], manual: { uses: 2, discountCOP: 8750, totalCOP: 41250 } });
+      const other = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
+      await (await member(other, "owner")).get(otherBase + "/results").query(range).expect(200, { ...range, results: [], manual: emptyManual });
+      for (const id of ids.slice(1, 3)) {
+        expect((await owner.delete(payment(id)).expect(200)).body.charge).toBeNull();
+      }
+      expect((await saved()).rows.map((row) => row.appointment_id).sort()).toEqual([ids[0], ids[3]]);
+      expect((await results()).manual).toEqual(emptyManual);
+    });
+
+    test("la base rechaza motivo con promoción, sin descuento o demasiado corto", async () => {
+      const p = await create(calendar);
+      const id = await priced(10, 25000);
+      for (const [promotion, discount, reason] of [[p.id, 500, "Prueba"], [null, 0, "Prueba"], [null, 500, "ab"]]) {
+        await expect(withShop(shopId, (db) => db.query(
+          `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
+             promotion_id, promotion_summary, discount_cop, manual_reason)
+           VALUES ($1, $2, 25000, 25000 - $4, gen_random_uuid(), $3, CASE WHEN $3::uuid IS NOT NULL THEN 'Prueba' END, $4, $5)`,
+          [shopId, id, promotion, discount, reason],
+        ))).rejects.toMatchObject({ code: "23514" });
+      }
+    });
+  });
+
   describe("resultados por promoción", () => {
     const range = { from: "2026-01-20", to: "2026-01-20" };
     const results = async () => PromotionResultsResponse.parse((await owner.get(base + "/results").query(range).expect(200)).body);
@@ -100,7 +227,7 @@ describe("promociones para una cita", () => {
         { promotionId: other.id, uses: 1, discountCOP: b.discountCOP, totalCOP: b.totalCOP, newClients: 0 },
       ];
       const before = await results();
-      expect(before).toEqual({ ...range, results: expect.arrayContaining(expected) });
+      expect(before).toEqual({ ...range, manual: emptyManual, results: expect.arrayContaining(expected) });
       expect(before.results).toHaveLength(2);
       await owner.put(`${base}/${p.id}`).send({ ...form, ...calendar, rewardValue: 40 }).expect(200);
       expect((await results()).results).toEqual(expect.arrayContaining(expected));
@@ -110,7 +237,7 @@ describe("promociones para una cita", () => {
         { ...expected[1], newClients: 1 },
       ]));
       const shop = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
-      await (await member(shop, "owner")).get(otherBase + "/results").query(range).expect(200, { ...range, results: [] });
+      await (await member(shop, "owner")).get(otherBase + "/results").query(range).expect(200, { ...range, results: [], manual: emptyManual });
     });
 
     test("solo el dueño puede consultar entre 1 y 92 días incluidos", async () => {
@@ -131,7 +258,7 @@ describe("promociones para una cita", () => {
       const post = owner.post(payment(await book(10 + index)));
       if (body) post.send(body);
       const a = PanelAppointment.parse((await post.expect(201)).body);
-      expect(a.charge).toMatchObject({ totalCOP: a.priceCOP, listPriceCOP: a.priceCOP, discountCOP: 0, promotionSummary: null });
+      expect(a.charge).toMatchObject({ totalCOP: a.priceCOP, listPriceCOP: a.priceCOP, discountCOP: 0, promotionSummary: null, manualReason: null });
     }
   });
 

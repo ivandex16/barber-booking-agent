@@ -208,10 +208,10 @@ export function promocionesDeCliente(shopId: string, clientId: string, client: P
 export function resultadosPromociones(shopId: string, range: PromotionResultsQuery): Promise<PromotionResultsResponse> {
   return withShop(shopId, async (db) => {
     // Buscar cobros anteriores incluso sin promoción o fuera del periodo. El id desempata horas idénticas.
-    const { rows } = await db.query<PromotionResultsResponse["results"][number]>(
+    const { rows } = await db.query<PromotionResultsResponse["manual"] & { promotionId: string | null; newClients: number }>(
       `SELECT ch.promotion_id AS "promotionId", count(*)::int AS uses,
               sum(ch.discount_cop)::float8 AS "discountCOP", sum(ch.total_cop)::float8 AS "totalCOP",
-              count(*) FILTER (WHERE a.client_id IS NOT NULL AND NOT EXISTS (
+              count(*) FILTER (WHERE ch.promotion_id IS NOT NULL AND a.client_id IS NOT NULL AND NOT EXISTS (
                 SELECT 1 FROM appointments prev
                 JOIN appointment_charges c ON c.shop_id = prev.shop_id AND c.appointment_id = prev.id
                 WHERE prev.shop_id = $1 AND prev.client_id = a.client_id
@@ -219,13 +219,19 @@ export function resultadosPromociones(shopId: string, range: PromotionResultsQue
               ))::int AS "newClients"
        FROM appointment_charges ch
        JOIN appointments a ON a.shop_id = ch.shop_id AND a.id = ch.appointment_id
-       WHERE ch.shop_id = $1 AND ch.promotion_id IS NOT NULL
+       WHERE ch.shop_id = $1 AND (ch.promotion_id IS NOT NULL OR ch.manual_reason IS NOT NULL)
          AND ch.charged_at >= $2::date::timestamp AT TIME ZONE 'America/Bogota'
          AND ch.charged_at < ($3::date + 1)::timestamp AT TIME ZONE 'America/Bogota'
        GROUP BY ch.promotion_id`,
       [shopId, range.from, range.to],
     );
-    return { ...range, results: rows };
+    const results: PromotionResultsResponse["results"] = [];
+    let manual = { uses: 0, discountCOP: 0, totalCOP: 0 };
+    for (const { promotionId, newClients, ...amounts } of rows) {
+      if (promotionId === null) manual = amounts;
+      else results.push({ promotionId, newClients, ...amounts });
+    }
+    return { ...range, results, manual };
   });
 }
 

@@ -1522,6 +1522,26 @@ Hecha por Codex y revisada por Claude. Requiere la migración 25.
 - **Sin hallazgos altos ni medios.** El navegador no decide el precio: el cuerpo de la reserva rechaza precio, promoción y descuento, y el servidor calcula la oferta. Las consultas van con `withShop` y `shop_id`, y la promoción guardada tiene llave foránea con la barbería. Hay prueba de que otra barbería no recibe ofertas.
 - **Bajo, aceptado.** La web pública muestra el nombre y el monto de las promociones de calendario. Es lo buscado: el cliente las ve antes de reservar. Las personales nunca salen.
 
+## 2026-12-29 · R3, parte 1. Descuento puntual en la API (rama `feat/r3-descuento-api`)
+
+Hecha por Codex y revisada por Claude. Requiere la migración 26.
+
+- La migración 26 agrega a `appointment_charges` el motivo del descuento puntual (`manual_reason`, de 3 a 120 caracteres). La base impide que un cobro tenga motivo y promoción a la vez, o motivo sin descuento. Aplicada y registrada en Neon `develop` el 29 dic 2026, con respaldo previo (`develop-respaldo-antes-26`); los 2 cobros siguen iguales, con el motivo vacío.
+- `POST …/charge` acepta `manualDiscount: { kind: "percent" | "amount", value, reason }`. Solo el dueño (D1): el rol sale de la sesión y un empleado recibe 403 sin que se toque la cita. Con las promociones apagadas, 409 `DISCOUNTS_OFF`. Con promoción y descuento puntual juntos, 400.
+- El servidor calcula el monto con el precio guardado en la cita, con el porcentaje redondeado hacia abajo al peso. Si queda por debajo de un peso (incluido un servicio gratis) o supera el precio, 422 `INVALID_DISCOUNT` (acordado con Codex durante la parte).
+- El motivo se cuenta igual que en Postgres (un emoji es un carácter) y no admite el carácter nulo.
+- El total del cobro se calcula siempre como precio menos descuento, igual que exige la base.
+- `PanelAppointment.charge.manualReason` devuelve el motivo. `GET …/promotions/results` suma `manual: { uses, discountCOP, totalCOP }` en la misma consulta, sin clientes nuevos.
+- Un cobro con descuento puntual suma sello y no reinicia la tarjeta: el motor ya lo trataba así.
+- Las simulaciones siguen las mismas reglas, tienen un rol simulado y la cita A011, cobrada con 15 % y el motivo «Cliente frecuente».
+- Pasaron `npx tsc --noEmit`, `npm run build` y 646 pruebas en 51 suites, en la base de Codex y en la de Claude (`revision_puntual_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Sin capturas: esta parte no cambia pantallas.
+
+### Revisión de seguridad (parte 1 de R3)
+
+- **Sin hallazgos altos ni medios.** El servidor no confía en el monto: recibe tipo, valor y motivo, y calcula. El rol viene de `shop_members`, no del cuerpo. Las consultas van con `withShop` y `shop_id`, y otra barbería recibe 404 (con prueba).
+- **Bajo, aceptado.** El interruptor se lee sin bloqueo dentro del cobro. Si el dueño lo apaga en el mismo instante en que cobra, ese cobro podría salir con descuento puntual. Es casi imposible y lo da el propio dueño.
+- **Bajo, para la parte 2.** El motivo es texto libre. El panel debe recordar no escribir datos personales del cliente (D4).
+
 ## Pendientes técnicos (deuda)
 
 

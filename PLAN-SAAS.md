@@ -178,3 +178,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 8](docs/PLAN-R2.md) · 29 dic 2026. En la lista de promociones, el dueño ve por periodo (este mes, mes pasado o 90 días) cuántas veces se usó cada promoción, cuánto se descontó, cuánto se cobró y cuántos clientes nuevos trajo. Sin migración. Hecha por Codex y revisada por Claude.
 
 [R2, parte 9](docs/PLAN-R2.md) · 29 dic 2026. La web de reservas muestra las horas con descuento y el precio final con el anterior tachado. Lo que se muestra al reservar queda guardado y se respeta al cobrar. Requiere la migración 25, ya aplicada en Neon `develop`. Hecha por Codex y revisada por Claude.
+
+[R3, parte 1](docs/PLAN-R3.md) · 29 dic 2026. La API acepta un descuento puntual al cobrar, en porcentaje o pesos y con motivo. Solo lo da el dueño y nunca se suma con una promoción. Los resultados muestran cuánto se dio a mano. Requiere la migración 26, ya aplicada en Neon `develop`. La pantalla es la parte 2. Hecha por Codex y revisada por Claude.

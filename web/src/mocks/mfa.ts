@@ -8,7 +8,7 @@
 //   cualquier código FAKE-CODE-AAAA … FAKE-CODE-AAAJ = de recuperación
 
 import { delay, http, HttpResponse } from "msw";
-import { promotionSettings } from "./fixtures";
+import { mockMember, promotionSettings } from "./fixtures";
 
 const FAKE_PASSWORD = "clave-de-prueba";
 const FAKE_SECRET = "SIMULADOSIMULADOSIMULADOSIMULADO";
@@ -19,7 +19,7 @@ const me = (email: string) => ({
   id: "00000000-0000-4000-8000-000000000001",
   name: "Dueño de prueba",
   email,
-  shops: [{ id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: "owner", setupDone: true, promotionsEnabled: promotionSettings.enabled }],
+  shops: [{ id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: mockMember.role, setupDone: true, promotionsEnabled: promotionSettings.enabled }],
 });
 
 let session: string | null = null;
