@@ -401,7 +401,10 @@ export function useSavePromotion(slug: string, id?: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: PromotionBody) => id ? panelApi.updatePromotion(slug, id, body) : panelApi.createPromotion(slug, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+      qc.invalidateQueries({ queryKey: ["client", slug] }),
+    ]),
     meta: { success: "Promoción guardada", error: "No pudimos guardar la promoción" },
   });
 }
@@ -410,7 +413,10 @@ export function useSetPromotionStatus(slug: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: Pick<Promotion, "id" | "status">) => panelApi.setPromotionStatus(slug, id, status),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+      qc.invalidateQueries({ queryKey: ["client", slug] }),
+    ]),
     meta: { success: "Estado de la promoción actualizado", error: "No pudimos cambiar el estado" },
   });
 }
@@ -421,6 +427,7 @@ export function useSetPromotionsEnabled(slug: string) {
     mutationFn: (enabled: boolean) => panelApi.setPromotionsEnabled(slug, enabled),
     onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: ["me"] }),
+      qc.invalidateQueries({ queryKey: ["client", slug] }),
       qc.invalidateQueries({ queryKey: ["promotions", slug] }),
     ]),
     meta: {

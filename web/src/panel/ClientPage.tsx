@@ -4,9 +4,10 @@ import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Cake, ClipboardCheck, Pencil } from "lucide-react";
 import type { ClientDetail, PanelAppointment } from "@contract";
 import { ApiError } from "../api/client";
-import { clockLabelWithPeriod, minutesOf, TIME_ZONE } from "../dates";
+import { clockLabelWithPeriod, minutesOf, TIME_ZONE, todayInBogota } from "../dates";
 import { cop, phoneLabel, visitsLabel } from "../format";
 import { errorText } from "./AuthPages";
+import { promotionLine } from "./clientPromotions";
 import { ClientSheet } from "./ClientSheet";
 import { useClient } from "./hooks";
 import { PageBody, PanelFrame } from "./PanelFrame";
@@ -79,7 +80,7 @@ function Appointments({ title, items, empty }: { title: string; items: PanelAppo
   );
 }
 
-function ClientProfile({ slug, id }: { slug: string; id: string }) {
+function ClientProfile({ slug, id, enabled }: { slug: string; id: string; enabled: boolean }) {
   const [editing, setEditing] = useState(false);
   const { data: client, error, isPending } = useClient(slug, id);
   if (isPending) return <><Skeleton className="h-20" /><Skeleton className="h-44" /><Skeleton className="h-60" /></>;
@@ -91,6 +92,7 @@ function ClientProfile({ slug, id }: { slug: string; id: string }) {
     );
   }
   if (error) return <FormError message={errorText(error)} />;
+  const today = todayInBogota();
 
   return (
     <>
@@ -124,6 +126,14 @@ function ClientProfile({ slug, id }: { slug: string; id: string }) {
       </header>
       {editing && <ClientSheet slug={slug} client={client} onClose={() => setEditing(false)} />}
       <ClientData client={client} />
+      {enabled && client.promotions.length > 0 && (
+        <Card>
+          <h2 className="mb-3 text-lg font-semibold">Promociones</h2>
+          <ul className="grid gap-2 text-sm [overflow-wrap:anywhere]">
+            {client.promotions.map((p) => <li key={p.promotionId}>{promotionLine(p, client.promotions, today)}</li>)}
+          </ul>
+        </Card>
+      )}
       <Appointments title="Próximas citas" items={client.upcoming} empty="Sin citas próximas" />
       <Appointments title="Historial" items={client.history} empty="Sin citas anteriores" />
     </>
@@ -134,7 +144,7 @@ export function ClientPage() {
   const { slug, clientId } = useParams({ from: "/panel/$slug/clientes/$clientId" });
   return (
     <PanelFrame slug={slug} section="clientes">
-      {() => <PageBody><ClientProfile key={clientId} slug={slug} id={clientId} /></PageBody>}
+      {({ shop }) => <PageBody><ClientProfile enabled={shop.promotionsEnabled} key={clientId} slug={slug} id={clientId} /></PageBody>}
     </PanelFrame>
   );
 }

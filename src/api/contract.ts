@@ -297,11 +297,25 @@ export const ClientSummary = ClientBase.extend({
 });
 export type ClientSummary = z.infer<typeof ClientSummary>;
 
+const ClientPromotionBase = z.object({ promotionId: z.uuid(), name: z.string(), summary: z.string() });
+export const ClientPromotion = z.discriminatedUnion("kind", [
+  ClientPromotionBase.extend({
+    kind: z.literal("stamps"), stamps: z.int().positive(), needed: z.int().min(2), ready: z.boolean(),
+    stampsExpiryMode: z.enum(["each", "card"]), expiresOn: z.iso.date().nullable(),
+  }),
+  ClientPromotionBase.extend({
+    kind: z.literal("birthday"), rewardSummary: z.string(),
+    celebration: z.iso.date(), from: z.iso.date(), to: z.iso.date(),
+  }),
+]);
+export type ClientPromotion = z.infer<typeof ClientPromotion>;
+
 export const ClientDetail = ClientBase.extend({
   birthday: Birthday.nullable(),
   consent: ClientConsent,
   createdAt: z.iso.datetime({ offset: true }),
   upcoming: z.array(PanelAppointment),
+  promotions: z.array(ClientPromotion),
   history: z.array(PanelAppointment).max(50),
 });
 export type ClientDetail = z.infer<typeof ClientDetail>;
@@ -783,13 +797,28 @@ function promotionDates(from?: string | null, to?: string | null) {
   return from ? `desde el ${date(from)}` : to ? `hasta el ${date(to)}` : "";
 }
 
+const promotionList = (ids: string[], labels: Record<string, string>) =>
+  promoList.format(ids.map((id) => Object.hasOwn(labels, id) ? labels[id]! : id));
+
+export function promotionRewardSummary(
+  b: z.input<typeof PromotionBody>, serviceNames: Record<string, string>, short = true,
+): string {
+  const services = b.serviceIds ? promotionList(b.serviceIds, serviceNames) : "cualquier servicio";
+  const pesos = promoMoney.format(b.rewardValue ?? 0).replace(/\s/g, "");
+  const scope = short && !b.serviceIds ? "" : ` en ${services}`;
+  return {
+    percent: `${b.rewardValue} % de descuento${scope}`,
+    amount: `${pesos} de descuento${scope}`,
+    fixed_price: `${services} a ${pesos}`,
+    free: `${services} gratis`,
+  }[b.rewardKind];
+}
+
 /** Misma frase en la vista previa y en la API. Los nombres se resuelven al leer la promoción. */
 export function promotionSummary(
   b: z.input<typeof PromotionBody>,
   names: { services: Record<string, string>; barbers: Record<string, string> },
 ): string {
-  const list = (ids: string[], labels: Record<string, string>) =>
-    promoList.format(ids.map((id) => Object.hasOwn(labels, id) ? labels[id]! : id));
   const days = b.weekdays ? promotionDays(b.weekdays) : "";
   const n = b.conditionValue;
   const condition = {
@@ -800,16 +829,9 @@ export function promotionSummary(
     win_back: `si no viene hace ${n} días`,
     advance: `si reserva con ${n} ${n === 1 ? "hora" : "horas"} de anticipación`,
   }[b.conditionKind];
-  const services = b.serviceIds ? list(b.serviceIds, names.services) : "cualquier servicio";
-  const pesos = promoMoney.format(b.rewardValue ?? 0).replace(/\s/g, "");
-  const reward = {
-    percent: `${b.rewardValue} % de descuento en ${services}`,
-    amount: `${pesos} de descuento en ${services}`,
-    fixed_price: `${services} a ${pesos}`,
-    free: `${services} gratis`,
-  }[b.rewardKind];
+  const reward = promotionRewardSummary(b, names.services, false);
   const parts = [condition, reward];
-  if (b.barberIds) parts.push(`con ${list(b.barberIds, names.barbers)}`);
+  if (b.barberIds) parts.push(`con ${promotionList(b.barberIds, names.barbers)}`);
   if (days && b.conditionKind !== "always") parts.push(days);
   if (b.startMin != null && b.endMin != null) parts.push(`de ${promotionTime(b.startMin)} a ${promotionTime(b.endMin)}`);
   parts.push(promotionDates(b.validFrom, b.validTo));

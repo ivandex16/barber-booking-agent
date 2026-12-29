@@ -1470,6 +1470,25 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - **Medio, corregido en la revisión.** Doble canje de sellos o «Primera visita» en citas seguidas del mismo cliente (ver arriba). Una prueba cubre cada caso.
 - **Bajo.** El registro de acciones guarda el cobro con el id de la cita, pero no qué promoción se aplicó. El dato sí queda en el cobro, junto a quién cobró. Se deja así.
 
+## 2026-12-29 · R2, parte 7. Avance del cliente en su ficha (rama `feat/r2-avance-ficha`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- `ClientDetail` suma `promotions`: por cada promoción activa de sellos, cuántos lleva, cuántos necesita, si ya puede canjear y cuándo vence el sello más antiguo o la tarjeta. Por cada promoción de cumpleaños, la fecha y la ventana, si está en curso o empieza en los próximos 30 días.
+- El motor tiene una función pura nueva, `clientProgress`. Comparte con el cobro el conteo de sellos, la ventana de cumpleaños y la consulta de visitas, así que la ficha y el cobro siempre dan el mismo número.
+- Sin autorización o con el interruptor apagado, la lista viene vacía y no se leen los cobros. Las visitas y el historial de R1 no cambian.
+- La ficha tiene una sección «Promociones» con una línea por promoción. En «Nueva cita», al reconocer un cliente autorizado, aparece el dato más útil: premio listo, cumpleaños en curso o sellos.
+- `promotionRewardSummary` sale de `promotionSummary` para dar el premio en corto. La frase completa no cambia.
+- Las simulaciones tienen tres fichas: sellos a medias con cumpleaños próximo, premio listo y sin autorización. La ruta simulada de horarios ahora responde también al panel. Se comprobó que la web de reservas sigue recibiendo los suyos.
+- **Corrección en la revisión.** La ficha decía «La tarjeta vence el 1 de diciembre» el 29 de diciembre, y parecía vencida. Ahora las fechas de otro año llevan el año.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 622 pruebas en 48 suites, en la base de Codex y en la de Claude (`revision_avance_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px.
+
+### Revisión de seguridad (parte 7)
+
+- **Sin hallazgos altos ni medios.** La consulta va con `withShop` y RLS. Pedir la ficha desde otra barbería da 404 (hay prueba).
+- **Bajo, aceptado.** El empleado ve el avance igual que el dueño. Ya veía el cumpleaños y las visitas, y lo necesita para atender.
+- Una prueba confirma que sin autorización o con el interruptor apagado no se consulta el historial de cobros.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1481,4 +1500,5 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
+- Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la próxima visita recibe el premio, pero la ficha solo dice «lleva 5 de 6». Mejora: decir «Su próxima visita completa la tarjeta».
 - `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.

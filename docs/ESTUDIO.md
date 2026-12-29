@@ -1465,3 +1465,15 @@ Para que dos cobros no tomen a la vez el último uso, la transacción bloquea pr
 El cobro guarda una copia de la frase de la promoción. Si el dueño cambia después la promoción, el cobro conserva lo que se aplicó ese día. Es la misma idea que guardar el precio de la cita al reservar.
 
 En la revisión apareció un caso con dos citas seguidas: corte a las 10:00 y barba a las 10:30, ambas cobradas a las 10:40. El historial contaba solo los cobros anteriores a la hora de inicio de cada cita, así que la barba no veía el canje del corte y volvía a ofrecer el premio. La regla correcta es contar todos los cobros que ya existen, menos el de la propia cita: una cita no se puede cobrar antes de empezar, así que cualquier cobro existente ocurrió antes que este.
+
+## 71. Una sola cuenta de sellos para la ficha y el cobro
+
+Hecha por Codex y revisada por Claude.
+
+La ficha del cliente dice cuántos sellos lleva, y al cobrar el panel decide si ya ganó el premio. Si cada pantalla contara a su manera, la ficha podría decir «lleva 6 de 6» y el cobro no ofrecer el premio. Por eso el conteo vive en una sola función, `stampCount`, que usan las dos: la de la ficha (`clientProgress`) y la del cobro (`promotionsFor`). Con la consulta de visitas pasa lo mismo: es una sola función, `chargedVisits`. La ficha la llama sin excluir ninguna cita; el cobro excluye la que se está cobrando.
+
+Las dos funciones son puras: reciben la ficha, las visitas, las promociones y la fecha, y devuelven un resultado sin tocar la base. Así se prueban con fechas fijas, por ejemplo un sello que vence a medianoche en Bogotá o un cumpleaños el 29 de febrero, sin preparar datos en PostgreSQL.
+
+La privacidad se decide antes de leer: sin autorización del cliente o con las promociones apagadas, el servicio devuelve una lista vacía y ni siquiera consulta los cobros. Una prueba espía las consultas a la base para confirmarlo. No basta con ocultar el dato en la pantalla.
+
+En la revisión apareció un detalle de texto: una tarjeta que vencía el 1 de diciembre del año siguiente se leía como vencida el 29 de diciembre. Las fechas de otro año ahora llevan el año. Un número correcto también tiene que leerse bien.
