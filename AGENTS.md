@@ -48,6 +48,19 @@ Claude coordina: reparte cada parte del plan al agente que corresponda según lo
 - Claude revisa lo que entregan y lo muestra antes de pasar a la siguiente parte.
 - Los agentes delegados cumplen los mismos permisos; delegar no autoriza commit, push ni cambios en la base.
 - Si un agente no está disponible o no le queda cupo, avisa; no lo reemplaces sin preguntar.
+- Los agentes delegados usan el worktree actual, uno a la vez. Para trabajar en paralelo, pide aprobación y usa worktrees y bases de prueba separados (`TEST_DATABASE_URL`).
+- Cada encargo recuerda leer `AGENTS.md`, `CLAUDE.md` y el plan, e indica qué archivos se pueden tocar.
+- Mientras un agente delegado trabaja, Claude no edita ni corre pruebas.
+- Si un agente delegado necesita un permiso, Claude se lo pasa al usuario; no lo aprueba por su cuenta.
+- Al revisar, Claude mira el diff, corre las comprobaciones y, si hay pantallas, las mira en móvil y escritorio. Si no puede verlas, lo dice.
+- Si hay errores, los devuelve al agente que hizo el cambio.
+
+## Git
+- Claude hace commit y push en la rama de la función, solo después de revisar y con la aprobación del usuario. Antes, muestra qué archivos incluirá y el mensaje del commit.
+- Aprobar el reparto no autoriza el commit ni el push: son aprobaciones distintas.
+- Codex y Antigravity no hacen commit ni push.
+- Cuando la función esté completa, Claude entrega el enlace para crear el PR hacia `develop`, el título y la descripción: qué cambió, cómo probarlo, y migraciones o variables de entorno nuevas.
+- El PR y el merge los hace el usuario.
 
 ## Reglas para todos
 - Responde en español.
@@ -65,3 +78,4 @@ Claude coordina: reparte cada parte del plan al agente que corresponda según lo
 
 ## Al terminar
 - Actualiza `docs/BITACORA.md`, `docs/ESTUDIO.md` y `PLAN-SAAS.md`, como pide `CLAUDE.md`.
+- De esto se encarga Claude, después de revisar y antes del commit. El agente delegado solo anota sus avances en el plan.
