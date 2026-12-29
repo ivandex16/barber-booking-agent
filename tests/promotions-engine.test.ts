@@ -111,7 +111,8 @@ test("topes independientes, también sin autorización y con paso configurable",
 });
 
 test("primera visita y regreso desde el último cobro previo, sin depender del orden", () => {
-  expect(check(first, [visit("2027-01-04")])?.reason).toContain("primera");
+  expect(check(first)?.reason).toContain("primera");
+  expect(check(first, [visit("2027-01-04")])).toBeUndefined();
   expect(check(first, [recent])).toBeUndefined();
   expect(check(back)).toBeUndefined();
   expect(check(back, [visit("2026-12-19")])?.reason).toContain("15 días");

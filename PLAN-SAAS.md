@@ -170,3 +170,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 5](docs/PLAN-R2.md) · 28 dic 2026. El panel ya puede consultar qué promociones le tocan a una cita y por qué, de mayor a menor descuento. Las personales solo se ofrecen a fichas con autorización. El motor acepta cinco reglas que el dueño podrá elegir en la parte 10, aprobada para hacerse antes de la 6. Hecha por Codex y revisada por Claude.
 
 [R2, parte 10](docs/PLAN-R2.md) · 29 dic 2026. El dueño elige en cada promoción cinco reglas: cuándo llega el premio de sellos, si el canje suma sello, cómo vencen los sellos, si aplica a clientes de paso y cómo redondear el porcentaje. Las promociones existentes no cambian. Requiere la migración 24. Hecha por Codex y revisada por Claude.
+
+[R2, parte 6](docs/PLAN-R2.md) · 29 dic 2026. Al cobrar, el panel sugiere la promoción de mayor descuento con su motivo. Quien cobra puede elegir otra o cobrar sin descuento. El servidor vuelve a comprobar la promoción y guarda el descuento y la frase. Dos citas seguidas del mismo cliente ya no pueden canjear dos veces el mismo premio. Sin migración. Hecha por Codex y revisada por Claude.

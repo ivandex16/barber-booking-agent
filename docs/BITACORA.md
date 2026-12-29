@@ -1448,6 +1448,28 @@ Hecha por Codex y revisada por Claude.
 - **Sin hallazgos altos, medios ni bajos.** No hay rutas nuevas: se guardan por las mismas rutas del dueño, con `withShop`, RLS y parámetros. Las opciones se validan en el contrato y en la base, así que una combinación incoherente no se guarda aunque llegue directo a la API.
 - El hallazgo bajo de la parte 5 sobre clientes de paso queda mitigado: el dueño puede elegir que no apliquen. El valor por defecto sigue siendo «Sí», como pidió el dueño.
 
+## 2026-12-29 · R2, parte 6. Cobrar con descuento (rama `feat/r2-cobrar-descuento`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- `POST …/charge` acepta `{ promotionId }` opcional. Sin cuerpo cobra el precio completo, como antes.
+- Con promoción, todo pasa en la misma transacción:
+  - se bloquea la cita y luego la promoción (`FOR UPDATE`);
+  - se vuelve a calcular el motor con la misma función que usa la consulta;
+  - si la promoción ya no aplica, responde 409 `PROMOTION_UNAVAILABLE`;
+  - si aplica, guarda el descuento, el total y la frase de ese momento.
+- La cita cobrada muestra el precio anterior y la frase guardada, aunque después se edite la promoción.
+- Dueño y empleado pueden cobrar con descuento. Solo se aplica una promoción (D4).
+- En el detalle viene elegida la de mayor descuento, con su motivo. Se puede elegir otra o «Sin descuento», y el botón muestra el total final. Ante el 409 se avisa y se vuelve a consultar. Si la consulta falla, se puede cobrar sin descuento.
+- **Corrección en la revisión.** El motor y la consulta solo contaban los cobros anteriores a la hora de inicio de la cita. Con dos citas seguidas del mismo cliente (corte 10:00, barba 10:30) cobradas al final, la barba volvía a ofrecer el premio de sellos o «Primera visita» ya canjeados en el corte. Ahora se cuentan todos los cobros del cliente menos el de la propia cita. Esto corrige también la parte 5.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 609 pruebas en 46 suites, en la base de Codex y en la de Claude (`revision_descuento_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px: sugerencia, «Sin descuento», aviso de promoción no disponible y cita cobrada.
+
+### Revisión de seguridad (parte 6)
+
+- **Sin hallazgos altos.** El servidor nunca confía en el descuento que manda el panel: solo recibe el id de la promoción y calcula el importe. Una promoción de otra barbería se busca con `shop_id` y da 409 sin guardar nada. El cuerpo es estricto: un campo de más da 400.
+- **Medio, corregido en la revisión.** Doble canje de sellos o «Primera visita» en citas seguidas del mismo cliente (ver arriba). Una prueba cubre cada caso.
+- **Bajo.** El registro de acciones guarda el cobro con el id de la cita, pero no qué promoción se aplicó. El dato sí queda en el cobro, junto a quién cobró. Se deja así.
+
 ## Pendientes técnicos (deuda)
 
 

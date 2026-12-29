@@ -3,6 +3,8 @@
 
 import {
   AgendaResponse,
+  AppointmentPromotions,
+  type ChargeBody,
   ClientDetail,
   ClientSummary,
   ImageResponse,
@@ -66,7 +68,10 @@ export const panelApi = {
     request(SlotsResponse, `${shop(slug)}/slots?${new URLSearchParams(q)}`),
   create: (slug: string, body: PanelBookingBody) => request(PanelAppointment, `${shop(slug)}/appointments`, post(body)),
   cancel: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/cancel`, post()),
-  charge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, post()),
+  appointmentPromotions: (slug: string, id: string) =>
+    request(AppointmentPromotions, `${shop(slug)}/appointments/${encodeURIComponent(id)}/promotions`),
+  charge: (slug: string, id: string, body: ChargeBody) =>
+    request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, post(body)),
   voidCharge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, send("DELETE")),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
 

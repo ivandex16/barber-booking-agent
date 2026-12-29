@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  ChargeBody,
   ClientDetail,
   ConnectWhatsAppBody,
   SetupBody,
@@ -209,8 +210,17 @@ export const useCancelAppointment = (slug: string) =>
     success: (a) => ({ title: "Cita cancelada", description: `La hora de ${(a as Appt).clientName} quedó libre.` }),
     error: "No se pudo cancelar la cita",
   });
-export const useCharge = (slug: string) =>
-  useAgendaAction((id: string) => panelApi.charge(slug, id), {
+
+export function useAppointmentPromotions(slug: string, id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["appointment-promotions", slug, id],
+    queryFn: () => panelApi.appointmentPromotions(slug, id),
+    enabled, retry: false, gcTime: 0, networkMode: "always",
+  });
+}
+
+export const useCharge = (slug: string, id: string) =>
+  useAgendaAction((body: ChargeBody) => panelApi.charge(slug, id, body), {
     success: "Cobro registrado", error: "No se pudo cobrar la cita",
   });
 export const useVoidCharge = (slug: string) =>

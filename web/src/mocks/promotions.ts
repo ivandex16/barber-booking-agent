@@ -2,7 +2,7 @@
 import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
-  AppointmentPromotions, promotionKind, promotionSummary,
+  AppointmentPromotions, type PanelAppointment, promotionKind, promotionSummary,
 } from "@contract";
 import { promotionsFor } from "../../../src/api/promotions.engine";
 import { clients } from "./clients";
@@ -22,7 +22,13 @@ function make(body: PromotionBody, status: Promotion["status"], previous?: Promo
   });
 }
 
+const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKind: "always",
+  rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"] }), "active");
+export const redemptions = new Map([["A001", cutOffer.id]]);
 const promotions = [
+  cutOffer,
+  make(PromotionBody.parse({ name: "Descuento del día", conditionKind: "always",
+    rewardKind: "amount", rewardValue: 2000 }), "active"),
   make(PromotionBody.parse({ name: "Sellos", conditionKind: "visits", conditionValue: 6,
     rewardKind: "percent", rewardValue: 50, stampsExpireMonths: 12, stampsRewardOn: "completing",
     redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
@@ -54,23 +60,26 @@ async function save(request: Request, previous?: Promotion) {
   return HttpResponse.json(item, { status: previous ? 200 : 201 });
 }
 
+export function mockOffers(a: PanelAppointment) {
+  if (!promotionSettings.enabled || a.charge || a.status !== "booked") return [];
+  const client = clients.find((c) => c.id === a.clientId);
+  const visits = mockAppointments.flatMap((v) => v.id !== a.id && v.clientId === client?.id && v.charge
+    ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: redemptions.get(v.id) ?? null }] : []);
+  const rules = promotions.map((p) => ({
+    ...p, usesTotal: [...redemptions.values()].filter((id) => id === p.id).length,
+    usesByClient: visits.filter((v) => v.promotionId === p.id).length,
+  })).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  return promotionsFor(
+    { ...a, start: new Date(a.start), createdAt: null },
+    client ? { hasConsent: !!client.consent, birthday: client.birthday } : null, visits, rules, new Date(),
+  ).map((offer) => ({ ...offer, summary: rules.find((p) => p.id === offer.promotionId)!.summary }));
+}
+
 export const promotionHandlers = [
   http.get(`${shop}/appointments/:appointmentId/promotions`, ({ params }) => {
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
-    if (!promotionSettings.enabled || a.charge || a.status !== "booked") return HttpResponse.json([]);
-    const client = clients.find((c) => c.id === a.clientId);
-    // Las citas de ejemplo no guardan fecha de creación ni tienen canjes.
-    const visits = mockAppointments.flatMap((v) => v.clientId === client?.id && v.charge
-      ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: null }] : []);
-    const choices = promotionsFor(
-      { ...a, start: new Date(a.start), createdAt: null },
-      client ? { hasConsent: !!client.consent, birthday: client.birthday } : null, visits,
-      promotions.map((p) => ({ ...p, usesTotal: 0, usesByClient: 0 })).sort((a, b) =>
-        a.createdAt && b.createdAt ? a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id) : 0),
-      new Date(),
-    );
-    return HttpResponse.json(AppointmentPromotions.parse(choices));
+    return HttpResponse.json(AppointmentPromotions.parse(mockOffers(a)));
   }),
   // Catálogos que necesita la hoja de edición.
   http.get(`${shop}/services`, () => HttpResponse.json(catalog.services.map((s) => PanelService.parse({

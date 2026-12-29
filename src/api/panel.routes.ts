@@ -65,7 +65,7 @@ import { agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, ma
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
-import { PromotionBody, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
+import { ChargeBody, PromotionBody, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
 import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
@@ -171,7 +171,9 @@ export function createPanelRouter(): Router {
   router.post(`${base}/appointments/:appointmentId/charge`, ...guard, async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
-    const result = await cobrarCita(shopIdOf(res), args.appointmentId, (res.locals.owner as OwnerView).id);
+    const body = parse(ChargeBody, req.body, res);
+    if (!body) return;
+    const result = await cobrarCita(shopIdOf(res), args.appointmentId, (res.locals.owner as OwnerView).id, body.promotionId);
     await done(req, res, result, "appointment.charge", args.appointmentId, 201);
   });
 

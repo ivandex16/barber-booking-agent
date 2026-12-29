@@ -1453,3 +1453,15 @@ Cuando el dueño pidió elegir sus propias reglas de promoción, ya había promo
 Las reglas de coherencia se escriben dos veces, en el contrato y en la base. Por ejemplo, «los sellos vencen todos juntos» exige un plazo en meses. El contrato da un mensaje claro para cada campo del formulario, y el `CHECK` de la base impide guardar un dato incoherente aunque alguien llame a la API sin pasar por el panel.
 
 En el formulario, una opción que deja de aplicar vuelve sola a su valor por defecto. Si el dueño cambia una promoción de sellos a cumpleaños, `patchForm` borra las opciones de sellos. Así no se envía una combinación que la API rechazaría y que el dueño no puede ver porque el control ya no aparece.
+
+## 70. Por qué el servidor vuelve a calcular el descuento al cobrar
+
+Hecha por Codex y revisada por Claude.
+
+El panel muestra las promociones de una cita, pero entre la consulta y el cobro pueden pasar cosas: el dueño pausa la promoción, otro barbero usa el último cupo o el cliente cobra otra cita. Por eso el panel solo manda el id de la promoción elegida, nunca el descuento. El servidor vuelve a llamar al mismo motor y, si la promoción ya no aparece, responde 409 sin cobrar.
+
+Para que dos cobros no tomen a la vez el último uso, la transacción bloquea primero la cita y después la fila de la promoción con `SELECT … FOR UPDATE`. El segundo cobro espera a que termine el primero. Cuando sigue, su consulta de usos ya ve el cobro nuevo, porque en PostgreSQL cada sentencia ve lo confirmado hasta ese momento (`READ COMMITTED`).
+
+El cobro guarda una copia de la frase de la promoción. Si el dueño cambia después la promoción, el cobro conserva lo que se aplicó ese día. Es la misma idea que guardar el precio de la cita al reservar.
+
+En la revisión apareció un caso con dos citas seguidas: corte a las 10:00 y barba a las 10:30, ambas cobradas a las 10:40. El historial contaba solo los cobros anteriores a la hora de inicio de cada cita, así que la barba no veía el canje del corte y volvía a ofrecer el premio. La regla correcta es contar todos los cobros que ya existen, menos el de la propia cita: una cita no se puede cobrar antes de empezar, así que cualquier cobro existente ocurrió antes que este.

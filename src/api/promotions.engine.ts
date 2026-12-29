@@ -110,7 +110,7 @@ function discount(p: EnginePromotion, price: number) {
   }
 }
 
-/** Los topes usan todos los canjes. Solo los cobros anteriores a la cita cuentan como historial. */
+/** Las visitas recibidas son todas las ya cobradas antes de este cobro, incluso si la cita ya empezó. */
 export function promotionsFor(
   cita: PromotionAppointment, ficha: PromotionClient | null, visitas: readonly ChargedVisit[],
   promociones: readonly EnginePromotion[], _ahora: Date,
@@ -118,7 +118,7 @@ export function promotionsFor(
   const { date, minutes } = toBogotaParts(cita.start);
   const weekday = weekdayOf(date);
   const appointmentDay = Date.parse(date);
-  const previous = ficha?.hasConsent ? visitas.filter((v) => v.chargedAt < cita.start)
+  const previous = ficha?.hasConsent ? visitas
     .map((v) => ({ ...v, day: new Date(toBogotaParts(v.chargedAt).date) }))
     .sort((a, b) => a.chargedAt.getTime() - b.chargedAt.getTime()) : [];
   const results: AppointmentPromotions = [];

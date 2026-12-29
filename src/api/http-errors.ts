@@ -28,6 +28,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 422;
     case "CONFLICT":
       return 409;
+    case "PROMOTION_UNAVAILABLE":
     case "ALREADY_CHARGED":
     case "ALREADY_CANCELLED":
     case "HAS_UPCOMING":

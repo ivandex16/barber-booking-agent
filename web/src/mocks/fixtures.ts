@@ -22,7 +22,9 @@ function shortSlot(id: string, start: number, duration: number, state: "booked" 
     ...(duration === 10 ? { serviceId: "cejas", serviceName: "Cejas" } : { serviceId: "barba", serviceName: "Barba" }),
     ...(name ? { clientId: null, clientName: name, clientPhone: null } : mockContact),
     status: state === "charged" || (state === "no_show" && !finished) ? "booked" : state,
-    charge: state === "charged" && finished ? { totalCOP: priceCOP, chargedAt: end } : null,
+    charge: state === "charged" && finished ? {
+      listPriceCOP: priceCOP, discountCOP: 0, promotionSummary: null, totalCOP: priceCOP, chargedAt: end,
+    } : null,
   };
 }
 
@@ -37,7 +39,8 @@ export const mockAppointments = PanelAppointment.array().parse([
   {
     ...mockContact, ...cut, id: "A001", status: "booked",
     start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630),
-    charge: { totalCOP: cut.priceCOP, chargedAt: bogotaDateTime(yesterday, 630) },
+    charge: { listPriceCOP: cut.priceCOP, discountCOP: 5000, totalCOP: 20000,
+      promotionSummary: "20 % de descuento en Corte.", chargedAt: bogotaDateTime(yesterday, 630) },
   },
   {
     ...mockContact, ...cut, id: "A002", status: "booked", charge: null,

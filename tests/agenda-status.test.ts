@@ -2,7 +2,7 @@ import { estadoVisual } from "../web/src/panel/visualStatus";
 
 const end = "2026-12-28T10:00:00-05:00";
 const appointment = { status: "booked", start: "2026-12-28T09:40:00-05:00", end, charge: null } as const;
-const charge = { totalCOP: 15000, chargedAt: "2026-12-28T09:50:00-05:00" };
+const charge = { listPriceCOP: 15000, discountCOP: 0, promotionSummary: null, totalCOP: 15000, chargedAt: "2026-12-28T09:50:00-05:00" };
 const later = new Date("2026-12-28T10:30:00-05:00");
 
 test("una cita futura y una en curso siguen reservadas hasta el final exacto", () => {
