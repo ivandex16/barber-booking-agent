@@ -1,9 +1,9 @@
 // La sesión simulada es de dueño. Los cobros y las fichas comparten las mismas citas en memoria.
 import { http, HttpResponse } from "msw";
-import { AgendaQuery, AgendaResponse, ChargeBody, PanelAppointment } from "@contract";
+import { AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
 import { mockOffers, offeredIds, redemptions } from "./promotions";
 import { bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
-import { catalog, mockAppointments } from "./fixtures";
+import { catalog, mockAppointments, mockMember, promotionSettings } from "./fixtures";
 
 const shop = "/api/panel/api/shops/filo";
 const charge = `${shop}/appointments/:appointmentId/charge`;
@@ -28,19 +28,27 @@ export const agendaHandlers = [
     try { body = text ? JSON.parse(text) : undefined; } catch { return error(400, "invalid_arguments", "Revisa el cobro."); }
     const parsed = ChargeBody.safeParse(body);
     if (!parsed.success) return error(400, "invalid_arguments", "Revisa el cobro.");
+    const { promotionId, manualDiscount } = parsed.data;
+    if (manualDiscount && mockMember.role !== "owner") {
+      return error(403, "FORBIDDEN", "Solo el dueño puede dar un descuento puntual.");
+    }
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
     if (a.status !== "booked") return error(409, "ALREADY_CANCELLED", "Esa cita ya está cancelada o cerrada.");
     if (a.charge) return error(409, "ALREADY_CHARGED", "Esta cita ya está cobrada.");
     if (new Date(a.start) > new Date()) return error(422, "NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
-    const { promotionId } = parsed.data;
+    if (manualDiscount && !promotionSettings.enabled) return error(409, "DISCOUNTS_OFF", DISCOUNTS_OFF_MESSAGE);
+    const manual = manualDiscount && manualDiscountCOP(a.priceCOP, manualDiscount);
+    if (manual && !manual.ok) return error(422, "INVALID_DISCOUNT", manual.message);
     const offer = promotionId ? mockOffers(a).find((p) => p.promotionId === promotionId) : undefined;
     if (promotionId && !offer) return error(409, "PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
     if (offer) redemptions.set(a.id, offer.promotionId);
+    const discountCOP = manual?.amount ?? offer?.discountCOP ?? 0;
     a.charge = {
       ...(a.offered && { usedOfferedPromotion: offeredIds.get(a.id) === promotionId }),
-      listPriceCOP: a.priceCOP, discountCOP: offer?.discountCOP ?? 0, promotionSummary: offer?.summary ?? null,
-      totalCOP: offer?.totalCOP ?? a.priceCOP, chargedAt: bogotaDateTime(todayInBogota(), nowMinutesInBogota()),
+      listPriceCOP: a.priceCOP, discountCOP, promotionSummary: offer?.summary ?? null,
+      manualReason: manualDiscount?.reason ?? null,
+      totalCOP: a.priceCOP - discountCOP, chargedAt: bogotaDateTime(todayInBogota(), nowMinutesInBogota()),
     };
     return HttpResponse.json(PanelAppointment.parse(a), { status: 201 });
   }),

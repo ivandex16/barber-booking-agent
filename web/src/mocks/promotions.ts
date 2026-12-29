@@ -112,6 +112,7 @@ export function mockOffers(a: PanelAppointment) {
 
 function mockResults({ from, to }: PromotionResultsQuery) {
   const seen = new Set<string>();
+  const manual = { uses: 0, discountCOP: 0, totalCOP: 0 };
   const results = new Map<string, PromotionResultsResponse["results"][number]>();
   const charges = mockAppointments.flatMap(({ id, clientId, charge }) => charge ? [{ id, clientId, ...charge }] : []);
   // El contrato entrega chargedAt en Bogotá. Recorrer también el historial sin descuento.
@@ -121,7 +122,13 @@ function mockResults({ from, to }: PromotionResultsQuery) {
     if (charge.clientId) seen.add(charge.clientId);
     const promotionId = redemptions.get(charge.id);
     const day = charge.chargedAt.slice(0, 10);
-    if (!promotionId || day < from || day > to) continue;
+    if (day < from || day > to) continue;
+    if (charge.manualReason) {
+      manual.uses++;
+      manual.discountCOP += charge.discountCOP;
+      manual.totalCOP += charge.totalCOP;
+    }
+    if (!promotionId) continue;
     const result = results.get(promotionId) ?? { promotionId, uses: 0, discountCOP: 0, totalCOP: 0, newClients: 0 };
     result.uses++;
     result.discountCOP += charge.discountCOP;
@@ -129,7 +136,7 @@ function mockResults({ from, to }: PromotionResultsQuery) {
     if (isNew) result.newClients++;
     results.set(promotionId, result);
   }
-  return PromotionResultsResponse.parse({ from, to, results: [...results.values()] });
+  return PromotionResultsResponse.parse({ from, to, manual, results: [...results.values()] });
 }
 
 export const promotionHandlers = [

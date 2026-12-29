@@ -248,11 +248,33 @@ export type AppointmentStatus = z.infer<typeof AppointmentStatus>;
 
 const Charge = z.object({ totalCOP: z.number().int().nonnegative(), chargedAt: BogotaDateTime });
 
-export const ChargeBody = z.strictObject({ promotionId: z.uuid().toLowerCase().nullable().default(null) }).default({ promotionId: null });
+const ManualDiscount = z.strictObject({
+  kind: z.enum(["percent", "amount"]),
+  value: z.int().positive(),
+  // Contar caracteres como char_length de Postgres y excluir el carácter nulo que TEXT no admite.
+  reason: z.string().trim().regex(/^[^\u0000\uD800-\uDFFF]{3,120}$/u, "El motivo debe tener entre 3 y 120 caracteres."),
+}).refine((d) => d.kind !== "percent" || d.value <= 100, "El porcentaje no puede superar el 100 %.");
+
+export const ChargeBody = z.strictObject({
+  promotionId: z.uuid().toLowerCase().nullable().default(null),
+  manualDiscount: ManualDiscount.optional(),
+}).refine((b) => !b.promotionId || !b.manualDiscount, "Elige un solo descuento.").default({ promotionId: null });
 export type ChargeBody = z.infer<typeof ChargeBody>;
 
+/** La API y MSW calculan el descuento con el precio guardado en la cita. */
+export function manualDiscountCOP(priceCOP: number, discount: z.infer<typeof ManualDiscount>) {
+  const amount = discount.kind === "percent" ? Math.floor(priceCOP * discount.value / 100) : discount.value;
+  if (amount < 1) return { ok: false, message: "El descuento debe ser de al menos un peso." } as const;
+  if (amount > priceCOP) return { ok: false, message: "El descuento no puede superar el precio de la cita." } as const;
+  return { ok: true, amount } as const;
+}
+
+export const DISCOUNTS_OFF_MESSAGE = "Las promociones están apagadas. Cobra sin descuento o enciéndelas en Ajustes.";
+
 /** POST …/appointments/:id/charge (ChargeBody opcional) → 201 PanelAppointment. DELETE en la misma ruta → 200.
- * 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED, ALREADY_CANCELLED o PROMOTION_UNAVAILABLE, 422 NOT_STARTED.
+ * Sin descuento cobra el precio completo. 400 si mezcla promoción y descuento puntual. 403 FORBIDDEN si
+ * un empleado intenta darlo o anular el cobro. 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED,
+ * ALREADY_CANCELLED, PROMOTION_UNAVAILABLE o DISCOUNTS_OFF, 422 NOT_STARTED o INVALID_DISCOUNT.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
   offered: z.object({ summary: z.string(), discountCOP: z.int().positive() }).nullable(),
@@ -261,6 +283,7 @@ export const PanelAppointment = z.object({
     listPriceCOP: z.int().nonnegative(),
     discountCOP: z.int().nonnegative(),
     promotionSummary: z.string().nullable(),
+    manualReason: z.string().nullable(),
   }).nullable(),
   clientId: z.uuid().nullable(),
   id: z.string().regex(/^A\d+$/),
@@ -759,13 +782,18 @@ export type Promotion = z.infer<typeof Promotion>;
 export const PromotionsResponse = z.object({ enabled: z.boolean(), promotions: z.array(Promotion) });
 export type PromotionsResponse = z.infer<typeof PromotionsResponse>;
 
-/** GET …/promotions/results (solo dueño). Ambos días incluidos, en Bogotá. */
+/** GET …/promotions/results (solo dueño). Ambos días incluidos, en Bogotá. Descuentos puntuales aparte en manual. */
 export const PromotionResultsQuery = z
   .object({ from: z.iso.date(), to: z.iso.date() })
   .refine((q) => q.to >= q.from, "to debe ser igual o posterior a from")
   .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < 92, "Máximo 92 días");
 export type PromotionResultsQuery = z.infer<typeof PromotionResultsQuery>;
 export const PromotionResultsResponse = PromotionResultsQuery.safeExtend({
+  manual: z.object({
+    uses: z.int().nonnegative(),
+    discountCOP: z.int().nonnegative(),
+    totalCOP: z.int().nonnegative(),
+  }),
   results: z.array(z.object({
     promotionId: z.uuid(),
     uses: z.number().int().positive(),

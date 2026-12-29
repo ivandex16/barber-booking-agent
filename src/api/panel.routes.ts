@@ -107,7 +107,7 @@ async function done<T>(req: Request, res: Response, result: Result<T>, action: s
   send(res, result, okStatus);
 }
 
-/** El empleado puede cobrar. Solo el dueño puede anular cobros y administrar la barbería. */
+/** El empleado puede cobrar sin descuento o con promoción. Solo el dueño da descuentos puntuales y anula cobros. */
 function requireOwnerRole(_req: Request, res: Response, next: NextFunction) {
   if ((res.locals.shop as OwnerShop).role !== "owner") {
     res.status(403).json({ error: "FORBIDDEN", message: "Solo el dueño puede realizar esta acción." });
@@ -174,7 +174,8 @@ export function createPanelRouter(): Router {
     if (!args) return;
     const body = parse(ChargeBody, req.body, res);
     if (!body) return;
-    const result = await cobrarCita(shopIdOf(res), args.appointmentId, (res.locals.owner as OwnerView).id, body.promotionId);
+    const shop = res.locals.shop as OwnerShop;
+    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop.role, body);
     await done(req, res, result, "appointment.charge", args.appointmentId, 201);
   });
 
