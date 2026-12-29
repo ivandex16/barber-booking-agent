@@ -12,6 +12,9 @@ const nextSlot = Math.min(1120, Math.max(690, Math.ceil(nowMinutesInBogota() / 1
 export const mockContact = { clientId: crypto.randomUUID(), clientName: "José Peña", clientPhone: "3001234567" };
 const cut = { barberId: "carlos", barberName: "Carlos", serviceId: "corte", serviceName: "Corte", priceCOP: 25000 };
 
+const discountedCut = { listPriceCOP: cut.priceCOP, discountCOP: 5000, totalCOP: 20000,
+  promotionSummary: "20 % de descuento en Corte." };
+
 // A media mañana se ven los cinco estados en la primera columna, incluidos turnos de 10 y 20 minutos.
 function shortSlot(id: string, start: number, duration: number, state: "booked" | "charged" | "no_show" | "cancelled", name?: string) {
   const priceCOP = duration === 10 ? 8000 : 15000;
@@ -39,8 +42,7 @@ export const mockAppointments = PanelAppointment.array().parse([
   {
     ...mockContact, ...cut, id: "A001", status: "booked",
     start: bogotaDateTime(yesterday, 600), end: bogotaDateTime(yesterday, 630),
-    charge: { listPriceCOP: cut.priceCOP, discountCOP: 5000, totalCOP: 20000,
-      promotionSummary: "20 % de descuento en Corte.", chargedAt: bogotaDateTime(yesterday, 630) },
+    charge: { ...discountedCut, chargedAt: bogotaDateTime(yesterday, 630) },
   },
   {
     ...mockContact, ...cut, id: "A002", status: "booked", charge: null,
@@ -77,7 +79,8 @@ for (const [index, count] of [2, 6].entries()) {
     mockAppointments.push(PanelAppointment.parse({
       ...cut, id: "A" + (100 + index * 10 + i), clientId: client.id, clientName: client.name, clientPhone: client.phone,
       status: "booked", start: bogotaDateTime(date, 600), end,
-      charge: { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, chargedAt: end },
+      charge: i === count - 1 ? { ...discountedCut, chargedAt: end }
+        : { listPriceCOP: cut.priceCOP, discountCOP: 0, totalCOP: cut.priceCOP, promotionSummary: null, chargedAt: end },
     }));
   }
 }

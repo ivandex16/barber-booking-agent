@@ -3,6 +3,7 @@ import pg from "pg";
 import request from "supertest";
 import { createApp } from "../src/api/app";
 import { AgendaResponse, AppointmentPromotions, ClientDetail, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
+import { PromotionResultsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
@@ -65,6 +66,63 @@ describe("promociones para una cita", () => {
   );
 
   const payment = (id: string) => `/panel/api/shops/filo/appointments/${id}/charge`;
+
+  describe("resultados por promoción", () => {
+    const range = { from: "2026-01-20", to: "2026-01-20" };
+    const results = async () => PromotionResultsResponse.parse((await owner.get(base + "/results").query(range).expect(200)).body);
+
+    test("cuenta los dos bordes en Bogotá, el historial completo y solo los cobros vigentes", async () => {
+      await enable();
+      const p = await create(calendar);
+      const other = await create({ ...calendar, name: "Otro descuento", rewardValue: 20 });
+      await create({ ...calendar, name: "Sin usos" });
+      let day = 10;
+      async function pay(phone: string | null, promotionId: string | null, time: string) {
+        const id = await book(day++, phone);
+        const response = await owner.post(payment(id)).send({ promotionId }).expect(201);
+        await withShop(shopId, (db) => db.query(
+          "UPDATE appointment_charges SET charged_at = $3 WHERE shop_id = $1 AND appointment_id = $2",
+          [shopId, id, time],
+        ));
+        return { id, ...PanelAppointment.parse(response.body).charge! };
+      }
+      const returning = "3101234567";
+      const first = "3111234567";
+      await pay(returning, null, "2026-01-20T04:59:00Z");
+      await pay(null, p.id, "2026-01-20T04:59:00Z");
+      const a = await pay(first, p.id, "2026-01-20T05:00:00Z");
+      const b = await pay(first, other.id, "2026-01-20T06:00:00Z");
+      await pay(returning, p.id, "2026-01-20T10:00:00Z");
+      await pay(null, p.id, "2026-01-21T04:59:00Z");
+      await pay(null, p.id, "2026-01-21T05:00:00Z");
+      const expected = [
+        { promotionId: p.id, uses: 3, discountCOP: 3 * a.discountCOP, totalCOP: 3 * a.totalCOP, newClients: 1 },
+        { promotionId: other.id, uses: 1, discountCOP: b.discountCOP, totalCOP: b.totalCOP, newClients: 0 },
+      ];
+      const before = await results();
+      expect(before).toEqual({ ...range, results: expect.arrayContaining(expected) });
+      expect(before.results).toHaveLength(2);
+      await owner.put(`${base}/${p.id}`).send({ ...form, ...calendar, rewardValue: 40 }).expect(200);
+      expect((await results()).results).toEqual(expect.arrayContaining(expected));
+      await owner.delete(payment(a.id)).expect(200);
+      expect((await results()).results).toEqual(expect.arrayContaining([
+        { promotionId: p.id, uses: 2, discountCOP: 2 * a.discountCOP, totalCOP: 2 * a.totalCOP, newClients: 0 },
+        { ...expected[1], newClients: 1 },
+      ]));
+      const shop = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
+      await (await member(shop, "owner")).get(otherBase + "/results").query(range).expect(200, { ...range, results: [] });
+    });
+
+    test("solo el dueño puede consultar entre 1 y 92 días incluidos", async () => {
+      const path = base + "/results";
+      await (await member(shopId, "staff")).get(path).query(range).expect(403);
+      await owner.get(path).query({ from: "2026-01-01", to: "2026-04-02" }).expect(200);
+      await owner.get(path).query({ from: "2026-01-01", to: "2026-04-03" }).expect(400);
+      await owner.get(path).query({ ...range, to: "2026-01-19" }).expect(400);
+      await owner.get(path).query({ ...range, to: "2026-02-30" }).expect(400);
+      await owner.get(path).query({ from: range.from }).expect(400);
+    });
+  });
 
   test("sin cuerpo, con objeto vacío o con promoción nula cobra el precio reservado", async () => {
     await enable();

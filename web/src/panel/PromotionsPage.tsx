@@ -3,7 +3,8 @@ import { Cake, ChevronRight, FilePlus, Pencil, Plus, Stamp } from "lucide-react"
 import { useState } from "react";
 import type { Promotion } from "@contract";
 import { errorText } from "./AuthPages";
-import { usePromotions, useSetPromotionStatus } from "./hooks";
+import { usePromotionResults, usePromotions, useSetPromotionStatus } from "./hooks";
+import { periods, resultLine, resultsRange, type Period } from "./promotionResults";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { templates, type Template } from "./promotionForm";
 import { PromotionSheet } from "./PromotionSheet";
@@ -60,6 +61,8 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
   const [sheet, setSheet] = useState<"choose" | Template | Promotion>();
   const close = () => setSheet(undefined);
   const promotions = list.data?.promotions ?? [];
+  const [period, setPeriod] = useState<Period>("current");
+  const results = usePromotionResults(slug, resultsRange(period), owner && promotions.length > 0);
   const visible = promotions.filter((p) => p.status === tab);
   const options = (Object.keys(groups) as Status[]).map((id) => ({
     id, label: `${groups[id]} ${promotions.filter((p) => p.status === id).length}`,
@@ -80,6 +83,12 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
             <div className="flex w-full max-w-md [&_[role=tablist]]:w-full max-sm:[&_[role=tab]]:px-1.5">
               <Segmented label="Estado de las promociones" options={options} value={tab} onChange={setTab} />
             </div>
+            {owner && (
+              <div className="flex w-full max-w-md flex-col gap-2 max-sm:[&_[role=tab]]:flex-auto max-sm:[&_[role=tab]]:px-1">
+                <Segmented label="Periodo de resultados" options={periods} value={period} onChange={setPeriod} />
+                {results.error && <FormError message="No se pudieron cargar los resultados de este periodo." />}
+              </div>
+            )}
             {visible.length === 0 && <Empty title={`No hay promociones ${groups[tab].toLowerCase()}`} />}
             <div className="grid items-start gap-4 md:grid-cols-2">
               {visible.map((p) => (
@@ -90,6 +99,9 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
                       : <Badge>{p.walkInWithClientCap === "deny" ? "Con ficha" : "Para todos"}</Badge>}
                   </div>
                   <p>{p.summary}</p>
+                  {owner && !results.error && (results.isPending ? <Skeleton className="h-5" /> : (
+                    <p className="text-sm text-muted">{resultLine(results.data.results.find((r) => r.promotionId === p.id))}</p>
+                  ))}
                   {owner && <Actions slug={slug} promotion={p} edit={() => setSheet(p)} />}
                 </Card>
               ))}

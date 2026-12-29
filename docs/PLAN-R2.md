@@ -239,6 +239,44 @@ Sin migración: el avance se calcula de los cobros, como en el motor.
 - Los cobros anulados no cuentan. Las cifras salen de la foto del cobro, así que editar la promoción no las cambia.
 - **Pruebas:** sumas por periodo, cobro anulado, promoción sin usos, barbería ajena, empleado sin acceso.
 
+#### Detalle (29 dic 2026)
+
+Sin migración: `appointment_charges` ya guarda el descuento, el total y la promoción, y tiene el índice `(shop_id, charged_at)`. Anular un cobro borra su fila, así que los anulados no cuentan.
+
+- **API.** `GET …/promotions/results?from=AAAA-MM-DD&to=AAAA-MM-DD`, solo dueño (`ownerOnly`). El empleado recibe 403.
+  - Los parámetros siguen el estilo de `AgendaQuery`: los dos días incluidos, `to >= from`, máximo 92 días. Si no, 400.
+  - Los días son de Bogotá: cuentan los cobros con `charged_at` desde las 00:00 de `from` hasta antes de las 00:00 del día siguiente a `to`.
+  - Respuesta: `{ from, to, results: [{ promotionId, uses, discountCOP, totalCOP, newClients }] }`. Solo vienen las promociones con al menos un uso; el panel muestra las demás en cero.
+  - `uses` cuenta los cobros con esa promoción. `discountCOP` y `totalCOP` suman lo guardado en el cobro, así que editar la promoción no cambia las cifras.
+  - `newClients` cuenta los clientes cuyo **primer cobro de siempre** usó esa promoción y cayó en el periodo. Los cobros de clientes de paso (sin ficha) cuentan en usos y montos, pero no como clientes nuevos.
+  - Una sola consulta con `withShop` (RLS), agrupada por promoción. Va en `promotions.service.ts`.
+- **Contrato.** `PromotionResultsQuery` y `PromotionResultsResponse` en `contract.ts`.
+- **Panel.** En `PromotionsPage.tsx`, solo para el dueño y si hay promociones:
+  - Un `Segmented` de `ui.tsx` con «Este mes», «Mes pasado» y «Últimos 90 días». Viene elegido «Este mes». Las fechas se calculan en Bogotá.
+  - En cada promoción, una línea: «12 usos · $84.000 descontados · $216.000 cobrados», y «· 3 clientes nuevos» si hay. Con un uso, «1 uso». Sin usos: «Sin usos en este periodo».
+  - Mientras carga, un `Skeleton` en la línea. Si falla, un aviso breve sin bloquear la lista.
+  - Los textos y las fechas del periodo se arman en un `.ts` sin React, con pruebas en la raíz.
+  - Cobrar o anular invalida los resultados.
+- **Simulaciones.** MSW calcula los resultados con los cobros simulados y los canjes que ya guarda `mocks/promotions.ts`, y devuelve 403 si la sesión simulada es de empleado (si existe ese modo).
+- **Pruebas:**
+  - sumas dentro del periodo y en los bordes de medianoche de Bogotá;
+  - cobro anulado;
+  - promoción sin usos;
+  - cliente nuevo frente a cliente que ya tenía cobros, y cliente de paso;
+  - editar la promoción no cambia las cifras;
+  - rango inválido o mayor a 92 días (400);
+  - empleado (403);
+  - otra barbería: no ve resultados ajenos.
+
+#### Avance de Codex (29 dic 2026)
+
+- El dueño puede consultar hasta 92 días incluidos en Bogotá. Una consulta agrupada por promoción suma los importes guardados y busca cobros anteriores de la ficha en toda la barbería, incluso sin descuento. Si dos cobros tienen la misma hora exacta, desempata el id de cita. Anular el primer cobro permite que el siguiente cuente como primera visita.
+- El panel muestra el mes hasta hoy, el mes anterior completo o los últimos 90 días incluido hoy. Cobrar y anular invalidan los resultados de esa barbería. MSW usa los cobros y canjes de ejemplo y los que se hagan en la sesión.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz. Los 725 archivos de TypeScript no incluyen React ni TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite.
+- En `resultados_test` se probaron los límites de medianoche y del rango, los importes tras editar y anular, las fichas nuevas y recurrentes, los clientes de paso, el 403 del empleado y el aislamiento entre barberías. La primera ejecución de `npm test` tuvo un tiempo de espera en `whatsapp.shops.test.ts` (625 de 626). Al repetir sin cambiar el límite pasaron las 626 pruebas de 49 suites.
+- Se revisaron seis capturas de MSW en `.playwright-mcp/r2p8/` a 360 × 780 y 1280 × 800 con 0 px de desbordamiento horizontal. «Corte especial» pasó de dos usos este mes a tres en 90 días. «Martes de barba» quedó sin usos. Servidor cerrado.
+- Revisada por Claude: repitió las comprobaciones en su propia base (626 de 626 pruebas) y revisó las capturas. Sin cambios en la revisión. Sin migración.
+
 ### 9. Precio con descuento en la web de reservas
 - Al elegir servicio, barbero y hora, la web muestra la mejor promoción **de calendario** que aplica: «Martes de barba · $20.000 ~~$25.000~~». Las personales nunca se muestran ni se calculan en la web, porque ahí no sabemos quién es el cliente hasta el final.
 - `db/25-booking-promotion.sql`: la cita guarda la promoción que se le mostró (`appointments.offered_promotion_id` y su frase), aditiva.
