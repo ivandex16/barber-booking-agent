@@ -49,6 +49,7 @@ Ejemplos:
 
 ### R4. Tarjeta del cliente
 - La app muestra "lleva 2 de 6". Si el cliente olvida la tarjeta física, manda la app.
+- Hecho el 29 dic 2026 ([PLAN-R4](PLAN-R4.md)): el cliente escribe «sellos» por WhatsApp y recibe su tarjeta en imagen con el avance al pie.
 
 ### R5. Calificación después del servicio
 - Al terminar, el cliente recibe un enlace por WhatsApp para calificar su experiencia.
@@ -88,14 +89,18 @@ Hoy el rol «empleado» es cualquier cuenta que no sea del dueño; no distingue 
 
 Así un «No vino», que queda en el historial del cliente, no depende de una sola persona.
 
-**Decisiones abiertas, con la recomendación de Claude**
+**El dueño decide los permisos (29 dic 2026)**
+
+Cada barbería se organiza distinto: hay dueños que atienden la caja y otros que casi nunca están en el local. Por eso el dueño decide qué puede hacer cada persona. Cada rol trae permisos iniciales y el dueño los enciende o apaga por persona. Solo unas pocas cosas quedan siempre para el dueño: el equipo, la conexión de WhatsApp y la cuenta. Detalle en [PLAN-R7](PLAN-R7.md).
+
+**Decisiones (aprobadas el 29 dic 2026 con la recomendación de Claude)**
 
 - **Nombre del rol:** «Administrador», como lo llama el dueño del proyecto.
 - **Datos del cliente que ve el barbero:** solo nombre y servicio, sin teléfono. El contacto lo maneja la caja y se exponen menos datos personales (Ley 1581).
 - **Desde cuándo el barbero puede avisar:** 15 minutos después de la hora de la cita, para dar margen al que llega un poco tarde.
 - **Tope del descuento puntual del administrador:** lo configura cada dueño, con un valor sugerido (por ejemplo, 20 %). Por encima, solo el dueño.
 - **Anular un cobro:** recomendado solo para el dueño, o para el administrador únicamente el mismo día. Es donde más se presta para errores o abusos.
-- **Resultados de promociones:** solo el dueño, pero con los descuentos puntuales separados por persona, para controlar sin estar en la caja.
+- **Resultados de promociones:** apagados para el administrador por defecto; el dueño puede encenderlos. Muestran usos, dinero descontado, dinero cobrado y clientes nuevos, y sirven para decidir si una promoción vale la pena: una decisión del dueño. Además dejan ver parte de los ingresos, y la línea de descuentos puntuales es el control del dueño sobre la caja. El dueño los ve con los descuentos puntuales separados por persona. El administrador sí ve siempre las promociones activas con su frase y los usos que les quedan, porque eso le sirve para atender.
 - **Días libres de un barbero:** el administrador puede marcar que un barbero no vino hoy; el horario fijo lo cambia solo el dueño.
 
 ### R8. Centro de notificaciones del panel (depende de R7)
