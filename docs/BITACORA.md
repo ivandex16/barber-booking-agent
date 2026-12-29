@@ -1582,6 +1582,24 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - **Bajo, aceptado.** «sellos» no tiene tope por celular: cada mensaje hace dos consultas pequeñas. Solo responde al propio remitente y WhatsApp ya limita el envío. Si se ve abuso, se suma al tope de SEC-06.
 - **Nota.** El saludo hace una consulta más (si hay sellos activos), con límite de 750 ms; si falla, saluda igual.
 
+## 2026-12-29 · R4, parte 2. Tarjeta de sellos en imagen (rama `feat/r4-tarjeta-imagen`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- Si el cliente tiene sellos, «sellos» responde con una imagen de 1080 × 1350 y, al pie, el mismo texto de la parte 1. La imagen lleva el logo de la barbería (o su inicial), «Tu tarjeta de sellos», solo el primer nombre del perfil de WhatsApp, «4 de 6», los círculos marcados, el premio y el vencimiento.
+- Con varias promociones de sellos, la imagen dibuja la primera y el pie las nombra todas. Con el premio listo dice «Premio en tu próxima visita»; con premio al completar, «Tu próxima visita completa la tarjeta…».
+- Hasta 6 sellos van en una fila; más, en dos o más filas, y el tamaño se ajusta hasta 50. Un nombre de barbería largo ocupa hasta dos líneas.
+- Usa el mismo motor que la tarjeta «Cita agendada» (A6). `card.ts` comparte la carga de imágenes (`loadCardImage`) entre la foto del barbero y el logo.
+- Sin sellos, sin las piezas de imagen (la demo), si el pie pasa de 1024 caracteres o si falla dibujar, subir o enviar la imagen, el bot responde en texto como en la parte 1.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 713 pruebas en 52 suites en la base de Claude (`revision_imagen_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios.
+- Imágenes revisadas en `.playwright-mcp/r4p2/`: 1, 4 y 6 de 6, 5 de 6 al completar, 12 de 12 y un nombre de barbería largo, todas de menos de 90 kB. También el simulador local a 360 y 1280 px.
+
+### Revisión de seguridad (parte 2 de R4)
+
+- **Sin hallazgos altos ni medios.** La imagen va solo al remitente y muestra lo mismo que el texto de la parte 1, con el primer nombre que el propio cliente puso en WhatsApp, nunca el apellido ni el celular. Si algo falla, el registro guarda el celular enmascarado, sin el nombre ni el avance (hay prueba).
+- El logo solo se descarga desde el almacenamiento propio o por https, con un límite de 4 s, tamaño máximo y solo JPEG o PNG. Si falla, se usa la inicial. La dirección del logo no se puede escribir a mano desde el perfil, solo sale de la subida de imágenes.
+- **Bajo, aceptado.** Dibujar la imagen cuesta más que el texto y «sellos» sigue sin tope por celular (ver parte 1). Si el logo tarda, la respuesta puede demorar hasta 4 s. Si se ve abuso, se suma al tope de SEC-06.
+
 ## Pendientes técnicos (deuda)
 
 

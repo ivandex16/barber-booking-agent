@@ -14,7 +14,7 @@
 // No sabe nada de HTTP ni de Meta: recibe el mensaje ya interpretado (webhook, A3) y usa el cliente (A2).
 // Todo lo que necesita se le pasa al crearlo, así las pruebas usan versiones falsas y no tocan la red.
 
-import { asksForCard, cardText, optionalCardInfo, type ClientCard } from "./clientCard";
+import { asksForCard, cardText, optionalCardInfo, type ClientCard, type Stamps } from "./clientCard";
 import type { WhatsAppAssistant } from "./assistant";
 import type { WhatsAppClient } from "./client";
 import type { InboundMessage } from "./inbound";
@@ -31,6 +31,7 @@ export interface BarbershopInfo {
   address: string;
   hours: string;
   mapsUrl?: string;
+  logoUrl?: string | null;
 }
 
 /**
@@ -54,10 +55,11 @@ export function barbershopFromEnv(env: NodeJS.ProcessEnv = process.env): Barbers
 
 export interface BotDeps {
   clientCard?: ClientCard;
+  renderStampCard?: (p: Stamps, shop: BarbershopInfo, firstName: string | null) => Promise<Uint8Array>;
   hasActiveStamps?: () => Promise<boolean>;
   /** SEC-06: tope de enlaces por celular. Sin esto no hay tope (la demo tiene sus propios límites). */
   allowLink?: (phone: string) => Promise<boolean>;
-  wa: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendCtaUrl">;
+  wa: Pick<WhatsAppClient, "sendText" | "sendButtons" | "sendCtaUrl"> & Partial<Pick<WhatsAppClient, "uploadMedia" | "sendImage">>;
   /** crearSesion de src/api/sessions.service.ts (A1). */
   createSession: (input: { clientPhone: string; clientName?: string | null }) => Promise<{ token: string; expiresAt: Date }>;
   /** Dirección pública de la web de reservas (PUBLIC_WEB_URL). */
@@ -179,6 +181,17 @@ export function createBot(deps: BotDeps) {
         try {
           const [shop, card] = await Promise.all([resolveShop(deps.shop), deps.clientCard(phone)]);
           body = cardText(shop.name, card);
+          const stamps = card.find((p) => p.kind === "stamps");
+          if (stamps && deps.renderStampCard && wa.uploadMedia && wa.sendImage && body.length <= 1024) {
+            try {
+              const data = await deps.renderStampCard(stamps, shop, firstName(msg.profileName));
+              const { mediaId } = await wa.uploadMedia({ data, mimeType: "image/png", filename: "sellos.png" });
+              await wa.sendImage({ to: msg.from, mediaId, caption: body });
+              return;
+            } catch {
+              log(`[bot] no se pudo enviar la tarjeta en imagen a ${maskPhone(msg.from)}, se envía el texto`);
+            }
+          }
         } catch {
           body = "No pudimos consultar tu tarjeta ahora. Intenta de nuevo más tarde.";
         }

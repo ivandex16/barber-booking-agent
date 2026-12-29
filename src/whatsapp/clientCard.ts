@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { ClientPromotion } from "../api/contract";
 
 export type ClientCard = (phone: string) => Promise<ClientPromotion[]>;
-type Stamps = Extract<ClientPromotion, { kind: "stamps" }>;
+export type Stamps = Extract<ClientPromotion, { kind: "stamps" }>;
 const day = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "long" });
 
 const keywords = new Set(["sellos", "sello", "tarjeta", "puntos"]);
@@ -18,14 +18,23 @@ export function hasReward(p: Stamps) {
   return p.ready || (p.rewardOn === "completing" && p.stamps === p.needed - 1);
 }
 
-function progress(p: Stamps) {
-  const reward = p.rewardSummary.replace(/^(\d+ %) de descuento/, "$1");
+export function stampReward(p: Stamps) {
+  return p.rewardSummary.replace(/^(\d+ %) de descuento/, "$1");
+}
+
+export function stampExpiry(p: Stamps) {
+  if (!p.expiresOn) return "";
+  const subject = p.stampsExpiryMode === "card" ? "Tu tarjeta" : "El próximo sello";
+  return `${subject} vence el ${day.format(new Date(p.expiresOn))}.`;
+}
+
+export function stampNextVisit(p: Stamps) {
+  const reward = stampReward(p);
   if (p.ready) return `¡Completaste tu tarjeta! En tu próxima visita tienes ${reward}.`;
   const left = p.needed - p.stamps;
-  const next = hasReward(p)
+  return hasReward(p)
     ? `Tu próxima visita completa la tarjeta y tiene ${reward}.`
     : `Te ${left === 1 ? "falta" : "faltan"} ${left} para ${reward}.`;
-  return `Llevas *${p.stamps} de ${p.needed}* sellos. ${next}`;
 }
 
 export function cardText(shop: string, card: readonly ClientPromotion[]) {
@@ -39,12 +48,10 @@ export function cardText(shop: string, card: readonly ClientPromotion[]) {
       lines.push(`🎂 Por tu cumpleaños tienes ${p.rewardSummary} hasta el ${day.format(new Date(p.to))}.`);
       continue;
     }
-    let line = (multiple ? `*${p.name}* · ` : "") + progress(p);
-    if (p.expiresOn) {
-      const subject = p.stampsExpiryMode === "card" ? "Tu tarjeta" : "El próximo sello";
-      line += (multiple ? " " : "\n") + `${subject} vence el ${day.format(new Date(p.expiresOn))}.`;
-    }
-    lines.push(line);
+    const title = multiple ? `*${p.name}* · ` : "";
+    const count = p.ready ? "" : `Llevas *${p.stamps} de ${p.needed}* sellos. `;
+    const expiry = stampExpiry(p);
+    lines.push(title + count + stampNextVisit(p) + (expiry ? (multiple ? " " : "\n") + expiry : ""));
   }
   return lines.join("\n");
 }

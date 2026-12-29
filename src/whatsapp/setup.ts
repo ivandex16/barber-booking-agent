@@ -31,7 +31,7 @@ import { catalogForPrompt, createWhatsAppAssistant, type AssistantDeps, type Wha
 import { barbershopFromEnv, createBookingLinkSender, createBot, type BarbershopInfo } from "./bot";
 import { perfilPublico } from "../api/profile.service";
 import { createWhatsAppClient, DEFAULT_API_VERSION, type WhatsAppClient } from "./client";
-import { renderBookingCard } from "./card";
+import { renderBookingCard, renderStampCard } from "./card";
 import { createBookingNotifier } from "./confirmation";
 import { createDailyBudget, scheduleDemoCleanup } from "./demo";
 import type { InboundMessage } from "./inbound";
@@ -88,7 +88,7 @@ function shopFromProfile(env: NodeJS.ProcessEnv, shopId: string): () => Promise<
     const fallback = shopId === (await defaultShopId().catch(() => null)) ? barbershopFromEnv(env) : { name: "la barbería", address: "", hours: "" };
     try {
       const p = await perfilPublico(shopId);
-      return { name: p.name, address: p.address ?? fallback.address, hours: p.hoursText, mapsUrl: p.mapsUrl ?? fallback.mapsUrl };
+      return { name: p.name, logoUrl: p.logoUrl, address: p.address ?? fallback.address, hours: p.hoursText, mapsUrl: p.mapsUrl ?? fallback.mapsUrl };
     } catch {
       return fallback; // sin base de datos, el bot sigue respondiendo con lo de las variables
     }
@@ -188,6 +188,7 @@ export function createShopRuntimes(options: {
       webUrl,
       shop: shopFromProfile(env, shopId),
       ...(env.WHATSAPP_SIMULATOR === "demo" ? {} : {
+        renderStampCard,
         clientCard: (phone: string) => tarjetaDeCliente(shopId, phone),
         hasActiveStamps: () => haySellosActivos(shopId),
       }),

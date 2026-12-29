@@ -184,3 +184,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R3, parte 2](docs/PLAN-R3.md) · 29 dic 2026. El dueño da el descuento puntual desde la hoja de la cita al cobrar, en % o $ y con motivo, y ve el total antes de cobrar. La cita cobrada muestra el motivo y Promociones suma una línea de descuentos puntuales. Sin migración. Con esto R3 queda completo. Hecha por Codex y revisada por Claude.
 
 [R4, parte 1](docs/PLAN-R4.md) · 29 dic 2026. El cliente escribe «sellos» por WhatsApp y recibe su tarjeta: cuántos lleva, cuántos le faltan, el premio y cuándo vence. La confirmación de la reserva suma la línea de sellos y la ficha del panel avisa cuando la próxima visita completa la tarjeta. Sin migración. La tarjeta en imagen es la parte 2. Hecha por Codex y revisada por Claude.
+
+[R4, parte 2](docs/PLAN-R4.md) · 29 dic 2026. «Sellos» responde con una imagen de la tarjeta (logo, primer nombre, círculos marcados, premio y vencimiento) y el texto al pie. Si algo falla, responde solo en texto. Sin migración. Con esto R4 queda completo. Hecha por Codex y revisada por Claude.

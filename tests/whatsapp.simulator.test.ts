@@ -7,6 +7,8 @@ import { createApp } from "../src/api/app";
 import { pool, resetDb } from "../src/api/db";
 import { crearSesion } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
+import { renderStampCard } from "../src/whatsapp/card";
+import type { ClientCard } from "../src/whatsapp/clientCard";
 import { createBot } from "../src/whatsapp/bot";
 import { createWhatsAppClient } from "../src/whatsapp/client";
 import { createBookingNotifier } from "../src/whatsapp/confirmation";
@@ -30,7 +32,7 @@ function proximoMartes(): string {
 }
 
 /** App completa: webhook + bot + simulador. `webhookSecret` distinto simula una firma inválida. */
-function setup(webhookSecret = SECRET) {
+function setup(webhookSecret = SECRET, clientCard?: ClientCard) {
   let app!: Express;
   const sim = createWhatsAppSimulator({
     appSecret: SECRET,
@@ -39,7 +41,7 @@ function setup(webhookSecret = SECRET) {
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
   const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
-  const bot = createBot({ wa, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
+  const bot = createBot({ wa, clientCard, renderStampCard, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
   const webhook = createWhatsAppWebhook({ verifyToken: "v", appSecret: webhookSecret, onMessage: bot, log: () => {} });
   app = createApp({
     whatsappWebhook: webhook,
@@ -180,4 +182,18 @@ test("/messages filtra por celular y desde un id; /reset limpia", async () => {
 
   await request(app).post("/dev/whatsapp/reset");
   expect((await request(app).get("/dev/whatsapp/messages")).body).toEqual([]);
+});
+
+test("R4: sellos responde en el chat con el PNG y el avance al pie", async () => {
+  const { app, sim } = setup(SECRET, async () => [{
+    kind: "stamps", name: "Cortes", promotionId: "a", summary: "", stamps: 4, needed: 6,
+    ready: false, rewardOn: "next", rewardSummary: "50 % de descuento", stampsExpiryMode: "each", expiresOn: null,
+  }]);
+  await request(app).post("/dev/whatsapp/send").send({ phone: "3001234567", name: "Mateo Pérez", text: "sellos" }).expect(200);
+  const image = await waitForOut(sim, (e) => e.message.type === "image");
+  const { id, caption } = image.message.image as { id: string; caption: string };
+  expect(caption).toContain("Llevas *4 de 6* sellos.");
+  const res = await request(app).get(`/dev/whatsapp/media/${id}`).buffer(true).expect(200);
+  expect(res.headers["content-type"]).toBe("image/png");
+  expect(res.body.toString("hex", 0, 8)).toBe("89504e470d0a1a0a");
 });

@@ -1534,3 +1534,18 @@ Dos detalles más del mismo cuidado:
 - Un dato opcional, como la línea de sellos en la confirmación, nunca debe poner en riesgo lo principal. La consulta tiene un límite de 750 ms (`Promise.race` con un temporizador que se cancela al terminar) y, si falla o tarda, la confirmación sale sin esa línea.
 
 Y una lección de la revisión: para reconocer «sellos» no sirve excluir frases una por una («sello de la cita»), porque siempre hay otra forma de decirlo. Es más robusto describir lo permitido: una palabra clave y solo palabras de relleno.
+
+## 77. La imagen adorna, el texto informa
+
+Hecha por Codex y revisada por Claude.
+
+La tarjeta de sellos en imagen se ve mejor que el texto, pero tiene más pasos que pueden fallar: dibujarla, subirla a WhatsApp y enviarla. Si cualquiera falla, el cliente no se queda sin respuesta: el bot manda el mismo texto de la parte 1.
+
+Por eso el texto va siempre al pie de la imagen. Quien no carga imágenes o usa un lector de pantalla recibe la información completa. La imagen es un adorno, no la única fuente.
+
+Dos detalles del mismo cuidado:
+
+- WhatsApp corta el pie de una imagen en 1024 caracteres. En vez de recortar el texto, si es más largo se manda solo en texto.
+- Cuando se dibuja algo con datos de una persona, se pone lo mínimo. La tarjeta usa solo el primer nombre, el que el cliente eligió en su perfil, y nunca el celular.
+
+Y una mejora de orden: la foto del barbero y el logo se cargaban de la misma forma. Ahora comparten una sola función (`loadCardImage`) con los mismos límites de tiempo, tamaño y formato. Una regla de seguridad escrita en un solo lugar no se olvida en el segundo.

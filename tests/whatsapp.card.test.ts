@@ -2,7 +2,8 @@
 
 import type { AppointmentView } from "../src/api/booking.service";
 import { FALLBACK_CLIENT_NAME } from "../src/api/sessions.service";
-import { bookingCardTree, CARD_HEIGHT, CARD_WIDTH, loadBarberPhoto, renderBookingCard } from "../src/whatsapp/card";
+import type { Stamps } from "../src/whatsapp/clientCard";
+import { loadCardImage, renderStampCard, stampCardTree, bookingCardTree, CARD_HEIGHT, CARD_WIDTH, loadBarberPhoto, renderBookingCard } from "../src/whatsapp/card";
 
 const shop = { name: "Filo Barber Club", address: "Calle 30 # 8-15, Cartagena", hours: "" };
 const cita: AppointmentView = {
@@ -82,4 +83,56 @@ describe("foto del barbero (fase 5c)", () => {
     expect(await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "https://media.test/x.jpg" }, fakeFetch(JPEG, 404))).toBe(porNombre);
     expect(await loadBarberPhoto({ barber: "Luis", barberPhotoUrl: "/img/barbers/luis.webp" })).toBe(porNombre);
   });
+});
+
+const stamps: Stamps = {
+  kind: "stamps", promotionId: "a", name: "Cortes", summary: "", stamps: 4, needed: 6, ready: false,
+  rewardOn: "next", rewardSummary: "50 % de descuento en cualquier servicio", stampsExpiryMode: "each", expiresOn: "2027-03-03",
+};
+
+describe("tarjeta de sellos", () => {
+  test("solo el primer nombre, avance, cuatro marcas, dos círculos vacíos, premio y vencimiento", () => {
+    const tree = stampCardTree(stamps, shop, "Mateo Pérez");
+    const text = textOf(tree);
+    for (const expected of [shop.name, "Tu tarjeta de sellos", "Mateo", "4 de 6", "50 % en cualquier servicio",
+      "El próximo sello vence el 3 de marzo."]) {
+      expect(text).toContain(expected);
+    }
+    expect(text).not.toContain("Pérez");
+    const json = JSON.stringify(tree);
+    expect(json.match(/"type":"path"/g)).toHaveLength(4);
+    expect(json.match(/"type":"circle","props":\{[^}]*"fill":"none"/g)).toHaveLength(2);
+  });
+
+  test("distingue el premio listo del que se gana al completar y respeta el vencimiento", () => {
+    const full = textOf(stampCardTree({ ...stamps, stamps: 6, ready: true, expiresOn: null }, shop, null));
+    expect(full).toContain("¡Completaste tu tarjeta! En tu próxima visita tienes 50 % en cualquier servicio.");
+    expect(full).not.toContain("vence");
+    const next = textOf(stampCardTree({ ...stamps, stamps: 5, rewardOn: "completing", stampsExpiryMode: "card" }, shop, null));
+    expect(next).toContain("Tu próxima visita completa la tarjeta y tiene 50 % en cualquier servicio.");
+    expect(next).toContain("Tu tarjeta vence el 3 de marzo.");
+  });
+
+  test("logo del perfil o inicial si falta o falla la descarga", async () => {
+    const data = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const url = "https://media.test/logo.jpg";
+    const logo = await loadCardImage(url, async () => new Response(data));
+    expect(logo).toBe(`data:image/jpeg;base64,${Buffer.from(data).toString("base64")}`);
+    expect(JSON.stringify(stampCardTree(stamps, shop, null, logo))).toContain('"type":"img"');
+    const failed = await loadCardImage(url, async () => { throw new Error("sin red"); });
+    for (const fallback of [failed, await loadCardImage(null)]) {
+      expect(fallback).toBeNull();
+      expect(textOf(stampCardTree(stamps, shop, null, fallback))).toMatch(/^F Filo/);
+    }
+  });
+
+  test.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 50])("PNG real con nombre largo y %i círculos", async (needed) => {
+    const p = { ...stamps, needed, stamps: needed, ready: true };
+    const longShop = { ...shop, name: "W".repeat(80) };
+    expect(JSON.stringify(stampCardTree(p, longShop, null)).match(/"type":"circle"/g)).toHaveLength(needed);
+    const png = await renderStampCard(p, longShop, "Mateo");
+    expect(png.toString("hex", 0, 8)).toBe("89504e470d0a1a0a");
+    expect(pngSize(png)).toEqual({ width: CARD_WIDTH, height: CARD_HEIGHT });
+    expect(png.length).toBeLessThan(1_000_000);
+  }, 30_000);
 });

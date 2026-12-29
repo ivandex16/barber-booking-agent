@@ -58,6 +58,12 @@ Pasaron `npx tsc --noEmit`, la comprobación de archivos de la raíz sin React n
 - **Pruebas:** contenido de la tarjeta, de 2 a 12 sellos sin desbordar, nombre largo de barbería, PNG real de menos de 1 MB y caída al texto si falla.
 - **Capturas** de la imagen con 0, la mitad y todos los sellos.
 
+**Avance de Codex · 29 dic 2026.** Implementada la parte 2 con el motor de A6. La imagen muestra la primera promoción de sellos, el logo o la inicial y solo el primer nombre del perfil de WhatsApp. El pie conserva todas las promociones. Sin sellos, sin las dependencias de imagen, si falla el envío de la imagen o si el pie supera 1024 caracteres, el bot responde en texto.
+
+Pasaron `npx tsc --noEmit`, la revisión de archivos sin React ni TSX de la web, `npm run build`, `npm test` (713 pruebas en 52 suites en `tarjeta_imagen_test`) y, en `web/`, `npm run typecheck` y `npm run build`. Vite avisó del tamaño del paquete principal. En `.playwright-mcp/r4p2/` quedaron seis PNG de 1080 × 1350 de menos de 90 kB (1, 4 y 6 de 6, 5 de 6 al completar, 12 de 12 y nombre largo sin logo) y dos capturas del simulador local con una promoción ficticia a 360 y 1280 px. Con cero sellos se comprobó la respuesta de texto. Servidor cerrado.
+
+**Revisión de Claude · 29 dic 2026.** Aprobada sin cambios. 713 pruebas en 52 suites en `revision_imagen_test`, compilación y chequeo de tipos de la raíz y de `web/`, CRLF y `git diff --check` limpios. Las ocho imágenes se ven bien. Sin hallazgos altos ni medios (detalle en la bitácora). Con esto R4 queda completo.
+
 ## Decisiones (aprobadas el 29 dic 2026)
 
 - **D1. Canal.** Propuesta: solo WhatsApp. Alternativa para después: un enlace personal enviado por WhatsApp que abra la tarjeta en la web, con un token que vence, como el de reservar.
