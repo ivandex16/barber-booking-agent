@@ -1487,3 +1487,13 @@ Para saber si una promoción trajo clientes nuevos no hace falta una columna «p
 Calcularlo al consultar tiene una ventaja: si se anula el primer cobro, el siguiente pasa a ser la primera visita sin tocar ningún dato. Una columna guardada habría quedado mal.
 
 Dos detalles evitan errores sutiles. El primero: dos cobros pueden tener la misma hora exacta, así que se compara el par `(charged_at, appointment_id)` y el id desempata. El segundo: los días del periodo son de Bogotá, no de UTC. `'2026-01-20'::date::timestamp AT TIME ZONE 'America/Bogota'` da la medianoche de Bogotá, y el periodo termina antes de la medianoche del día siguiente a `to`. Así, un cobro a las 23:59 cuenta en su día y uno a las 00:00 cuenta en el siguiente.
+
+## 73. Guardar la promesa del precio
+
+Hecha por Codex y revisada por Claude.
+
+Si la web le muestra al cliente «Corte · $20.000», eso es una promesa. Pero la promoción puede cambiar entre la reserva y el cobro: el dueño la edita, la pausa, se agota el cupo o apaga el interruptor. Si al cobrar solo se mirara la promoción de ese momento, el cliente llegaría y le cobrarían otra cosa. Por eso la reserva guarda en la cita la promoción, la frase y el descuento mostrados (migración 25). Un `CHECK` con `num_nonnulls(...) IN (0, 3)` obliga a que los tres vayan juntos o ninguno.
+
+El precio nunca viene del navegador. La web solo manda barbero, servicio y hora, y el esquema rechaza cualquier campo de precio o promoción. El servidor vuelve a calcular la oferta dentro de la misma transacción de la reserva. Para entonces ya conoce la ficha por el teléfono, así que puede revisar el tope por cliente, algo que la lista pública de horas no sabe. Si cambia algo, la confirmación muestra lo que quedó guardado.
+
+Al cobrar, la oferta guardada compite con las de hoy y gana el mayor descuento; nunca se suman (`withBookingOffer`). Es una función pura, igual que el resto del motor, así que los casos raros se prueban sin base de datos.

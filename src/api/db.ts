@@ -81,6 +81,10 @@ export interface Appointment {
   listPriceCOP: number | null;
   discountCOP: number | null;
   promotionSummary: string | null;
+  chargedPromotionId: string | null;
+  offeredPromotionId: string | null;
+  offeredSummary: string | null;
+  offeredDiscountCOP: number | null;
   totalCOP: number | null;
   chargedAt: Date | null;
 }
@@ -269,6 +273,8 @@ const APPOINTMENT_SELECT = `
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
          a.end_at       AS "end",
+         a.offered_promotion_id AS "offeredPromotionId", a.offered_promotion_summary AS "offeredSummary",
+         a.offered_discount_cop AS "offeredDiscountCOP", ch.promotion_id AS "chargedPromotionId",
          ch.list_price_cop AS "listPriceCOP", ch.discount_cop AS "discountCOP", ch.promotion_summary AS "promotionSummary",
          ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
          a.status

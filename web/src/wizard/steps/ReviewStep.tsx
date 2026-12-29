@@ -10,6 +10,8 @@ import { StepLayout } from "../../components/StepLayout";
 import { whatsappLink } from "../../config";
 import { clockLabel, longDateLabel, minutesOf, weekdayOf } from "../../dates";
 import { cop, duration } from "../../format";
+import { OfferPrice } from "../OfferPrice";
+import type { ReactNode } from "react";
 
 export function ReviewStep({
   barber,
@@ -43,10 +45,11 @@ export function ReviewStep({
   const dayName = longDateLabel(date).split(",")[0]; // "martes"
   const wa = whatsappLink("Hola, quiero mover o cancelar mi cita");
 
-  const rows: { label: string; value: string; onChange?: () => void; changeLabel?: string }[] = [
+  const offer = slots.data?.offers?.find((o) => o.start === start);
+  const rows: { label: string; value: ReactNode; onChange?: () => void; changeLabel?: string }[] = [
     { label: "Día", value: longDateLabel(start.slice(0, 10)), onChange: onChangeTime, changeLabel: "Cambiar día u hora" },
     { label: "Servicio", value: `${service.name} · ${duration(service.durationMin)}`, onChange: onChangeService, changeLabel: "Cambiar servicio" },
-    { label: "Precio", value: cop(service.priceCOP) },
+    { label: "Precio", value: offer ? <OfferPrice offer={offer} /> : cop(service.priceCOP) },
     ...(clientName ? [{ label: "A nombre de", value: clientName }] : []),
   ];
 

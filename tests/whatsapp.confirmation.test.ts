@@ -24,6 +24,7 @@ beforeAll(async () => {
 const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-15", hours: "Martes a sábado" };
 
 const cita: AppointmentView = {
+  offer: null,
   id: "A001",
   barber: "Carlos",
   barberPhotoUrl: "/img/barbers/carlos.webp",

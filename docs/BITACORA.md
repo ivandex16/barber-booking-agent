@@ -1504,6 +1504,24 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - **Sin hallazgos altos ni medios.** La ruta usa `ownerOnly` (el empleado recibe 403, con prueba). La consulta va con `withShop`, RLS y `shop_id`. Otra barbería recibe una lista vacía (con prueba). Las fechas se validan con Zod antes de llegar a la consulta, y van como parámetros, no pegadas al SQL.
 - **Bajo, aceptado.** La consulta de clientes nuevos busca cobros anteriores por cliente. Con el índice `(shop_id, charged_at)` y un máximo de 92 días alcanza para el volumen de una barbería; si crece mucho, se puede agregar un índice por cliente.
 
+## 2026-12-29 · R2, parte 9. Precio con descuento en la web de reservas (rama `feat/r2-precio-web`)
+
+Hecha por Codex y revisada por Claude. Requiere la migración 25.
+
+- La migración 25 agrega a `appointments` la oferta mostrada al reservar: promoción, frase y descuento. Los tres van juntos o ninguno, y el descuento queda entre 1 y el precio. Aplicada y registrada en Neon `develop` el 29 dic 2026, con respaldo previo (`develop-respaldo-antes-25`); las 11 citas siguen con los campos vacíos.
+- `GET /slots` de la web suma `offers`: por cada hora libre, la mejor promoción de calendario («siempre» o «anticipación»). Las personales nunca salen, y con el interruptor apagado no sale ninguna. El agente, el MCP y el panel siguen recibiendo solo las horas.
+- Al reservar con el enlace de WhatsApp, el servidor vuelve a calcular la oferta en la misma transacción, con la ficha enlazada por el teléfono, así que revisa el tope por cliente. El cuerpo rechaza precio, promoción o descuento. La confirmación muestra lo guardado, no lo que mostraba la hora.
+- En la web, las horas con descuento llevan una etiqueta y la hora elegida muestra el precio final con el anterior tachado, también en el resumen y en la confirmación. Los iconos de la confirmación pasaron de emojis a Lucide. El mensaje de WhatsApp no cambia.
+- Al cobrar, la oferta guardada se respeta aunque la promoción se edite, se pause, se agote o se apague el interruptor (decisiones del 29 dic 2026). Si hoy aplica un descuento mayor, se sugiere ese, sin sumar. `charge.usedOfferedPromotion` dice si se cobró con la promoción ofrecida, y el detalle avisa cuando no.
+- Las promociones simuladas arrancan encendidas para ver las ofertas en la simulación.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 637 pruebas en 51 suites, en la base de Codex y en la de Claude (`revision_precio_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px en varios temas.
+- **Mejora pendiente.** El panel toma la frase del aviso de `web/src/wizard/offer.ts`. Conviene moverla a un lugar compartido.
+
+### Revisión de seguridad (parte 9)
+
+- **Sin hallazgos altos ni medios.** El navegador no decide el precio: el cuerpo de la reserva rechaza precio, promoción y descuento, y el servidor calcula la oferta. Las consultas van con `withShop` y `shop_id`, y la promoción guardada tiene llave foránea con la barbería. Hay prueba de que otra barbería no recibe ofertas.
+- **Bajo, aceptado.** La web pública muestra el nombre y el monto de las promociones de calendario. Es lo buscado: el cliente las ve antes de reservar. Las personales nunca salen.
+
 ## Pendientes técnicos (deuda)
 
 

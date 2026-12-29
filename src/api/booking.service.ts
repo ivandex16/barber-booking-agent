@@ -5,7 +5,7 @@
 
 import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
-import type { AgendaResponse, PanelAppointment } from "./contract";
+import type { AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
   appointmentsByPhone,
@@ -65,6 +65,7 @@ const fail = (
 
 /** Lo que ve el modelo de una cita: fechas como texto con offset de Bogotá. */
 export interface AppointmentView<Phone extends string | null = string> {
+  offer: AppointmentResponse["offer"];
   id: string;
   barber: string;
   /** Foto del barbero: la usa la tarjeta de WhatsApp (card.ts). */
@@ -80,6 +81,7 @@ export interface AppointmentView<Phone extends string | null = string> {
 
 function toView<Phone extends string | null>(a: Appointment, clientPhone: Phone): AppointmentView<Phone> {
   return {
+    offer: null,
     id: a.id,
     barber: a.barberName,
     barberPhotoUrl: a.barberPhotoUrl,
@@ -417,12 +419,12 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     }
     if (action.type === "charge") {
-      const offer = action.promotionId ? await promocionParaCobrar(db, shopId, id, action.promotionId) : null;
+      const offer = action.promotionId ? await promocionParaCobrar(db, shopId, a, action.promotionId) : null;
       if (action.promotionId && !offer) {
         return fail("PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
       }
       const charge = await insertCharge(db, shopId, a, action.chargedBy, offer);
-      return { ok: true, data: { ...a, ...charge } };
+      return { ok: true, data: { ...a, ...charge, chargedPromotionId: offer?.promotionId ?? null } };
     }
     const status = action.type === "cancel" ? "cancelled" : "no_show";
     await setAppointmentStatus(db, shopId, id, status);
@@ -446,7 +448,10 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
+    offered: a.offeredSummary !== null && a.offeredDiscountCOP !== null
+      ? { summary: a.offeredSummary, discountCOP: a.offeredDiscountCOP } : null,
     charge: a.chargedAt && a.totalCOP !== null && a.listPriceCOP !== null && a.discountCOP !== null ? {
+      ...(a.offeredPromotionId && { usedOfferedPromotion: a.chargedPromotionId === a.offeredPromotionId }),
       totalCOP: a.totalCOP, chargedAt: formatBogota(a.chargedAt), listPriceCOP: a.listPriceCOP,
       discountCOP: a.discountCOP, promotionSummary: a.promotionSummary,
     } : null,

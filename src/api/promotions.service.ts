@@ -1,7 +1,8 @@
 // R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
 import type { Result } from "./booking.service";
 import { MAX_PROMOTIONS, promotionKind, promotionRewardSummary, promotionSummary, type Promotion, type PromotionBody } from "./contract";
-import { withShop, type Db } from "./db";
+import { withShop, type Appointment, type Db } from "./db";
+import { withBookingOffer } from "./promotions.engine";
 import type { AppointmentPromotions, PromotionResultsQuery, PromotionResultsResponse } from "./contract";
 import { clientProgress, promotionsFor, type PromotionClient, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
 
@@ -66,6 +67,7 @@ async function catalog(db: Db, shopId: string, selection?: PromotionBody) {
 }
 
 type AppointmentRow = PromotionAppointment & {
+  offeredId: string | null; offeredName: string | null; offeredDiscount: number | null;
   enabled: boolean; available: boolean; clientId: string | null;
   hasConsent: boolean; day: number | null; month: number | null;
 };
@@ -75,14 +77,17 @@ export function promocionesDeCita(shopId: string, appointmentId: string): Promis
 }
 
 /** Con la cita ya bloqueada, esperar el turno antes de contar los canjes del último cupo. */
-export async function promocionParaCobrar(db: Db, shopId: string, appointmentId: string, promotionId: string) {
+export async function promocionParaCobrar(db: Db, shopId: string, appointment: Appointment, promotionId: string) {
   const { rows: [row] } = await db.query<Row>(
     `SELECT ${select} FROM promotions WHERE shop_id = $1 AND id = $2 FOR UPDATE`, [shopId, promotionId],
   );
   if (!row) return null;
-  const result = await calcularPromociones(db, shopId, appointmentId);
+  const result = await calcularPromociones(db, shopId, appointment.id);
   const offer = result.ok && result.data.find((p) => p.promotionId === row.id);
   if (!offer) return null;
+  if (row.id === appointment.offeredPromotionId && offer.discountCOP <= appointment.offeredDiscountCOP!) {
+    return { ...offer, summary: appointment.offeredSummary! };
+  }
   const { present } = await catalog(db, shopId);
   return { ...offer, summary: present(row).summary };
 }
@@ -90,19 +95,35 @@ export async function promocionParaCobrar(db: Db, shopId: string, appointmentId:
 async function calcularPromociones(db: Db, shopId: string, appointmentId: string): Promise<Result<AppointmentPromotions>> {
   const { rows: [a] } = await db.query<AppointmentRow>(
     `SELECT s.promotions_enabled AS enabled, a.status = 'booked' AND ch.appointment_id IS NULL AS available,
+            a.offered_promotion_id AS "offeredId", p.name AS "offeredName", a.offered_discount_cop AS "offeredDiscount",
             a.service_id AS "serviceId", a.barber_id AS "barberId", a.price_cop AS "priceCOP",
             a.start_at AS start, a.created_at AS "createdAt", c.id AS "clientId",
             c.consent_at IS NOT NULL AS "hasConsent", c.birth_day AS day, c.birth_month AS month
      FROM appointments a JOIN shops s ON s.id = a.shop_id
+     LEFT JOIN promotions p ON p.shop_id = a.shop_id AND p.id = a.offered_promotion_id
      LEFT JOIN clients c ON c.shop_id = a.shop_id AND c.id = a.client_id
      LEFT JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
      WHERE a.shop_id = $1 AND a.id = $2`, [shopId, appointmentId],
   );
   if (!a) return { ok: false, code: "NOT_FOUND", message: "No existe la cita." };
-  if (!a.enabled || !a.available) return { ok: true, data: [] };
+  if (!a.available) return { ok: true, data: [] };
+  const promotions = a.enabled ? await activeRules(db, shopId, a.clientId, false) : [];
+  const birthday = a.day && a.month ? { day: a.day, month: a.month } : null;
+  const client = a.clientId ? { hasConsent: a.hasConsent, birthday } : null;
+  let visits: ChargedVisit[] = [];
+  if (client?.hasConsent && promotions.some((p) => ["visits", "first_visit", "win_back"].includes(p.conditionKind))) {
+    visits = await chargedVisits(db, shopId, a.clientId!, appointmentId);
+  }
+  const current = promotionsFor(a, client, visits, promotions, new Date());
+  const data = a.offeredId ? withBookingOffer(current, a.priceCOP, {
+    promotionId: a.offeredId, name: a.offeredName!, discountCOP: a.offeredDiscount!,
+  }) : current;
+  return { ok: true, data };
+}
 
+async function activeRules(db: Db, shopId: string, clientId: string | null, calendarOnly: boolean) {
   // Los topes cuentan canjes incluso fuera del periodo de los sellos y sin leer el historial personal.
-  const { rows: promotions } = await db.query<EnginePromotion>(
+  const { rows } = await db.query<EnginePromotion & Row>(
     `SELECT ${select}, coalesce(u.total, 0) AS "usesTotal", coalesce(u.individual, 0) AS "usesByClient"
      FROM promotions
      LEFT JOIN (
@@ -111,15 +132,52 @@ async function calcularPromociones(db: Db, shopId: string, appointmentId: string
        JOIN appointments a ON a.shop_id = ch.shop_id AND a.id = ch.appointment_id
        WHERE ch.shop_id = $1 AND ch.promotion_id IS NOT NULL GROUP BY ch.promotion_id
      ) u ON u.promotion_id = promotions.id
-     WHERE shop_id = $1 AND status = 'active' ORDER BY created_at, id`, [shopId, a.clientId],
+     WHERE shop_id = $1 AND status = 'active'
+       AND (NOT $3::boolean OR condition_kind IN ('always', 'advance'))
+     ORDER BY created_at, id`, [shopId, clientId, calendarOnly],
   );
-  const birthday = a.day && a.month ? { day: a.day, month: a.month } : null;
-  const client = a.clientId ? { hasConsent: a.hasConsent, birthday } : null;
-  let visits: ChargedVisit[] = [];
-  if (client?.hasConsent && promotions.some((p) => ["visits", "first_visit", "win_back"].includes(p.conditionKind))) {
-    visits = await chargedVisits(db, shopId, a.clientId!, appointmentId);
-  }
-  return { ok: true, data: promotionsFor(a, client, visits, promotions, new Date()) };
+  return rows;
+}
+
+export async function ofertasPorHora(shopId: string, { barberId, serviceId }: { barberId: string; serviceId: string }, slots: string[]) {
+  if (!slots.length) return [];
+  return withShop(shopId, async (db) => {
+    const { rows: [service] } = await db.query<{ priceCOP: number }>(
+      `SELECT v.price_cop AS "priceCOP" FROM services v JOIN shops s ON s.id = v.shop_id
+       WHERE v.shop_id = $1 AND v.id = $2 AND s.promotions_enabled`, [shopId, serviceId],
+    );
+    if (!service) return [];
+    // El cliente aún no se conoce. Tampoco es un cliente de paso.
+    const rules = (await activeRules(db, shopId, null, true)).map((p) => ({ ...p, maxUsesPerClient: null }));
+    if (!rules.length) return [];
+    const createdAt = new Date();
+    return slots.flatMap((start) => {
+      const appointment = { barberId, serviceId, priceCOP: service.priceCOP, start: new Date(start), createdAt };
+      const [best] = promotionsFor(appointment, null, [], rules, createdAt);
+      return best ? [{ start, name: best.name, discountCOP: best.discountCOP, totalCOP: best.totalCOP }] : [];
+    });
+  });
+}
+
+/** La ficha la enlazó el trigger por el teléfono de la sesión, en esta misma transacción. */
+export async function guardarOferta(db: Db, shopId: string, appointmentId: string) {
+  const { rows: [a] } = await db.query<PromotionAppointment & { clientId: string }>(
+    `SELECT a.client_id AS "clientId", a.service_id AS "serviceId", a.barber_id AS "barberId",
+            a.price_cop AS "priceCOP", a.start_at AS start, a.created_at AS "createdAt"
+     FROM appointments a JOIN shops s ON s.id = a.shop_id
+     WHERE a.shop_id = $1 AND a.id = $2 AND s.promotions_enabled`, [shopId, appointmentId],
+  );
+  if (!a) return null;
+  const rules = await activeRules(db, shopId, a.clientId, true);
+  const [best] = promotionsFor(a, { hasConsent: true, birthday: null }, [], rules, new Date());
+  if (!best) return null;
+  const { present } = await catalog(db, shopId);
+  const { summary } = present(rules.find((p) => p.id === best.promotionId)!);
+  await db.query(
+    `UPDATE appointments SET offered_promotion_id = $3, offered_promotion_summary = $4, offered_discount_cop = $5
+     WHERE shop_id = $1 AND id = $2`, [shopId, appointmentId, best.promotionId, summary, best.discountCOP],
+  );
+  return { name: best.name, discountCOP: best.discountCOP, totalCOP: best.totalCOP };
 }
 
 async function chargedVisits(db: Db, shopId: string, clientId: string, excludeId: string | null = null) {

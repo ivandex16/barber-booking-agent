@@ -159,6 +159,19 @@ export function clientProgress(
   return results;
 }
 
+/** La promesa de la reserva compite con los descuentos actuales, nunca se suma. */
+export function withBookingOffer(current: AppointmentPromotions, priceCOP: number,
+  saved: { promotionId: string; name: string; discountCOP: number }): AppointmentPromotions {
+  const discountCOP = Math.min(saved.discountCOP, priceCOP);
+  const index = current.findIndex((p) => p.promotionId === saved.promotionId);
+  if (!discountCOP || (index >= 0 && current[index]!.discountCOP > discountCOP)) return current;
+  const result = [...current];
+  result[index < 0 ? result.length : index] = {
+    ...saved, kind: "calendar", reason: "Se le mostró al reservar.", discountCOP, totalCOP: priceCOP - discountCOP,
+  };
+  return result.sort((a, b) => b.discountCOP - a.discountCOP);
+}
+
 /** Las visitas recibidas son todas las ya cobradas antes de este cobro, incluso si la cita ya empezó. */
 export function promotionsFor(
   cita: PromotionAppointment, ficha: PromotionClient | null, visitas: readonly ChargedVisit[],

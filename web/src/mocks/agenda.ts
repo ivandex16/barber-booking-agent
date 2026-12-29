@@ -1,7 +1,7 @@
 // La sesión simulada es de dueño. Los cobros y las fichas comparten las mismas citas en memoria.
 import { http, HttpResponse } from "msw";
 import { AgendaQuery, AgendaResponse, ChargeBody, PanelAppointment } from "@contract";
-import { mockOffers, redemptions } from "./promotions";
+import { mockOffers, offeredIds, redemptions } from "./promotions";
 import { bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 import { catalog, mockAppointments } from "./fixtures";
 
@@ -38,6 +38,7 @@ export const agendaHandlers = [
     if (promotionId && !offer) return error(409, "PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
     if (offer) redemptions.set(a.id, offer.promotionId);
     a.charge = {
+      ...(a.offered && { usedOfferedPromotion: offeredIds.get(a.id) === promotionId }),
       listPriceCOP: a.priceCOP, discountCOP: offer?.discountCOP ?? 0, promotionSummary: offer?.summary ?? null,
       totalCOP: offer?.totalCOP ?? a.priceCOP, chargedAt: bogotaDateTime(todayInBogota(), nowMinutesInBogota()),
     };
