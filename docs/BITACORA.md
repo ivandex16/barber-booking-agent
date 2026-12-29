@@ -1392,7 +1392,7 @@ Hecha por Codex y revisada por Claude.
 Hecha por Codex y revisada por Claude.
 
 - El día, la semana, el detalle y la ficha usan `estadoVisual`. Las cobradas se muestran en verde con la marca de cobro. Las reservadas que terminan sin cobro llevan borde dorado discontinuo. La leyenda comparte los estilos del día. Cada tarjeta identifica el estado en el título y el nombre accesible.
-- La línea roja y las etiquetas siguen un reloj común. En las columnas estrechas de la semana, la etiqueta pasa debajo de la hora. El día conserva los tamaños y el relleno de las tarjetas cortas. Se habilitó TSX en TypeScript y Jest para probar directamente la función de `status.tsx`.
+- La línea roja y las etiquetas siguen un reloj común. En las columnas estrechas de la semana, la etiqueta pasa debajo de la hora. El día conserva los tamaños y el relleno de las tarjetas cortas. La regla vive en `visualStatus.ts`, sin React, y `status.tsx` solo dibuja la etiqueta. Así la prueba de la raíz la importa como a `metrics.ts`. Un primer intento activó TSX en el `tsconfig.json` raíz y en Jest; pasó en local porque `web/node_modules` existe, pero el typecheck de GitHub Actions falló sin React. Claude lo corrigió separando la lógica y revirtiendo esa configuración.
 - Pasaron `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (561 pruebas en 43 suites con Postgres local) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del archivo principal.
 - Se probaron los cinco estados con MSW a 360 × 780 y 1280 × 800. La hoja abierta pasó de «Reservada» a «Por cobrar» al finalizar la cita. Las tarjetas de 20 y 10 minutos midieron 22 y 10 px. La de 10 minutos conserva solo bordes laterales. Las 12 capturas de `.playwright-mcp/agenda-estados/` tienen 0 px de desbordamiento horizontal.
 
@@ -1407,3 +1407,4 @@ Hecha por Codex y revisada por Claude.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
+- `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.

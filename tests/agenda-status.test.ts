@@ -1,4 +1,4 @@
-import { estadoVisual } from "../web/src/panel/status";
+import { estadoVisual } from "../web/src/panel/visualStatus";
 
 const end = "2026-12-28T10:00:00-05:00";
 const appointment = { status: "booked", start: "2026-12-28T09:40:00-05:00", end, charge: null } as const;
