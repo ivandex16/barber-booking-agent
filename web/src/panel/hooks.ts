@@ -12,6 +12,8 @@ import type {
   NewClientBody,
   NewServiceBody,
   PanelBookingBody,
+  Promotion,
+  PromotionBody,
   RegisterBody,
   TimeOffBody,
   UpdateBarberBody,
@@ -378,5 +380,42 @@ export function useSkipSetup(slug: string) {
     mutationFn: () => panelApi.skipSetup(slug),
     meta: { error: "No se pudo continuar" },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
+export function usePromotions(slug: string) {
+  return useQuery({ queryKey: ["promotions", slug], queryFn: () => panelApi.promotions(slug), retry });
+}
+
+export function useSavePromotion(slug: string, id?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PromotionBody) => id ? panelApi.updatePromotion(slug, id, body) : panelApi.createPromotion(slug, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+    meta: { success: "Promoción guardada", error: "No pudimos guardar la promoción" },
+  });
+}
+
+export function useSetPromotionStatus(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: Pick<Promotion, "id" | "status">) => panelApi.setPromotionStatus(slug, id, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+    meta: { success: "Estado de la promoción actualizado", error: "No pudimos cambiar el estado" },
+  });
+}
+
+export function useSetPromotionsEnabled(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => panelApi.setPromotionsEnabled(slug, enabled),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["me"] }),
+      qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+    ]),
+    meta: {
+      success: (data) => (data as { enabled: boolean }).enabled ? "Promociones encendidas" : "Promociones apagadas",
+      error: "No pudimos cambiar el uso de promociones",
+    },
   });
 }

@@ -87,7 +87,7 @@ Hecha por Codex y revisada por Claude.
 - Se probaron simultaneidad, permisos, RLS, registro de acciones, precio reservado, visitas, métricas, limpieza de la demo y anonimización. En MSW se verificaron el cobro, la anulación, los errores 409 y 404 y los cambios en visitas.
 - API local en tema oro a 360 × 780 y 1280 × 800. Se revisaron el detalle antes y después de empezar, la activación con la hoja abierta, la cita cobrada con ambos roles, la confirmación de anular, el día, la semana, la ficha y el Inicio. Las 18 capturas en `.playwright-mcp/r2p2/` tienen 0 px de desbordamiento horizontal. La cita cobrada de 20 minutos mide 22 px y deja 2 px hasta la siguiente.
 - En Postgres local con las migraciones 01 a 21 y datos ficticios, la 22 conservó sin cambios 4 citas y 2 fichas. La tabla de cobros empezó vacía.
-- Quedan pendientes la revisión de Claude y la aplicación y el registro de la migración 22 en Neon con permiso antes del despliegue. Los descuentos y las promociones corresponden a las siguientes partes.
+- Revisada por Claude. La migración 22 se aplicó y registró en Neon `develop` el 28 dic 2026, con respaldo previo. Los descuentos y las promociones corresponden a las siguientes partes.
 
 ### 3. Promociones: tabla, ajuste y API
 - `db/23-promotions.sql`: `shops.promotions_enabled` (falso por defecto) y tabla `promotions` con los campos del formulario; `shop_id`, RLS y `api_user`.
@@ -110,13 +110,28 @@ Hecha por Codex y revisada por Claude.
 - Se probaron los límites de condiciones y premios, los resúmenes, los permisos, RLS, el registro, la clave foránea y 10 inserciones inválidas directas. Al crear dos promociones simultáneas con 99 apagadas se obtuvo un 201 y un 409.
 - En la copia local con las migraciones 01 a 22 se aplicó solo `db/23-promotions.sql`. Las 4 citas, 2 fichas y 3 cobros conservaron todos sus valores. El interruptor quedó apagado y la tabla empezó vacía.
 - Se probaron las cinco rutas de MSW y el ajuste de sesión. El Inicio existente cargó con datos simulados a 360 × 780 y 1280 × 800 con 0 px de desbordamiento horizontal. Capturas en `.playwright-mcp/r2p3/`.
-- Faltan la revisión de Claude y la aplicación y el registro de la migración 23 en Neon con permiso del dueño antes del despliegue.
+- Revisada por Claude. La migración 23 se aplicó y registró en Neon `develop` el 28 dic 2026, con respaldo previo.
 
 ### 4. Panel: crear, editar y pausar promociones
 - Sección «Promociones» en el menú (solo con el interruptor encendido) y el interruptor en `SettingsPage.tsx`.
 - Lista con estado y frase; hoja con el formulario, plantillas y la frase en vivo. Componentes de `ui.tsx`.
 - Simulaciones en `web/src/mocks/` para las rutas nuevas.
 - **Comprobar:** móvil y escritorio; crear desde plantilla, editar, pausar, apagar; interruptor apagado oculta todo.
+
+#### Qué cambió
+
+Hecha por Codex y revisada por Claude.
+
+- El interruptor de Ajustes actualiza la sesión y la lista. La sección aparece después de Servicios en el menú lateral y en Más. Con las promociones apagadas, la ruta ofrece volver a Ajustes al dueño.
+- El dueño puede crear, editar, pausar, activar, apagar con confirmación y reactivar promociones. El empleado consulta los tres grupos y ve el interruptor deshabilitado.
+- La hoja empieza con Sellos, Cumpleaños o en blanco. Valida con `PromotionBody`, muestra los errores junto a cada campo y usa `promotionSummary` para la frase en vivo. Los elementos inactivos que ya estaban elegidos se pueden quitar una vez. Se añadieron las lecturas simuladas de los catálogos de servicios y barberos.
+- Quedan para las partes 5 y 6 la evaluación por cita y el descuento al cobrar.
+
+#### Comprobado
+
+- Pasaron `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (570 pruebas de 44 suites con PostgreSQL local) y `npm run build`. El listado del compilador de la raíz tuvo cero coincidencias con TSX de la web o React. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios.
+- En Chromium con la API local se crearon promociones desde las tres opciones. Se comprobó la edición con límites guardados, la frase al cambiar las visitas, los errores por campo, las opciones inactivas, los cambios de estado, la vista de empleado y el menú al encender y apagar sin recargar.
+- 38 capturas en `.playwright-mcp/r2p4/`, a 360 × 780 y 1280 × 800, con 0 px de desbordamiento horizontal. También se probaron los cinco manejadores de promociones y los dos catálogos de MSW.
 
 ### 5. Motor: qué promoción le toca a una cita
 - Función pura `promotionsFor(cita, ficha, visitas, promociones, ahora)` que devuelve las que aplican, ordenadas por descuento, cada una con su motivo. Sin base de datos, fácil de probar.

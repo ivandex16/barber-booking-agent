@@ -2,18 +2,18 @@
 // horario en palabras y tema de colores. Lo ven los clientes en la web de reservas y en WhatsApp.
 
 import { useParams } from "@tanstack/react-router";
-import { AtSign, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
+import { AtSign, BadgePercent, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
 import { errorText } from "./AuthPages";
 import { imagePath } from "../api/panel";
-import { useProfile, useUpdateProfile } from "./hooks";
+import { useProfile, useSetPromotionsEnabled, useUpdateProfile } from "./hooks";
 import { ImagePicker } from "./ImagePicker";
 import { WhatsAppCard } from "./WhatsAppCard";
 import { MfaCard } from "./MfaCard";
 import { ThemePicker } from "./ThemePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Button, Card, controlClass, Field, FormError, Skeleton } from "./ui";
+import { Button, Card, controlClass, Field, FormError, Skeleton, Toggle } from "./ui";
 
 type Form = {
   name: string;
@@ -62,6 +62,7 @@ export function SettingsPage() {
   const { slug } = useParams({ from: "/panel/$slug/ajustes" });
   const profile = useProfile(slug);
   const save = useUpdateProfile(slug);
+  const promotions = useSetPromotionsEnabled(slug);
   const [form, setForm] = useState<Form>();
   const [error, setError] = useState<string>();
 
@@ -209,8 +210,23 @@ export function SettingsPage() {
 
             {/* Fuera del formulario de arriba: tiene su propio botón y se guarda aparte. */}
             <div className="grid gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-7">
+              <div className="flex flex-col gap-6 lg:col-span-7">
                 <WhatsAppCard slug={slug} canEdit={canEdit} />
+                <Section
+                  icon={BadgePercent}
+                  title="Promociones"
+                  hint="Crea descuentos por visitas, cumpleaños, días u horas. Si lo apagas, no se ven promociones ni sugerencias; cobrar sigue igual."
+                >
+                  <div className="flex items-center justify-between gap-3 text-sm font-medium">
+                    Usar promociones
+                    <Toggle
+                      label="Usar promociones"
+                      checked={shop.promotionsEnabled}
+                      disabled={!canEdit || promotions.isPending}
+                      onChange={(enabled) => promotions.mutate(enabled)}
+                    />
+                  </div>
+                </Section>
               </div>
               {/* Ajuste de la cuenta (no de la barbería): la verificación en dos pasos es de cada dueño. */}
               <div className="lg:col-span-5">

@@ -19,6 +19,10 @@ import {
   PanelAppointment,
   PanelBarber,
   PanelService,
+  Promotion,
+  PromotionsEnabledBody,
+  PromotionsResponse,
+  type PromotionBody,
   ShopProfileResponse,
   ScheduleChangeResponse,
   SlotsResponse,
@@ -65,6 +69,15 @@ export const panelApi = {
   charge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, post()),
   voidCharge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, send("DELETE")),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
+
+  promotions: (slug: string) => request(PromotionsResponse, `${shop(slug)}/promotions`),
+  createPromotion: (slug: string, body: PromotionBody) => request(Promotion, `${shop(slug)}/promotions`, post(body)),
+  updatePromotion: (slug: string, id: string, body: PromotionBody) =>
+    request(Promotion, `${shop(slug)}/promotions/${encodeURIComponent(id)}`, send("PUT", body)),
+  setPromotionStatus: (slug: string, id: string, status: Promotion["status"]) =>
+    request(Promotion, `${shop(slug)}/promotions/${encodeURIComponent(id)}/status`, send("PATCH", { status })),
+  setPromotionsEnabled: (slug: string, enabled: boolean) =>
+    request(PromotionsEnabledBody, `${shop(slug)}/promotions/enabled`, send("PUT", { enabled })),
 
   searchClients: (slug: string, q: string) => request(z.array(ClientSummary), `${shop(slug)}/clients/search`, post({ q })),
   client: (slug: string, id: string) => request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`),

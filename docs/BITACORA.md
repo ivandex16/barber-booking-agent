@@ -1396,6 +1396,16 @@ Hecha por Codex y revisada por Claude.
 - Pasaron `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (561 pruebas en 43 suites con Postgres local) y `npm run build`. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite avisó del tamaño del archivo principal.
 - Se probaron los cinco estados con MSW a 360 × 780 y 1280 × 800. La hoja abierta pasó de «Reservada» a «Por cobrar» al finalizar la cita. Las tarjetas de 20 y 10 minutos midieron 22 y 10 px. La de 10 minutos conserva solo bordes laterales. Las 12 capturas de `.playwright-mcp/agenda-estados/` tienen 0 px de desbordamiento horizontal.
 
+## 2026-12-28 · R2, parte 4. Promociones en el panel (rama `feat/r2-promociones-panel`)
+
+Hecha por Codex y revisada por Claude.
+
+- El dueño enciende las promociones en Ajustes y las administra desde el menú lateral o Más. El empleado puede consultar las activas, pausadas y apagadas. La hoja permite empezar con Sellos, Cumpleaños o en blanco y verificar la frase antes de guardar.
+- La lógica del formulario se prueba sin React. Se reutilizaron el contrato, la frase de la API y los días de Barberos. Se completaron los catálogos simulados que usa la hoja. La API y el contrato quedaron intactos.
+- Pasaron los chequeos de tipos y las compilaciones de raíz y web, 570 pruebas en 44 suites con PostgreSQL local y `git diff --check`. Vite avisó del tamaño del archivo principal. El compilador de la raíz sigue sin cargar React ni TSX.
+- En la API local se comprobaron ambos roles, los cambios de estado, la creación y edición, los errores, la selección inactiva y el interruptor sin recargar. Las 38 capturas de `.playwright-mcp/r2p4/` tienen 0 px de desbordamiento horizontal a 360 × 780 y 1280 × 800. Se usaron las fuentes de reserva del tema con las solicitudes externas bloqueadas.
+- Ajustes de la revisión: la tarjeta de promociones pasa debajo de WhatsApp y "Apagar" usa el estilo de peligro.
+
 ## Pendientes técnicos (deuda)
 
 

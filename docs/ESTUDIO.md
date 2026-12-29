@@ -1419,3 +1419,15 @@ Hecha por Codex y revisada por Claude.
 Una cita de 9:00 a 9:20 permite cobrar desde las 9:00. Si a las 9:15 sigue sin cobro, se muestra «Reservada» porque el turno continúa. A las 9:20 pasa a «Por cobrar». Si ya se cobró, aparece «Cobrada» incluso antes de terminar. Una cancelación o un «No vino» tienen prioridad.
 
 La función `estadoVisual` recibe la cita y la hora como argumentos. Así se puede comprobar el minuto exacto del cambio sin esperar en una prueba. La línea roja de la agenda y las etiquetas leen un mismo reloj que se actualiza al comenzar cada minuto y al volver a la pestaña. El estado guardado de la cita se mantiene intacto.
+
+## 67. Cómo se construye la frase de una promoción
+
+Hecha por Codex y revisada por Claude.
+
+Un campo vacío y un cero significan cosas distintas. En Cumpleaños, cero días limita la promoción al día del cumpleaños. Si falta el número, hay que pedirlo. Por eso la hoja conserva lo escrito como texto y `promotionForm.ts` convierte el vacío en `null` y «0» en el número 0 antes de llamar a `PromotionBody.safeParse`.
+
+La misma distinción sirve para los servicios. «Todos» se guarda como `null`. Al pulsar «Elegir», la lista empieza vacía y el contrato pide seleccionar algún servicio. El primer elemento de `issue.path` identifica el campo donde se muestra el mensaje. Al salir de «Al completar visitas» se limpian los campos de sellos para evitar errores en controles ocultos.
+
+Cuando los datos son válidos, la hoja llama a `promotionSummary` con el cuerpo ya normalizado y los nombres del catálogo. La API usa esa misma función al leer las promociones. Así se puede comprobar qué dirá una promoción antes de guardarla. Las plantillas solo rellenan la hoja.
+
+La conversión y las plantillas se prueban en la raíz sin cargar React. El módulo comparte los días de la semana con Barberos y ambos llegan al contrato por una ruta relativa, que también entiende TypeScript fuera de Vite.

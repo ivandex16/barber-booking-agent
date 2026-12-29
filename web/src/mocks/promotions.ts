@@ -1,12 +1,13 @@
 // La sesión simulada es de dueño. La agenda y las promociones usan el catálogo de la misma barbería.
 import { http, HttpResponse } from "msw";
 import {
-  MAX_PROMOTIONS, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
+  MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
   promotionKind, promotionSummary,
 } from "@contract";
 import { catalog, promotionSettings } from "./fixtures";
 
-const base = "/api/panel/api/shops/filo/promotions";
+const shop = "/api/panel/api/shops/filo";
+const base = `${shop}/promotions`;
 const names = {
   services: Object.fromEntries(catalog.services.map((s) => [s.id, s.name])),
   barbers: Object.fromEntries(catalog.barbers.map((b) => [b.id, b.name])),
@@ -51,6 +52,14 @@ async function save(request: Request, previous?: Promotion) {
 }
 
 export const promotionHandlers = [
+  // Catálogos que necesita la hoja de edición.
+  http.get(`${shop}/services`, () => HttpResponse.json(catalog.services.map((s) => PanelService.parse({
+    ...s, active: true, upcomingAppointments: 0, includes: s.id === "corte-barba" ? ["corte", "barba"] : [],
+    barberIds: catalog.barbers.filter((b) => b.serviceIds.includes(s.id)).map((b) => b.id),
+  })))),
+  http.get(`${shop}/barbers`, () => HttpResponse.json(catalog.barbers.map((b) => PanelBarber.parse({
+    ...b, active: true, upcomingAppointments: 0, hours: [], timeOff: [],
+  })))),
   http.get(base, () => HttpResponse.json(PromotionsResponse.parse({
     enabled: promotionSettings.enabled,
     promotions: [...promotions].sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),

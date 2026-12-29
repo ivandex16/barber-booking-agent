@@ -14,6 +14,7 @@ import { BarbersPage } from "./panel/BarbersPage";
 import { ClientPage } from "./panel/ClientPage";
 import { ClientsPage } from "./panel/ClientsPage";
 import { InicioPage } from "./panel/InicioPage";
+import { PromotionsPage } from "./panel/PromotionsPage";
 import { ServicesPage } from "./panel/ServicesPage";
 import { SettingsPage } from "./panel/SettingsPage";
 import { SetupPage } from "./panel/SetupPage";
@@ -76,6 +77,7 @@ const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel
 const clientsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes", component: ClientsPage });
 const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes/$clientId", component: ClientPage });
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
+const promotionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/promociones", component: PromotionsPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
 // Fase 7a: asistente de bienvenida de una barbería recién creada.
@@ -103,6 +105,7 @@ const routeTree = rootRoute.addChildren([
   barbersRoute,
   barberRoute,
   servicesRoute,
+  promotionsRoute,
   settingsRoute,
   setupRoute,
 ]);
