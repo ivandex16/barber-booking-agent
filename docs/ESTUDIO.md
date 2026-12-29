@@ -1443,3 +1443,13 @@ Los sellos no se guardan, se cuentan. El motor ordena las visitas por fecha de c
 Para fechas como «el 31 de enero más un mes», el motor representa cada día de Bogotá como medianoche UTC y ajusta al último día del mes: el 31 de enero más un mes da el 28 de febrero. Las opciones que todavía no se guardan en la base llegan como campos opcionales con un valor por defecto. Así, la parte que las guarde no tendrá que cambiar el motor.
 
 La autorización se respeta en las dos piezas. El servicio no consulta el historial de un cliente sin autorización, y el motor descarta las promociones personales si la ficha no la tiene. Si una de las dos falla, la otra sigue protegiendo los datos.
+
+## 69. Cómo se agregan opciones sin romper lo que ya existe
+
+Hecha por Codex y revisada por Claude.
+
+Cuando el dueño pidió elegir sus propias reglas de promoción, ya había promociones guardadas y un panel que no conocía las opciones nuevas. Para no romper nada, cada capa recibe la opción con un valor por defecto igual al comportamiento anterior. En la base es `DEFAULT` en cada columna nueva, así que las filas existentes no cambian. En el contrato es `.default(...)` de Zod, así que un cliente que no manda la opción sigue funcionando.
+
+Las reglas de coherencia se escriben dos veces, en el contrato y en la base. Por ejemplo, «los sellos vencen todos juntos» exige un plazo en meses. El contrato da un mensaje claro para cada campo del formulario, y el `CHECK` de la base impide guardar un dato incoherente aunque alguien llame a la API sin pasar por el panel.
+
+En el formulario, una opción que deja de aplicar vuelve sola a su valor por defecto. Si el dueño cambia una promoción de sellos a cumpleaños, `patchForm` borra las opciones de sellos. Así no se envía una combinación que la API rechazaría y que el dueño no puede ver porque el control ya no aparece.

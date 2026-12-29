@@ -168,3 +168,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 4](docs/PLAN-R2.md) · 28 dic 2026. El dueño puede encender las promociones en Ajustes, crearlas desde una plantilla o en blanco y cambiar su estado. El empleado puede consultarlas. Hecha por Codex y revisada por Claude.
 
 [R2, parte 5](docs/PLAN-R2.md) · 28 dic 2026. El panel ya puede consultar qué promociones le tocan a una cita y por qué, de mayor a menor descuento. Las personales solo se ofrecen a fichas con autorización. El motor acepta cinco reglas que el dueño podrá elegir en la parte 10, aprobada para hacerse antes de la 6. Hecha por Codex y revisada por Claude.
+
+[R2, parte 10](docs/PLAN-R2.md) · 29 dic 2026. El dueño elige en cada promoción cinco reglas: cuándo llega el premio de sellos, si el canje suma sello, cómo vencen los sellos, si aplica a clientes de paso y cómo redondear el porcentaje. Las promociones existentes no cambian. Requiere la migración 24. Hecha por Codex y revisada por Claude.

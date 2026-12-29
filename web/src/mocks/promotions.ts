@@ -24,11 +24,12 @@ function make(body: PromotionBody, status: Promotion["status"], previous?: Promo
 
 const promotions = [
   make(PromotionBody.parse({ name: "Sellos", conditionKind: "visits", conditionValue: 6,
-    rewardKind: "percent", rewardValue: 50, stampsExpireMonths: 12 }), "active"),
+    rewardKind: "percent", rewardValue: 50, stampsExpireMonths: 12, stampsRewardOn: "completing",
+    redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
   make(PromotionBody.parse({ name: "Cumpleaños", conditionKind: "birthday", conditionValue: 3,
-    rewardKind: "percent", rewardValue: 20 }), "paused"),
+    rewardKind: "percent", rewardValue: 20, discountRounding: 1000 }), "paused"),
   make(PromotionBody.parse({ name: "Martes de barba", conditionKind: "always", weekdays: [2],
-    rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"] }), "off"),
+    rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
 const order = { active: 0, paused: 1, off: 2 };
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });

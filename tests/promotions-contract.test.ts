@@ -66,6 +66,39 @@ const names = {
 };
 const summary = (fields: object) => promotionSummary(parse(fields), names);
 
+test("las reglas opcionales conservan el comportamiento anterior y solo se resumen los cambios", () => {
+  expect(parse({})).toMatchObject({ stampsRewardOn: "next", redeemVisitEarnsStamp: false,
+    stampsExpiryMode: "each", walkInWithClientCap: "allow", discountRounding: 1 });
+  expect(promotionSummary(base, names)).toBe(summary({}));
+  expect(summary({ conditionKind: "visits", conditionValue: 6, stampsRewardOn: "completing",
+    redeemVisitEarnsStamp: true, stampsExpireMonths: 12, stampsExpiryMode: "card", discountRounding: 1000 }))
+    .toBe("Al completar 6 visitas, 50 % de descuento en cualquier servicio, el premio llega en la 6.ª visita, el canje suma un sello a la tarjeta nueva, los sellos vencen todos juntos, descuento redondeado hacia abajo a $1.000.");
+  for (const condition of [{ conditionKind: "always" }, { conditionKind: "advance", conditionValue: 1 }]) {
+    expect(summary({ ...condition, maxUsesPerClient: 2, walkInWithClientCap: "deny", discountRounding: 100 }))
+      .toContain("no aplica a clientes de paso, descuento redondeado hacia abajo a $100. Máximo 2 veces por cliente.");
+    invalid({ ...condition, maxUsesTotal: 3, walkInWithClientCap: "deny" }, "walkInWithClientCap");
+  }
+});
+
+test("las opciones inválidas señalan la regla que hay que corregir", () => {
+  const visits = { conditionKind: "visits", conditionValue: 3 };
+  for (const [key, value] of Object.entries({ stampsRewardOn: "later", redeemVisitEarnsStamp: 1,
+    stampsExpiryMode: "all", walkInWithClientCap: "maybe", discountRounding: 10 })) {
+    invalid({ ...visits, stampsExpireMonths: 1, [key]: value }, key);
+  }
+  invalid({ stampsRewardOn: "completing" }, "stampsRewardOn");
+  invalid({ redeemVisitEarnsStamp: true }, "redeemVisitEarnsStamp");
+  invalid({ stampsExpiryMode: "card" }, "stampsExpiryMode");
+  invalid({ ...visits, stampsExpiryMode: "card" }, "stampsExpiryMode");
+  for (const condition of [visits, { conditionKind: "first_visit" }, { conditionKind: "birthday", conditionValue: 0 },
+    { conditionKind: "win_back", conditionValue: 30 }]) {
+    invalid({ ...condition, maxUsesPerClient: 1, walkInWithClientCap: "deny" }, "walkInWithClientCap");
+  }
+  for (const rewardKind of ["amount", "fixed_price", "free"]) {
+    invalid({ rewardKind, rewardValue: rewardKind === "free" ? null : 500, serviceIds: ["a"], discountRounding: 100 }, "discountRounding");
+  }
+});
+
 test("la clasificación y las frases cubren las seis condiciones y los cuatro premios", () => {
   for (const kind of ["always", "advance"] as const) expect(promotionKind(kind)).toBe("calendar");
   for (const kind of ["visits", "birthday", "first_visit", "win_back"] as const) expect(promotionKind(kind)).toBe("personal");

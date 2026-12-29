@@ -6,7 +6,7 @@ import { errorText } from "./AuthPages";
 import { useBarbers, useSavePromotion, useServices } from "./hooks";
 import {
   changeCondition, changeReward, choices, conditions, days, expiryOptions, fromBody, hasOptions,
-  needsServices, newForm, quantities, rewards, scopeOptions, validateForm,
+  hasWalkInRule, needsServices, newForm, patchForm, quantities, rewards, scopeOptions, validateForm,
   type CatalogItem, type FieldErrors, type PromotionForm, type Template,
 } from "./promotionForm";
 import { Button, ChoiceChips, Field, FormError, Segmented, Select, Sheet, Skeleton } from "./ui";
@@ -31,7 +31,8 @@ export function PromotionSheet({ slug, initial, onClose, onSaved }: Props) {
   const catalogError = services.error ?? barbers.error;
   const { conditionKind, rewardKind } = form;
   const quantity = conditionKind === "always" || conditionKind === "first_visit" ? null : quantities[conditionKind];
-  const patch = (change: Partial<PromotionForm>) => setForm({ ...form, ...change });
+  const patch = (change: Partial<PromotionForm>) => setForm(patchForm(form, change));
+  const walkInRule = hasWalkInRule(form);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -135,6 +136,58 @@ export function PromotionSheet({ slug, initial, onClose, onSaved }: Props) {
             </Button>
             {more && <MoreOptions form={form} patch={patch} errors={errors} />}
           </div>
+          {(conditionKind === "visits" || walkInRule || rewardKind === "percent") && (
+            <details className="group rounded-[var(--radius-md)] border border-border bg-surface-raised text-sm">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-[var(--radius-md)] px-4 py-3 font-medium focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                Más reglas
+                <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
+                {conditionKind === "visits" && (
+                  <>
+                    <Select label="Cuándo dar el premio" value={form.stampsRewardOn}
+                      onChange={(e) => patch({ stampsRewardOn: e.target.value as PromotionForm["stampsRewardOn"] })}>
+                      <option value="next">En la visita siguiente</option>
+                      <option value="completing">Al completar los sellos</option>
+                    </Select>
+                    <fieldset className="flex min-w-0 flex-col">
+                      <legend className="mb-2 font-medium">¿El canje suma un sello a la tarjeta nueva?</legend>
+                      <Segmented label="El canje suma un sello" value={form.redeemVisitEarnsStamp ? "yes" : "no"}
+                        options={[{ id: "no", label: "No" }, { id: "yes", label: "Sí" }]}
+                        onChange={(value) => patch({ redeemVisitEarnsStamp: value === "yes" })} />
+                    </fieldset>
+                    {form.stampsExpireMonths && (
+                      <div className="flex flex-col gap-1.5">
+                        <Select label="Cómo vencen los sellos" value={form.stampsExpiryMode}
+                          onChange={(e) => patch({ stampsExpiryMode: e.target.value as PromotionForm["stampsExpiryMode"] })}>
+                          <option value="each">Cada uno por separado</option>
+                          <option value="card">Todos juntos</option>
+                        </Select>
+                        {form.stampsExpiryMode === "card" && <p className="text-xs text-muted">El plazo empieza con el primer sello.</p>}
+                      </div>
+                    )}
+                  </>
+                )}
+                {walkInRule && (
+                  <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="mb-2 font-medium">¿Aplica a clientes de paso?</legend>
+                    <Segmented label="Aplica a clientes de paso" value={form.walkInWithClientCap}
+                      options={[{ id: "allow", label: "Sí" }, { id: "deny", label: "No" }]}
+                      onChange={(walkInWithClientCap) => patch({ walkInWithClientCap })} />
+                    <p className="text-xs text-muted">Sin ficha no se puede contar cuántas veces la usa cada cliente.</p>
+                  </fieldset>
+                )}
+                {rewardKind === "percent" && (
+                  <Select label="Redondeo del descuento" value={form.discountRounding}
+                    onChange={(e) => patch({ discountRounding: Number(e.target.value) as PromotionForm["discountRounding"] })}>
+                    <option value={1}>Al peso más cercano</option>
+                    <option value={100}>Hacia abajo a $100</option>
+                    <option value={1000}>Hacia abajo a $1.000</option>
+                  </Select>
+                )}
+              </div>
+            </details>
+          )}
           <FormError message={errorText(save.error)} />
           <div className="flex gap-3">
             <Button type="submit" className="flex-1" loading={save.isPending} loadingText="Guardando…">Guardar</Button>

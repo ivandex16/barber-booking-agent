@@ -204,6 +204,19 @@ El dueño decide cómo ofrece sus promociones. El motor ya acepta estas cinco op
 - Fuera de esta parte: sumar descuentos (D4) y las reglas que protegen la ley y las cuentas, que no son configurables: autorización para las personales, solo cuentan citas cobradas, el total nunca baja de cero y un cobro hecho no cambia.
 - **Pruebas:** valores por defecto en promociones existentes, cada opción guardada y leída, combinaciones inválidas, frase de resumen, motor con las opciones leídas de la base, hoja en móvil y escritorio.
 
+#### Qué cambió
+
+Hecha por Codex y revisada por Claude. Migración 24 aplicada en Neon `develop` el 29 dic 2026, con respaldo `develop-respaldo-antes-24`.
+
+- La migración 24 y el contrato validan las cinco reglas. La API las guarda, las devuelve y las pasa al motor al consultar una cita. Los clientes que omiten las opciones conservan el comportamiento anterior. El resumen solo menciona las reglas que cambian.
+- La hoja muestra «Más reglas» cerrado cuando hay opciones disponibles. Al cambiar la condición, el premio, el vencimiento o el tope individual, el formulario restablece solo las reglas que dejan de aplicar. La lista indica «Con ficha» si la promoción de calendario excluye clientes de paso. Las simulaciones incluyen ejemplos de las cinco reglas.
+
+#### Comprobado
+
+- En PostgreSQL local con las migraciones 01 a 23 y dos promociones ficticias, se aplicó solo la 24. Ambas conservaron todos sus datos y recibieron los cinco valores predeterminados. Se verificaron los 15 permisos por rol de lectura, inserción y actualización en las cinco columnas para `app_user` y `api_user`.
+- Pasaron `npx tsc --noEmit`, `npm run build` y `npm test` (601 pruebas en 45 suites en `reglas_test`). El listado de 717 archivos de TypeScript de la raíz no incluye React ni TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite.
+- En Chromium con MSW se comprobó el guardado tras cambiar las reglas, la apertura con Enter, el foco visible y el giro del icono. Las 12 capturas de sellos, calendario con tope y porcentaje en `.playwright-mcp/r2p10/`, con el bloque abierto y cerrado a 360 × 780 y 1280 × 800, tuvieron 0 px de desbordamiento horizontal.
+
 ## Migraciones
 1. `db/22-charges.sql`, `db/23-promotions.sql`, `db/24-promotion-options.sql` y `db/25-booking-promotion.sql`: nuevas y aditivas. Probar en Postgres local con datos.
 2. Con permiso del dueño: respaldo de Neon `develop`, aplicar, anotar en `schema_migrations` y verificar conteos, **antes** del merge de cada parte.

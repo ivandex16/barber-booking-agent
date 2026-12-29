@@ -15,11 +15,6 @@ type VisitDay = ChargedVisit & { day: Date };
 export type EnginePromotion = PromotionBody & Pick<Promotion, "id" | "status"> & {
   usesTotal: number;
   usesByClient: number;
-  stampsRewardOn?: "next" | "completing"; // Por defecto, en la siguiente visita.
-  walkInWithClientCap?: "allow" | "deny"; // Por defecto, se permite sin conteo individual.
-  redeemVisitEarnsStamp?: boolean;
-  stampsExpiryMode?: "each" | "card";
-  discountRounding?: 1 | 100 | 1000;
 };
 
 const dayMs = 86_400_000;
@@ -51,7 +46,7 @@ function expiresOn(day: Date, months: number) {
 // Las visitas llegan por hora de cobro. La tarjeta se reinicia antes de contar el sello del canje.
 function stampReason(p: EnginePromotion, visits: readonly VisitDay[], date: number, serviceId: string) {
   const earns = (id: string) => !p.stampServiceIds || p.stampServiceIds.includes(id);
-  const { stampsExpireMonths: months, stampsExpiryMode = "each", redeemVisitEarnsStamp = false } = p;
+  const { stampsExpireMonths: months, stampsExpiryMode, redeemVisitEarnsStamp } = p;
   let stamps = 0;
   let cardExpiry = Infinity;
   for (const visit of visits) {
@@ -107,7 +102,7 @@ function discount(p: EnginePromotion, price: number) {
     case "amount": return Math.min(price, p.rewardValue!);
     case "percent": {
       const exact = price * p.rewardValue! / 100;
-      const step = p.discountRounding ?? 1;
+      const step = p.discountRounding;
       return step === 1 ? Math.round(exact) : Math.floor(exact / step) * step;
     }
     case "fixed_price": return price - p.rewardValue!;
