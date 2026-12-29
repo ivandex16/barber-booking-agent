@@ -44,7 +44,8 @@ Ejemplos:
 - Apagar no borra nada; al volver a encender, los sellos ganados siguen ahí. El tiempo apagado cuenta para su vencimiento.
 
 ### R3. Descuento puntual
-- El dueño o encargado pone un % a un servicio concreto, con motivo. Queda registrado.
+- Quien cobra pone un % o un valor en pesos a una cita, con motivo. Queda registrado.
+- Hecho el 29 dic 2026 ([PLAN-R3](PLAN-R3.md)). Por ahora solo lo da el dueño; con R7 también el administrador, con tope.
 
 ### R4. Tarjeta del cliente
 - La app muestra "lleva 2 de 6". Si el cliente olvida la tarjeta física, manda la app.
@@ -62,9 +63,40 @@ Ejemplos:
 - Problema: el rol «empleado» existe en la base y en los permisos, pero no hay forma de crearlo. Hoy solo entra el dueño, y si comparte su cuenta, cualquiera puede administrar todo y el registro no dice quién hizo qué.
 - El dueño, en Ajustes > Equipo, agrega a alguien con su correo y su rol. Esa persona recibe un enlace, crea su contraseña y entra solo a esa barbería.
 - El dueño ve quién tiene acceso y puede quitarlo en cualquier momento.
-- Si hace falta un rol intermedio («encargado»: por ejemplo, dar descuentos puntuales sin administrar la barbería), se decide aquí.
-- Hecho cuando: un empleado entra con su propia cuenta, cobra y atiende la agenda, y el dueño puede quitarle el acceso.
+- Hecho cuando: el administrador entra con su propia cuenta, cobra y atiende la agenda; el barbero ve solo sus citas; y el dueño puede quitarles el acceso.
 - Anotado el 29 dic 2026, al planear R3.
+
+**Roles (acordados con el dueño del proyecto el 29 dic 2026)**
+
+Hoy el rol «empleado» es cualquier cuenta que no sea del dueño; no distingue barbero de caja. El barbero es solo una ficha (nombre, foto, horario) y no entra al panel. R7 lo cambia a tres roles:
+
+| Rol | Quién es | Qué hace |
+|---|---|---|
+| **Dueño** | El dueño de la barbería | Decide las reglas: precios, servicios, barberos y horarios, promociones, ajustes y equipo. También puede hacer todo lo de la caja: en barberías pequeñas, la atiende él. |
+| **Administrador** | Quien atiende la caja (administrador o cajera) | Opera el día: ve toda la agenda, cobra, cancela citas, da descuentos puntuales con tope y es quien marca «No vino». No cambia precios, promociones, ajustes ni equipo. |
+| **Barbero** | Cada barbero | Ve solo sus propias citas y puede avisar que el cliente no vino. No cobra, no cancela y no marca «No vino». |
+
+- El rol «empleado» de hoy pasa a ser el administrador: ya tiene casi esos permisos.
+- La cuenta del barbero se vincula a su ficha de barbero, para saber cuáles son sus citas.
+
+**«No vino» con aviso del barbero**
+
+1. Pasa la hora y el cliente no llega. El barbero toca «Avisar que no vino» en su cita.
+2. El aviso no marca la cita: queda pendiente, visible para el administrador en la agenda.
+3. El administrador revisa: si confirma, marca «No vino»; si el cliente sí llegó, descarta el aviso.
+4. El barbero también puede decirlo de voz; entonces el administrador lo marca directamente.
+
+Así un «No vino», que queda en el historial del cliente, no depende de una sola persona.
+
+**Decisiones abiertas, con la recomendación de Claude**
+
+- **Nombre del rol:** «Administrador», como lo llama el dueño del proyecto.
+- **Datos del cliente que ve el barbero:** solo nombre y servicio, sin teléfono. El contacto lo maneja la caja y se exponen menos datos personales (Ley 1581).
+- **Desde cuándo el barbero puede avisar:** 15 minutos después de la hora de la cita, para dar margen al que llega un poco tarde.
+- **Tope del descuento puntual del administrador:** lo configura cada dueño, con un valor sugerido (por ejemplo, 20 %). Por encima, solo el dueño.
+- **Anular un cobro:** recomendado solo para el dueño, o para el administrador únicamente el mismo día. Es donde más se presta para errores o abusos.
+- **Resultados de promociones:** solo el dueño, pero con los descuentos puntuales separados por persona, para controlar sin estar en la caja.
+- **Días libres de un barbero:** el administrador puede marcar que un barbero no vino hoy; el horario fijo lo cambia solo el dueño.
 
 ### R8. Centro de notificaciones del panel (depende de R7)
 - Problema: cuando el dueño activa, pausa o apaga una promoción, nadie más se entera. El empleado solo la descubre si abre la lista o cuando la hoja de cobro la sugiere, y no puede anticiparla con los clientes.
@@ -73,6 +105,9 @@ Ejemplos:
 - Cada persona marca sus avisos como leídos. El dueño no recibe aviso de sus propios cambios.
 - Primera versión dentro del panel, sin depender de Meta ni de correo. Avisos por WhatsApp o correo, después (WhatsApp necesita plantilla aprobada).
 - Hecho cuando: el dueño activa una promoción y el empleado, al abrir el panel, ve el aviso con la frase de resumen antes de que llegue el primer cliente que la usa.
+- Avisos que salen de los roles de R7:
+  - Al administrador: cuando un barbero avisa que su cliente no vino.
+  - Al dueño: cuando el administrador da un descuento puntual grande o anula un cobro.
 - Más adelante puede avisar otras cosas (citas nuevas, cancelaciones), pero empieza por las promociones.
 - Anotado el 29 dic 2026, a pedido del dueño del proyecto.
 
@@ -87,6 +122,6 @@ Ejemplos:
 3. Los descuentos no se suman: se aplica el mayor. Cada barbería puede permitir sumarlos.
 4. "Referido" es el barbero que atendió al cliente (interpretación del dueño del proyecto).
 5. Una visita da un sello, aunque sea un combo.
-6. Los descuentos los da el dueño o encargado.
+6. Los descuentos los da el dueño o el administrador (ver roles en R7).
 
 Referencias: otros programas reinician la tarjeta al canjear ([StampMe](https://www.stampme.com/case-studies/seven-hair-body)) y dejan configurar cuántos sellos se necesitan ([Booksy](https://biz.booksy.com/features/digital-loyalty-cards)). No se encontró una regla común sobre sumar descuentos.
