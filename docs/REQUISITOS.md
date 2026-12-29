@@ -91,7 +91,7 @@ Así un «No vino», que queda en el historial del cliente, no depende de una so
 
 **El dueño decide los permisos (29 dic 2026)**
 
-Cada barbería se organiza distinto: hay dueños que atienden la caja y otros que casi nunca están en el local. Por eso el dueño decide qué puede hacer cada persona. Cada rol trae permisos iniciales y el dueño los enciende o apaga por persona. Solo unas pocas cosas quedan siempre para el dueño: el equipo, la conexión de WhatsApp y la cuenta. Detalle en [PLAN-R7](PLAN-R7.md).
+Cada barbería se organiza distinto: hay dueños que atienden la caja y otros que casi nunca están en el local. Por eso el dueño decide qué puede hacer cada administrador: el rol trae permisos iniciales y el dueño los enciende o apaga por persona. El barbero, en cambio, tiene permisos fijos (ver sus citas y avisar que no vino), para que nadie le dé por error algo que no le corresponde. Solo unas pocas cosas quedan siempre para el dueño: el equipo, la conexión de WhatsApp y la cuenta. Detalle en [PLAN-R7](PLAN-R7.md).
 
 **Decisiones (aprobadas el 29 dic 2026 con la recomendación de Claude)**
 

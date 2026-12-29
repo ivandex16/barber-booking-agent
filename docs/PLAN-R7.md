@@ -1,6 +1,6 @@
 # Plan R7: equipo, roles y permisos
 
-Estado: **borrador** (29 dic 2026), pendiente de aprobar D1 a D9. Requisito: [`REQUISITOS.md`](./REQUISITOS.md), R7. Base: R3 (descuento puntual) y el registro de acciones (SEC-07), ya en `develop`.
+Estado: **aprobado** (29 dic 2026), con D1 a D9 tal como están abajo. Requisito: [`REQUISITOS.md`](./REQUISITOS.md), R7. Base: R3 (descuento puntual) y el registro de acciones (SEC-07), ya en `develop`.
 
 ## Idea central
 
@@ -32,27 +32,28 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 
 ## Roles y permisos
 
-| Permiso | Dueño | Administrador (inicial) | Barbero (inicial) |
+| Permiso | Dueño | Administrador (inicial) | Barbero (fijo) |
 |---|---|---|---|
-| Ver toda la agenda | Siempre | Encendido | Apagado: solo sus citas |
-| Ver el celular del cliente | Siempre | Encendido | Apagado |
-| Crear citas desde el panel | Siempre | Encendido | Apagado |
-| Cobrar | Siempre | Encendido | Apagado |
-| Cancelar citas | Siempre | Encendido | Apagado |
+| Ver la agenda | Siempre | Encendido: toda | Solo sus citas |
+| Ver el celular del cliente | Siempre | Encendido | No |
+| Crear citas desde el panel | Siempre | Encendido | No |
+| Cobrar | Siempre | Encendido | No |
+| Cancelar citas | Siempre | Encendido | No |
 | Marcar «No vino» | Siempre | Encendido | No (solo avisa) |
 | Descuento puntual | Siempre | Encendido, tope 20 % | No |
 | Anular un cobro | Siempre | Apagado; si se enciende, solo el mismo día | No |
 | Marcar que un barbero faltó hoy | Siempre | Encendido | No |
-| Ver y editar fichas de clientes | Siempre | Encendido | Apagado |
+| Ver y editar fichas de clientes | Siempre | Encendido | No |
 | Ver resultados de promociones | Siempre | Apagado | No |
 | Crear, editar y pausar promociones | Siempre | Apagado | No |
 | Editar servicios y precios | Siempre | Apagado | No |
 | Editar barberos y horarios fijos | Siempre | Apagado | No |
 | Editar perfil e imágenes de la barbería | Siempre | Apagado | No |
-| Avisar que el cliente no vino | Siempre | — | Siempre |
+| Avisar que el cliente no vino | Siempre | — | Sí, en sus citas |
 
-- «Encendido/Apagado»: el dueño lo puede cambiar por persona.
-- «No»: ese rol no lo puede tener (por ejemplo, un barbero no cobra, como se acordó).
+- «Encendido/Apagado»: el dueño lo puede cambiar por persona, solo para el administrador.
+- «No»: ese rol no lo puede tener.
+- **El barbero tiene permisos fijos** (D6): ve sus propias citas (hora, nombre y servicio) y avisa que el cliente no vino. Nada más. La pantalla Equipo no le muestra interruptores y la API rechaza cualquier permiso extra para ese rol. Así el dueño no puede darle por error algo que no le corresponde.
 - Siempre del dueño, sin delegar (D2): el equipo (invitar, quitar, cambiar permisos), la conexión de WhatsApp, el interruptor «Usar promociones», la configuración inicial y lo que venga de cuenta y suscripción.
 - El administrador **siempre** ve las promociones activas con su frase de resumen, y cuántos usos le quedan si tienen tope. Eso es para atender, no son resultados.
 
@@ -104,13 +105,14 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
   - Agrega `barber` al `CHECK` de `shop_members.role` y una columna `barber_id` que apunta a `barbers (shop_id, id)`. Un barbero sin ficha vinculada no se puede invitar.
   - Tabla `no_show_reports` (`shop_id`, `appointment_id`, `reported_by`, `reported_at`, `resolved_by`, `resolved_at`, `resolution`: `confirmed` o `dismissed`) con RLS y permiso para `api_user`. Un aviso abierto por cita.
 - **Agenda del barbero:**
-  - La API filtra por su `barber_id` cuando no tiene «Ver toda la agenda».
-  - Sin «Ver el celular del cliente», el celular no sale en la respuesta: no basta con esconderlo en pantalla.
+  - La API siempre filtra por su `barber_id`.
+  - El celular del cliente nunca sale en la respuesta para un barbero: no basta con esconderlo en pantalla.
+  - En la base, un miembro `barber` siempre tiene la lista de permisos vacía (un `CHECK` lo asegura).
   - Una vista sencilla: sus citas de hoy con hora, nombre y servicio.
 - **Avisar que no vino:** el botón aparece desde 15 minutos después de la hora de la cita, solo en sus citas no cobradas ni canceladas. No marca la cita.
 - **Administrador:** la cita con aviso se ve marcada en la agenda («Luis avisa que no vino»), con «Confirmar No vino» o «Sí llegó». Confirmar usa el mismo `marcarNoVino` de hoy y cierra el aviso.
-- **Invitar barbero** en la pantalla Equipo: se elige su ficha de barbero.
-- **Pruebas:** el barbero no ve citas de otros ni celulares (en la respuesta de la API); no puede avisar antes de tiempo, dos veces, en citas ajenas o en citas cobradas; solo quien tiene «Marcar No vino» confirma.
+- **Invitar barbero** en la pantalla Equipo: se elige su ficha de barbero, sin interruptores de permisos.
+- **Pruebas:** el barbero no ve citas de otros ni celulares (en la respuesta de la API); no puede avisar antes de tiempo, dos veces, en citas ajenas o en citas cobradas; solo quien tiene «Marcar No vino» confirma. Invitar o cambiar un barbero con algún permiso extra responde 400.
 - **Capturas** del barbero a 360 px (su uso real es el celular) y de la agenda del administrador con un aviso.
 
 ### 4. Topes y control del dueño · migración 29
@@ -122,16 +124,16 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 - **Migración `db/29-...`**, solo si hace falta (por ejemplo, un índice por `charged_by`). Si no hace falta, esta parte queda sin migración.
 - **Pruebas:** tope en % y en pesos, justo en el límite y por encima; anular de ayer como administrador (403) y como dueño (OK); ausencia de hoy sí y de mañana no.
 
-## Decisiones (por aprobar)
+## Decisiones (aprobadas el 29 dic 2026)
 
-Ya aprobadas en REQUISITOS el 29 dic 2026: el nombre «Administrador»; el barbero ve nombre y servicio sin celular; avisa desde 15 minutos después; tope configurable con 20 % sugerido; anular solo el dueño, o el administrador el mismo día; resultados de promociones solo para el dueño, con descuentos por persona; el administrador marca la falta de hoy y el horario fijo lo cambia el dueño.
+Ya aprobadas en REQUISITOS el 29 dic 2026: el nombre «Administrador»; el barbero ve nombre y servicio sin celular; avisa desde 15 minutos después; tope configurable con 20 % sugerido; anular solo el dueño, o el administrador el mismo día; resultados de promociones apagados por defecto para el administrador y con descuentos por persona para el dueño; el administrador marca la falta de hoy y el horario fijo lo cambia el dueño.
 
 - **D1. Permisos por persona.** Propuesta: cada persona tiene sus propios interruptores, que parten de los valores iniciales de su rol. Sin «roles a medida» con nombre propio: es más simple y cubre lo mismo. Si un día hay muchos empleados, se pueden agregar plantillas.
 - **D2. Lo que nunca se delega.** Propuesta: el equipo, la conexión de WhatsApp, «Usar promociones», la configuración inicial, y lo de cuenta y suscripción. Si un administrador pudiera manejar el equipo, podría darse a sí mismo cualquier permiso.
 - **D3. Cómo se invita.** Propuesta: un enlace que el dueño copia o manda por WhatsApp. Vence en 48 horas, sirve una sola vez y se puede revocar. Por correo, cuando haya proveedor (hoy no hay en producción).
 - **D4. Una persona en varias barberías.** Propuesta: sí, con su misma cuenta (la base ya lo permite). Al entrar, el panel abre la primera barbería y se cambia a otra con el selector «Cambiar de barbería» que ya existe. Los permisos son distintos en cada barbería y el dueño de una no ve que la persona trabaja en otra.
 - **D5. Efecto inmediato.** Propuesta: un cambio de permisos vale desde el siguiente clic. Quitar el acceso cierra sus sesiones si no pertenece a otra barbería.
-- **D6. Permisos del barbero.** Propuesta: el dueño puede encenderle «Ver toda la agenda», «Ver el celular del cliente», «Crear citas» y «Ver fichas» si quiere. Nunca cobrar, cancelar ni marcar «No vino».
+- **D6. Permisos del barbero.** Decidido por el dueño del proyecto el 29 dic 2026: fijos y no configurables. Ve solo sus citas y avisa que el cliente no vino. Así se evita que el dueño le dé por error un permiso que no es para el barbero.
 - **D7. Nombre en la base.** Propuesta: el valor `staff` se queda en la base y en pantalla se muestra «Administrador». Renombrarlo no aporta y obliga a tocar datos existentes.
 - **D8. Tope por persona.** Propuesta: el tope de descuento se fija por persona, no uno para toda la barbería. Así una cajera nueva puede tener 10 % y el administrador de confianza 30 %.
 - **D9. Segundo paso de seguridad (MFA).** Propuesta: recomendado y no obligatorio en esta versión. La pantalla Equipo muestra quién lo tiene activo. Más adelante, el dueño podría exigirlo.
