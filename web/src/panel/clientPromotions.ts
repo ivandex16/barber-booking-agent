@@ -4,6 +4,10 @@ const day = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", 
 const fullDay = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", dateStyle: "long" });
 const ready = "Ya puede canjear su premio.";
 
+const completing = "Su próxima visita completa la tarjeta.";
+const completesNext = (p: ClientPromotion) =>
+  p.kind === "stamps" && p.rewardOn === "completing" && p.stamps === p.needed - 1;
+
 export function promotionLine(p: ClientPromotion, all: readonly ClientPromotion[], today: string) {
   const year = today.slice(0, 4);
   const label = (iso: string) => (iso.slice(0, 4) === year ? day : fullDay).format(new Date(iso));
@@ -14,7 +18,7 @@ export function promotionLine(p: ClientPromotion, all: readonly ClientPromotion[
     return `${prefix}Cumpleaños el ${label(p.celebration)} · ${p.rewardSummary}${range}.`;
   }
   const title = distinguish ? p.name : "Sellos";
-  const progress = `${title} · lleva ${p.stamps} de ${p.needed}.`;
+  const progress = `${title} · lleva ${p.stamps} de ${p.needed}.` + (completesNext(p) ? ` ${completing}` : "");
   if (p.ready) return `${progress} ${ready}`;
   if (!p.expiresOn) return progress;
   const subject = p.stampsExpiryMode === "card" ? "La tarjeta" : "El próximo";
@@ -23,6 +27,7 @@ export function promotionLine(p: ClientPromotion, all: readonly ClientPromotion[
 
 export function promotionHint(all: readonly ClientPromotion[], today: string) {
   if (all.some((p) => p.kind === "stamps" && p.ready)) return ready;
+  if (all.some(completesNext)) return completing;
   const birthday = all.find((p) => p.kind === "birthday" && p.from <= today && today <= p.to);
   if (birthday?.kind === "birthday") return `Cumpleaños · ${birthday.rewardSummary}.`;
   const stamps = all.find((p) => p.kind === "stamps");

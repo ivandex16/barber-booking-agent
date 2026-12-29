@@ -146,6 +146,7 @@ export function clientProgress(
       const { stamps, expiry } = stampCount(p, visits, today);
       if (stamps) results.push({
         ...base, kind: "stamps", stamps, needed: n, ready: stamps >= n,
+        rewardSummary: p.rewardSummary, rewardOn: p.stampsRewardOn,
         stampsExpiryMode: p.stampsExpiryMode, expiresOn: Number.isFinite(expiry) ? isoDay(expiry) : null,
       });
     } else if (p.conditionKind === "birthday") {

@@ -15,6 +15,7 @@ import type { AppointmentView } from "../api/booking.service";
 import { FALLBACK_CLIENT_NAME } from "../api/sessions.service";
 import { weekdayOf } from "../api/time";
 import { resolveShop, type BarbershopInfo, type ShopSource } from "./bot";
+import { hasReward, optionalCardInfo, type ClientCard } from "./clientCard";
 import type { WhatsAppClient } from "./client";
 import { maskPhone, toWhatsAppId } from "./phone";
 
@@ -43,7 +44,7 @@ export function formatCop(value: number): string {
 }
 
 /** El texto que recibe el cliente. Usa *negrita* de WhatsApp. */
-export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): string {
+export function confirmationText(appt: AppointmentView, shop: BarbershopInfo, stampLine?: string): string {
   const name = appt.clientName === FALLBACK_CLIENT_NAME ? null : appt.clientName.trim().split(/\s+/)[0];
   return [
     `✅ *¡Listo${name ? `, ${name}` : ""}!* Tu cita quedó agendada.`,
@@ -53,6 +54,7 @@ export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): s
     `🕐 ${formatTime(appt.start)} – ${formatTime(appt.end)}`,
     `💵 ${formatCop(appt.priceCOP)}`,
     `📍 ${shop.name} · ${shop.address}`,
+    ...(stampLine ? [stampLine] : []),
     "",
     `Código de tu cita: *${appt.id}*`,
     "Si necesitas cambiarla o cancelarla, escríbenos por aquí.",
@@ -60,6 +62,8 @@ export function confirmationText(appt: AppointmentView, shop: BarbershopInfo): s
 }
 
 export interface BookingNotifierDeps {
+  clientCard?: ClientCard;
+  eligibleRewards?: (appointmentId: string) => Promise<string[]>;
   wa: Pick<WhatsAppClient, "sendText"> & Partial<Pick<WhatsAppClient, "uploadMedia" | "sendImage">>;
   shop: ShopSource;
   /** renderBookingCard de card.ts. Sin esto (o sin uploadMedia/sendImage) se manda solo texto. */
@@ -77,7 +81,20 @@ export function createBookingNotifier(deps: BookingNotifierDeps) {
     const to = toWhatsAppId(appt.clientPhone);
     const shop = await resolveShop(deps.shop).catch(() => undefined);
     if (!shop) return log(`[whatsapp] no se pudieron leer los datos de la barbería para ${appt.id}`);
-    const text = confirmationText(appt, shop);
+    const { clientCard, eligibleRewards } = deps;
+    const stampLine = clientCard && await optionalCardInfo(async () => {
+      const stamps = (await clientCard(appt.clientPhone)).filter((p) => p.kind === "stamps");
+      const first = stamps[0];
+      if (!first) return;
+      const rewards = stamps.filter(hasReward);
+      if (rewards.length) {
+        // El servicio, la fecha o los topes pueden impedir el canje en esta cita.
+        const ids = await eligibleRewards?.(appt.id);
+        if (!ids || rewards.some((p) => ids.includes(p.promotionId))) return "🎟️ En esta visita puedes usar tu premio.";
+      }
+      return `🎟️ Llevas ${first.stamps} de ${first.needed} sellos.`;
+    });
+    const text = confirmationText(appt, shop, stampLine);
     const { uploadMedia, sendImage } = deps.wa;
 
     if (deps.renderCard && uploadMedia && sendImage) {

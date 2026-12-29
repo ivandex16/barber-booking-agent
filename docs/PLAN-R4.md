@@ -46,6 +46,10 @@ Claude revisa cada parte antes de pasar a la siguiente. Ninguna parte necesita m
 - **Simulador.** Funciona en el simulador local de WhatsApp, para probar sin Meta.
 - **Pruebas:** avance con vencimiento por sello y por tarjeta, sin vencimiento, premio listo, «al completar», varias promociones de sellos, cumpleaños dentro y fuera de su ventana, sin ficha, sin autorización, interruptor apagado, promoción pausada, celular de otro país, confirmación ✅/❌ pendiente, palabras que no deben activarlo («sello de la cita» no; ver D6), otra barbería con el mismo celular (cada línea responde solo con lo suyo) y confirmación de reserva con y sin sellos, incluida la falla de la consulta.
 
+**Avance de Codex · 29 dic 2026.** Implementada la parte 1. La consulta exige coincidencia exacta de barbería y celular y limita el cumpleaños a su ventana en Bogotá. El saludo conserva los tres botones. La confirmación comprueba el canje para la cita antes de ofrecer el premio. Si la consulta opcional falla o supera 750 ms, el saludo o la confirmación siguen sin esa línea. La ficha y «Nueva cita» indican cuándo la próxima visita completa la tarjeta.
+
+Pasaron `npx tsc --noEmit`, la comprobación de archivos de la raíz sin React ni TSX de la web, `npm run build`, `npm test` (685 pruebas en 52 suites en `tarjeta_whatsapp_test`) y, en `web/`, `npm run typecheck` y `npm run build`. Vite avisó del tamaño del paquete principal. Probados en el simulador local el saludo, «sellos» sin avance y con 4 de 6, y una reserva con el avance al pie de la imagen. Revisada también la ficha con 5 de 6 y premio al completar. Capturas a 360 y 1280 px en `.playwright-mcp/r4p1/`. Servidor cerrado. Pendientes la revisión de Claude y la parte 2.
+
 ### 2. Tarjeta en imagen
 
 - Igual que la tarjeta «CITA AGENDADA» (A6), con el mismo motor de imágenes (`card.ts`): una tarjeta de sellos con el nombre y el logo de la barbería, los círculos marcados y vacíos («4 de 6»), el premio y el vencimiento.

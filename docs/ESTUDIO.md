@@ -1519,3 +1519,18 @@ El formulario del descuento puntual no repite las reglas. Usa el mismo esquema `
 Aun así, el panel no manda el total: solo tipo, valor y motivo. El cálculo del navegador sirve para mostrar; el que vale es el del servidor. Y ocultar la opción al empleado tampoco es la protección: la API responde 403 aunque alguien arme la petición a mano.
 
 La lógica vive en `charge.ts`, sin React, para probarla con Jest desde la raíz sin cargar componentes.
+
+## 76. Elegir el canal que ya sabe quién eres
+
+Hecha por Codex y revisada por Claude.
+
+Para que el cliente vea su tarjeta de sellos había dos caminos: la web o WhatsApp. En la web, lo único que identifica al cliente es su celular, y cualquiera puede escribir el número de otra persona. Mostrar ahí las visitas sería filtrar datos personales. WhatsApp, en cambio, ya comprobó que quien escribe es el dueño de ese número: el mensaje llega firmado por Meta con el remitente. Responder «Llevas 4 de 6» a ese mismo número no expone nada a un tercero.
+
+La regla: antes de mostrar datos de una persona, pregúntate cómo sabes que es ella. Si el canal ya lo verificó, aprovéchalo; si no, hace falta algo más (un enlace personal que vence, como el de reservar).
+
+Dos detalles más del mismo cuidado:
+
+- Cuando no hay nada que mostrar, la respuesta es siempre la misma, sin decir si falta la ficha, la autorización o si las promociones están apagadas. Así el mensaje no revela nada del estado interno.
+- Un dato opcional, como la línea de sellos en la confirmación, nunca debe poner en riesgo lo principal. La consulta tiene un límite de 750 ms (`Promise.race` con un temporizador que se cancela al terminar) y, si falla o tarda, la confirmación sale sin esa línea.
+
+Y una lección de la revisión: para reconocer «sellos» no sirve excluir frases una por una («sello de la cita»), porque siempre hay otra forma de decirlo. Es más robusto describir lo permitido: una palabra clave y solo palabras de relleno.

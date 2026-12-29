@@ -83,6 +83,41 @@ describe("formato del mensaje", () => {
 });
 
 describe("createBookingNotifier", () => {
+  const card = { kind: "stamps" as const, name: "Visitas", promotionId: "p", summary: "", stamps: 4, needed: 6,
+    rewardOn: "next" as const, rewardSummary: "50 %", ready: false, stampsExpiryMode: "each" as const, expiresOn: null };
+
+  test("el avance llega tanto al texto como al pie de la imagen", async () => {
+    const sendText = jest.fn();
+    const sendImage = jest.fn();
+    const uploadMedia = jest.fn().mockResolvedValue({ mediaId: "img" });
+    const clientCard = jest.fn(async () => [card]);
+    const deps = { shop, clientCard, wa: { sendText, sendImage, uploadMedia }, log: () => {} };
+    await createBookingNotifier(deps)(cita);
+    await createBookingNotifier({ ...deps, renderCard: async () => new Uint8Array() })(cita);
+    expect(clientCard).toHaveBeenCalledWith(cita.clientPhone);
+    expect(sendText.mock.calls[0][0].body).toContain("🎟️ Llevas 4 de 6 sellos.");
+    expect(sendImage.mock.calls[0][0].caption).toBe(sendText.mock.calls[0][0].body);
+  });
+
+  test("el premio puede usarse al completar o con tarjeta llena si aplica a la cita", async () => {
+    const sendText = jest.fn();
+    const clientCard = jest.fn().mockResolvedValueOnce([{ ...card, stamps: 5, rewardOn: "completing" }])
+      .mockResolvedValue([{ ...card, stamps: 6, ready: true }]);
+    const eligibleRewards = jest.fn().mockResolvedValueOnce(["p"]).mockResolvedValueOnce(["p"]).mockResolvedValue([]);
+    const notify = createBookingNotifier({ shop, clientCard, eligibleRewards, wa: { sendText }, log: () => {} });
+    for (let i = 0; i < 3; i++) await notify(cita);
+    expect(sendText.mock.calls.map(([m]) => m.body.includes("🎟️ En esta visita puedes usar tu premio."))).toEqual([true, true, false]);
+  });
+
+  test("sin avance, con error o con demora se confirma igual", async () => {
+    const sendText = jest.fn();
+    const clientCard = jest.fn().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error()).mockReturnValueOnce(new Promise(() => {}));
+    const notify = createBookingNotifier({ shop, clientCard, wa: { sendText }, log: () => {} });
+    for (let i = 0; i < 3; i++) await notify(cita);
+    expect(sendText).toHaveBeenCalledTimes(3);
+    for (const [m] of sendText.mock.calls) expect(m.body).toBe(confirmationText(cita, shop));
+  });
+
   test("manda el texto al número de WhatsApp (57…) del cliente", async () => {
     const sendText = jest.fn().mockResolvedValue({ messageId: "wamid.1" });
     await createBookingNotifier({ wa: { sendText }, shop, log: () => {} })(cita);

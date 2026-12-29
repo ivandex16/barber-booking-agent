@@ -1,11 +1,18 @@
 import { promotionHint, promotionLine } from "../web/src/panel/clientPromotions";
 
 const stamps = { kind: "stamps" as const, name: "Cortes", summary: "", promotionId: "a", stamps: 2, needed: 6,
-  ready: false, stampsExpiryMode: "each" as const, expiresOn: "2027-03-03" };
+  rewardSummary: "50 %", rewardOn: "next" as const, ready: false, stampsExpiryMode: "each" as const, expiresOn: "2027-03-03" };
 const birthday = { kind: "birthday" as const, name: "Fiesta", summary: "", promotionId: "b", rewardSummary: "20 % de descuento",
   celebration: "2027-03-03", from: "2027-02-28", to: "2027-03-06" };
 const today = "2027-02-27";
 const ready = { ...stamps, ready: true, stamps: 6 };
+
+test("la próxima visita completa la tarjeta solo con premio al completar", () => {
+  const last = { ...stamps, stamps: 5, rewardOn: "completing" as const };
+  expect(promotionLine(last, [], today)).toBe("Sellos · lleva 5 de 6. Su próxima visita completa la tarjeta. El próximo vence el 3 de marzo.");
+  expect(promotionHint([last], today)).toBe("Su próxima visita completa la tarjeta.");
+  expect(promotionHint([{ ...last, rewardOn: "next" }], today)).toBe("Lleva 5 de 6 sellos.");
+});
 
 test("la ficha indica el vencimiento del sello o de la tarjeta y distingue los nombres", () => {
   expect(promotionLine(stamps, [stamps], today)).toBe("Sellos · lleva 2 de 6. El próximo vence el 3 de marzo.");
