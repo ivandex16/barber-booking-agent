@@ -1,6 +1,6 @@
 // Ayudas para mostrar y editar horarios de barberos (fase 4). Sin React: fáciles de probar.
 
-import type { HoursRange, TimeOffResponse } from "@contract";
+import type { HoursRange, TimeOffResponse } from "../../../src/api/contract";
 import { addDays, clockLabelWithPeriod, dayNumber, minutesOf, monthLabel, toMinutes, weekdayLabel } from "../dates";
 
 /** La semana como la piensa una barbería: de lunes a domingo (0 = domingo, igual que la API). */

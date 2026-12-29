@@ -203,7 +203,7 @@ export function Segmented<T extends string>({
   label,
 }: {
   value: T;
-  options: Array<{ id: T; label: string }>;
+  options: Array<{ id: T; label: string; disabled?: boolean }>;
   onChange: (v: T) => void;
   label: string;
 }) {
@@ -214,9 +214,10 @@ export function Segmented<T extends string>({
           key={o.id}
           type="button"
           role="tab"
+          disabled={o.disabled}
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`min-h-9 flex-1 cursor-pointer rounded-[8px] px-3.5 text-sm transition-colors duration-150 ${value === o.id ? "bg-accent font-semibold text-on-accent" : "text-muted hover:text-text"}`}
+          className={`min-h-9 flex-1 cursor-pointer rounded-[8px] disabled:cursor-not-allowed disabled:opacity-50 px-3.5 text-sm transition-colors duration-150 ${value === o.id ? "bg-accent font-semibold text-on-accent" : "text-muted hover:text-text"}`}
         >
           {o.label}
         </button>
@@ -225,8 +226,40 @@ export function Segmented<T extends string>({
   );
 }
 
+/** Selección múltiple para servicios, barberos y días. */
+export function ChoiceChips<T extends string | number>({ label, options, value, onChange, compact }: {
+  label: string;
+  options: Array<{ id: T; label: string; name?: string; disabled?: boolean }>;
+  value: T[];
+  onChange: (next: T[]) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div role="group" aria-label={label} className={compact ? "grid grid-cols-7 gap-1" : "flex flex-wrap gap-2"}>
+      {options.map((option) => {
+        const selected = value.includes(option.id);
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-label={option.name}
+            aria-pressed={selected}
+            disabled={option.disabled}
+            onClick={() => onChange(selected ? value.filter((id) => id !== option.id) : [...value, option.id])}
+            className={`min-h-11 min-w-0 cursor-pointer rounded-[var(--radius-md)] border text-sm break-words disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "" : "px-3"} ${selected ? "border-accent bg-accent-container font-semibold text-on-accent-container" : "border-border bg-surface-raised text-muted hover:border-muted"}`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Hoja: sube desde abajo en el celular; en pantallas grandes es un panel a la derecha. Cierra con el fondo o Escape. */
-export function Sheet({ title, subtitle, onClose, children }: { title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, subtitle, onClose, children, wrapTitle }: {
+  title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode; wrapTitle?: boolean;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -249,7 +282,7 @@ export function Sheet({ title, subtitle, onClose, children }: { title: string; s
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="truncate font-heading text-2xl leading-none uppercase">{title}</h2>
+            <h2 className={`font-heading uppercase ${wrapTitle ? "text-xl leading-tight sm:text-2xl" : "truncate text-2xl leading-none"}`}>{title}</h2>
             {subtitle && <div className="text-sm text-muted">{subtitle}</div>}
           </div>
           <button
