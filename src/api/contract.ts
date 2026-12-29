@@ -713,6 +713,17 @@ export type Promotion = z.infer<typeof Promotion>;
 export const PromotionsResponse = z.object({ enabled: z.boolean(), promotions: z.array(Promotion) });
 export type PromotionsResponse = z.infer<typeof PromotionsResponse>;
 
+/** GET …/appointments/:id/promotions → alternativas de mayor a menor descuento. */
+export const AppointmentPromotions = z.array(z.object({
+  promotionId: z.uuid(),
+  name: z.string().min(1),
+  kind: Promotion.shape.kind,
+  reason: z.string().min(1),
+  discountCOP: z.int().positive(),
+  totalCOP: z.int().nonnegative(),
+}));
+export type AppointmentPromotions = z.infer<typeof AppointmentPromotions>;
+
 const promoDays = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const promoList = new Intl.ListFormat("es-CO");
 const promoMoney = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });

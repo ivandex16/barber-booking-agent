@@ -18,7 +18,7 @@ function newClient(name: string, phone: string): ClientDetail {
   };
 }
 
-const clients = ClientDetail.array().parse([
+export const clients = ClientDetail.array().parse([
   { ...newClient("Lucía Torres", "3101234567"), birthday: { day: 29, month: 2 }, consent: { at: now(), source: "web" } },
   newClient("Samuel Ruiz", "3201234567"),
   {

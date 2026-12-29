@@ -14,7 +14,10 @@ Estado: **aprobado** (28 dic 2026), con las decisiones D1 a D7 tal como se propo
 | 6 | Cobrar con descuento | `feat/r2-cobrar-descuento` | — | Codex | 2 y 5 |
 | 7 | Avance del cliente en su ficha («lleva 2 de 6») | `feat/r2-avance-ficha` | — | Codex | 5 |
 | 8 | Resultados por promoción | `feat/r2-resultados` | — | Codex | 6 |
-| 9 | Precio con descuento en la web de reservas | `feat/r2-precio-web` | `db/24-booking-promotion.sql` | Codex | 6 |
+| 9 | Precio con descuento en la web de reservas | `feat/r2-precio-web` | `db/25-booking-promotion.sql` | Codex | 6 |
+| 10 | Reglas que elige el dueño en cada promoción | `feat/r2-reglas-promocion` | `db/24-promotion-options.sql` | Codex | 4 y 5 |
+
+La parte 10 se agregó y se aprobó el 28 dic 2026. Va después de la 5 y antes de la 6, por eso toma la migración 24 y la 9 pasa a la 25.
 
 Claude revisa cada parte antes de pasar a la siguiente. La 4 y la 5 no se tocan entre sí y podrían ir en paralelo, pero van en orden para no mezclar cambios de `contract.ts`.
 
@@ -139,6 +142,25 @@ Hecha por Codex y revisada por Claude.
 - El motor sabe separar las de calendario de las personales (la parte 9 usa solo las primeras).
 - **Pruebas** (la parte más importante): cada condición, vigencia por fecha, día y hora, servicios y barberos elegidos, anticipación (justo en el límite y cita sin fecha de creación), precio final fijo mayor que el precio de lista, máximo de usos, sellos que solo cuentan ciertos servicios, vencimiento de sellos, reinicio tras el canje, cumpleaños que cruza fin de año, 29 de febrero, cliente de paso, ficha sin autorización, empate de descuentos.
 
+#### Qué cambió
+
+Hecha por Codex y revisada por Claude.
+
+- El motor devuelve alternativas independientes con motivo, tipo, descuento y total en pesos. Omite descuentos de cero y conserva el orden de entrada en empates. La API y MSW dan prioridad a la promoción creada primero y usan el id si coinciden las fechas de creación.
+- Los porcentajes se redondean al peso más cercano por defecto. Con `discountRounding` de 100 o 1000 se baja al múltiplo elegido desde el descuento exacto. Los demás premios conservan su importe.
+- La fecha de referencia es la de inicio de la cita en Bogotá. La vigencia incluye ambas fechas y excluye la hora final. El cumpleaños del 29 de febrero se celebra el 28 en años comunes. Los sellos vencen al cumplir los meses indicados, ajustando al último día del mes. La plantilla mantiene 12 meses y `null` conserva los sellos sin vencimiento.
+- Por defecto el premio se ofrece después de N visitas cobradas y la visita del canje no suma. El cliente de paso puede usar promociones de calendario con tope individual sin conteo por ficha. El motor también acepta `stampsRewardOn: "completing"` y `walkInWithClientCap: "deny"`.
+- Con `redeemVisitEarnsStamp: true`, el canje inicia la tarjeta nueva si el servicio suma. Cada sello vence por separado por defecto. Con `stampsExpiryMode: "card"`, el primer sello fija el vencimiento de toda la tarjeta. Un sello en esa fecha o después abre otra tarjeta. Queda para otra parte configurar y guardar las cinco opciones por barbería.
+- Dueño y empleado pueden consultar las alternativas. Una cita ajena o inexistente da 404. Una cita cobrada, cancelada, marcada como ausente o con promociones apagadas devuelve una lista vacía. Las sugerencias personales exigen autorización. Queda para la parte 6 aplicar y volver a validar el descuento al cobrar.
+
+#### Comprobado
+
+- Pasaron `npx tsc --noEmit`, `npm test -- --testTimeout=30000` (594 pruebas en 45 suites con PostgreSQL local en `motor_test`) y `npm run build`. Los 717 archivos del listado de TypeScript de la raíz no incluyen React ni TSX de la web.
+- Las pruebas cubren las seis condiciones, los cuatro premios, los límites de tiempo y uso, combos, barberos, sellos y cumpleaños. La ruta se probó con ambos roles, el interruptor, autorización, clientes de paso y citas con el mismo código en dos barberías.
+- En la revisión se verificó el desempate por antigüedad en MSW y en la ruta con el id mayor en la promoción más antigua. Se probaron el canje con y sin sello, servicios excluidos, vencimiento individual y por tarjeta, reinicio en la fecha límite y después, fin de mes, ausencia de vencimiento y los tres redondeos, incluido el descuento de cero.
+- En `web/` pasaron `npm run typecheck` y `npm run build` con el aviso de tamaño de Vite. MSW se comprobó en memoria con el interruptor, autorización, cliente de paso, cita cobrada y 404. Sin cambios de pantallas ni capturas.
+- Revisada por Claude: repitió las comprobaciones en su propia base (594 de 594 pruebas). En la revisión se pidió desempatar por fecha de creación, y el dueño aprobó tres opciones más del motor: el canje que suma sello, el vencimiento por tarjeta y el redondeo.
+
 ### 6. Cobrar con descuento
 - La hoja de cobro muestra la sugerencia y su motivo; quien cobra la acepta o la quita. Se guarda la foto de la promoción en el cobro.
 - La API vuelve a calcular el motor al cobrar: si la promoción ya no aplica (por ejemplo, se acabaron los usos), responde con conflicto y el panel actualiza la sugerencia.
@@ -157,15 +179,33 @@ Hecha por Codex y revisada por Claude.
 
 ### 9. Precio con descuento en la web de reservas
 - Al elegir servicio, barbero y hora, la web muestra la mejor promoción **de calendario** que aplica: «Martes de barba · $20.000 ~~$25.000~~». Las personales nunca se muestran ni se calculan en la web, porque ahí no sabemos quién es el cliente hasta el final.
-- `db/24-booking-promotion.sql`: la cita guarda la promoción que se le mostró (`appointments.offered_promotion_id` y su frase), aditiva.
+- `db/25-booking-promotion.sql`: la cita guarda la promoción que se le mostró (`appointments.offered_promotion_id` y su frase), aditiva.
 - Al cobrar, esa promoción se sugiere aunque después la hayan pausado o se haya acabado su cupo: lo prometido se respeta. Si al cobrar aplica una mejor (por ejemplo, la de sellos), se sugiere la mejor, sin sumarlas (D4). Si quien cobra la quita, queda registrado.
 - El horario disponible se pide igual que hoy; el precio con descuento llega en la misma respuesta de horas (un campo opcional por hora) para no hacer más llamadas.
 - Respeta el interruptor: apagado, la web se ve como hoy. WhatsApp sigue sin mostrar promociones.
 - Simulaciones en `web/src/mocks/` y capturas en todos los temas (`web/DESIGN.md` manda).
 - **Pruebas:** hora con y sin promoción, promoción solo para un barbero, anticipación, promoción pausada entre reservar y cobrar, interruptor apagado.
 
+### 10. Reglas que elige el dueño en cada promoción
+El dueño decide cómo ofrece sus promociones. El motor ya acepta estas cinco opciones con un valor por defecto (parte 5). Esta parte las guarda y las muestra en el panel.
+
+| Opción | Por defecto | Alternativa | Aplica a |
+|---|---|---|---|
+| Cuándo se da el premio de sellos | En la visita siguiente a la N | En la visita N | Al completar visitas |
+| La visita del canje suma sello | No | Sí, empieza la tarjeta nueva | Al completar visitas |
+| Cómo vencen los sellos | Cada sello por separado | Toda la tarjeta, a los N meses del primero | Al completar visitas con vencimiento |
+| Cliente de paso con tope por cliente | Puede usarla | No puede | Promociones de calendario con tope por cliente |
+| Redondeo del porcentaje | Al peso | Hacia abajo, a $100 o $1.000 | Premio en porcentaje |
+
+- `db/24-promotion-options.sql`, aditiva: cinco columnas en `promotions` con `DEFAULT` igual al comportamiento actual, más `CHECK` de valores y de coherencia. Las promociones existentes no cambian.
+- `PromotionBody` suma los cinco campos con valor por defecto, para que los clientes actuales sigan funcionando. Valida que cada opción vaya con su condición y su premio, como hoy con los sellos.
+- `promotionSummary` agrega lo que no es por defecto, sin tecnicismos («… el premio llega en la 6.ª visita»).
+- Panel: en la hoja, un bloque «Más reglas», cerrado, que solo muestra las opciones que aplican a la condición y el premio elegidos. Con los componentes de `ui.tsx`.
+- Fuera de esta parte: sumar descuentos (D4) y las reglas que protegen la ley y las cuentas, que no son configurables: autorización para las personales, solo cuentan citas cobradas, el total nunca baja de cero y un cobro hecho no cambia.
+- **Pruebas:** valores por defecto en promociones existentes, cada opción guardada y leída, combinaciones inválidas, frase de resumen, motor con las opciones leídas de la base, hoja en móvil y escritorio.
+
 ## Migraciones
-1. `db/22-charges.sql`, `db/23-promotions.sql` y `db/24-booking-promotion.sql`: nuevas y aditivas. Probar en Postgres local con datos.
+1. `db/22-charges.sql`, `db/23-promotions.sql`, `db/24-promotion-options.sql` y `db/25-booking-promotion.sql`: nuevas y aditivas. Probar en Postgres local con datos.
 2. Con permiso del dueño: respaldo de Neon `develop`, aplicar, anotar en `schema_migrations` y verificar conteos, **antes** del merge de cada parte.
 3. No se toca `production`.
 

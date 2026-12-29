@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { OwnerResponse, Promotion, PromotionsResponse } from "../src/api/contract";
+import { AppointmentPromotions, OwnerResponse, Promotion, PromotionsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { filoShopId, seedBarber, seedService } from "./setup/shop";
@@ -36,6 +36,102 @@ beforeEach(async () => {
 
 const create = async (fields: object = {}) => Promotion.parse((await owner.post(base).send({ ...form, ...fields }).expect(201)).body);
 const list = async () => PromotionsResponse.parse((await owner.get(base).expect(200)).body);
+
+describe("promociones para una cita", () => {
+  const url = (id: string) => `/panel/api/shops/filo/appointments/${id}/promotions`;
+  const offers = async (id: string, agent = owner) => AppointmentPromotions.parse((await agent.get(url(id)).expect(200)).body);
+  const enable = () => owner.put(base + "/enabled").send({ enabled: true }).expect(200);
+  const calendar = { weekdays: null, serviceIds: null, rewardKind: "percent", rewardValue: 10 };
+  async function book(day: number, phone: string | null = "3101234567", shop = shopId): Promise<string> {
+    const { rows } = await pool.query(
+      `INSERT INTO appointments (shop_id, barber_id, service_id, client_name, client_phone, start_at, end_at, created_at)
+       VALUES ($1, 'carlos', 'corte', 'Prueba', $2, $3, $3::timestamptz + interval '30 min', $3::timestamptz - interval '1 day')
+       RETURNING id`, [shop, phone, `2026-01-${day}T10:00:00-05:00`],
+    );
+    return rows[0].id;
+  }
+  async function charge(id: string, promotionId: string) {
+    await pool.query(
+      `INSERT INTO appointment_charges (shop_id, appointment_id, list_price_cop, total_cop, charged_by,
+        promotion_id, promotion_summary, charged_at)
+       SELECT shop_id, id, price_cop, price_cop, gen_random_uuid(), $3, 'Prueba', end_at
+       FROM appointments WHERE shop_id = $1 AND id = $2`, [shopId, id, promotionId],
+    );
+  }
+  const consent = () => pool.query(
+    `UPDATE clients SET consent_at = now(), consent_source = 'panel', consent_version = 'prueba',
+     birth_day = 15, birth_month = 1 WHERE shop_id = $1 AND phone = '3101234567'`, [shopId],
+  );
+
+  test("a igual descuento gana la promoción más antigua aunque su id sea mayor", async () => {
+    await enable();
+    const older = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const newer = "00000000-0000-4000-8000-000000000001";
+    await pool.query(
+      `INSERT INTO promotions (shop_id, id, name, condition_kind, reward_kind, reward_value, created_at)
+       VALUES ($1, $2, 'Primera', 'always', 'percent', 10, '2026-01-01'),
+              ($1, $3, 'Segunda', 'always', 'percent', 10, '2026-01-02')`, [shopId, older, newer],
+    );
+    expect((await offers(await book(15))).map((p) => p.promotionId)).toEqual([older, newer]);
+  });
+
+  test("interruptor, autorización, empleado, precio reservado, anticipación y cliente de paso", async () => {
+    const id = await book(15);
+    const walkIn = await book(16, null);
+    const offer = await create({ ...calendar, conditionKind: "advance", conditionValue: 24 });
+    await create({ ...calendar, conditionKind: "first_visit", rewardValue: 30 });
+    await create({ ...calendar, conditionKind: "birthday", conditionValue: 0, rewardValue: 20 });
+    await request(app).get(url(id)).expect(401);
+    expect(await offers(id)).toEqual([]);
+    await enable();
+    const price = (await pool.query("SELECT price_cop FROM appointments WHERE shop_id = $1 AND id = $2", [shopId, id])).rows[0].price_cop;
+    expect(await offers(id)).toEqual([expect.objectContaining({ promotionId: offer.id, kind: "calendar", totalCOP: price * 0.9 })]);
+    await consent();
+    expect((await offers(id, await member(shopId, "staff"))).map((p) => p.kind)).toEqual(["personal", "personal", "calendar"]);
+    expect((await offers(walkIn)).map((p) => p.kind)).toEqual(["calendar"]);
+    await pool.query("UPDATE appointments SET created_at = NULL WHERE shop_id = $1 AND id = $2", [shopId, walkIn]);
+    expect(await offers(walkIn)).toEqual([]);
+    await pool.query("UPDATE appointments SET status = 'cancelled' WHERE shop_id = $1 AND id = $2", [shopId, id]);
+    expect(await offers(id)).toEqual([]);
+  });
+
+  test("topes por ficha y totales, sellos solo de cobros y cita ya cobrada", async () => {
+    await enable();
+    const capped = await create({ ...calendar, maxUsesTotal: 2, maxUsesPerClient: 1 });
+    const stamps = await create({ ...calendar, conditionKind: "visits", conditionValue: 2 });
+    const first = await book(10);
+    const second = await book(11);
+    const current = await book(15);
+    const other = await book(16, "3101234568");
+    await charge(first, capped.id);
+    expect(await offers(first)).toEqual([]);
+    expect(await offers(current)).toEqual([]);
+    await consent();
+    expect(await offers(current)).toEqual([]);
+    expect((await offers(other)).map((p) => p.promotionId)).toEqual([capped.id]);
+    await charge(other, capped.id);
+    expect(await offers(await book(17, null))).toEqual([]);
+    await owner.post(url(second).replace("/promotions", "/charge")).expect(201);
+    await pool.query("UPDATE appointment_charges SET charged_at = '2026-01-11T16:00Z' WHERE shop_id = $1 AND appointment_id = $2", [shopId, second]);
+    expect((await offers(current)).map((p) => p.promotionId)).toEqual([stamps.id]);
+  });
+
+  test("una cita ajena da 404 y el mismo código en dos barberías conserva el aislamiento", async () => {
+    await enable();
+    const p = await create(calendar);
+    const otherId = (await pool.query("INSERT INTO shops (slug, name, promotions_enabled) VALUES ('norte', 'Norte', true) RETURNING id")).rows[0].id;
+    await seedBarber(otherId, "carlos", "Carlos");
+    await seedService(otherId, "corte", "Corte", 30, 10000);
+    const other = await member(otherId, "owner");
+    const id = await book(15, null, otherId);
+    await owner.get(url(id)).expect(404);
+    await owner.get(url(id).replace("/filo/", "/norte/")).expect(404);
+    expect(await book(15)).toBe(id);
+    expect((await offers(id)).map((item) => item.promotionId)).toEqual([p.id]);
+    await other.get(url(id).replace("/filo/", "/norte/")).expect(200, []);
+  });
+});
+
 const state = async (id: string, status: string) =>
   Promotion.parse((await owner.patch(`${base}/${id}/status`).send({ status }).expect(200)).body);
 
