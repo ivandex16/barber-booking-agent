@@ -15,6 +15,7 @@ import type {
   PanelBookingBody,
   Promotion,
   PromotionBody,
+  PromotionResultsQuery,
   RegisterBody,
   TimeOffBody,
   UpdateBarberBody,
@@ -182,12 +183,13 @@ export const useUpdateClient = (slug: string, id: string) =>
   useClientAction(slug, (body: UpdateClientBody) => panelApi.updateClient(slug, id, body), "Ficha actualizada", id);
 
 /** Crear, cancelar o marcar "no vino" cambia la agenda, los horarios y las fichas. */
-export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta) {
+export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: FeedbackMeta, chargeSlug?: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
     meta,
     onSettled: () => {
+      if (chargeSlug) void qc.invalidateQueries({ queryKey: ["promotion-results", chargeSlug] });
       void qc.invalidateQueries({ queryKey: ["panel-slots"] });
       void qc.invalidateQueries({ queryKey: ["client"] });
       void qc.invalidateQueries({ queryKey: ["clients"] });
@@ -222,11 +224,11 @@ export function useAppointmentPromotions(slug: string, id: string, enabled: bool
 export const useCharge = (slug: string, id: string) =>
   useAgendaAction((body: ChargeBody) => panelApi.charge(slug, id, body), {
     success: "Cobro registrado", error: "No se pudo cobrar la cita",
-  });
+  }, slug);
 export const useVoidCharge = (slug: string) =>
   useAgendaAction((id: string) => panelApi.voidCharge(slug, id), {
     success: "Cobro anulado", error: "No se pudo anular el cobro",
-  });
+  }, slug);
 export const useNoShow = (slug: string) =>
   useAgendaAction((id: string) => panelApi.noShow(slug, id), {
     success: (a) => ({ title: "Marcada como «No vino»", description: (a as Appt).clientName }),
@@ -390,6 +392,14 @@ export function useSkipSetup(slug: string) {
     mutationFn: () => panelApi.skipSetup(slug),
     meta: { error: "No se pudo continuar" },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
+export function usePromotionResults(slug: string, range: PromotionResultsQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: ["promotion-results", slug, range],
+    queryFn: () => panelApi.promotionResults(slug, range),
+    enabled, retry: false,
   });
 }
 

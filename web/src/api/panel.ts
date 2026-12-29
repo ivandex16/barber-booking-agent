@@ -24,6 +24,8 @@ import {
   Promotion,
   PromotionsEnabledBody,
   PromotionsResponse,
+  PromotionResultsResponse,
+  type PromotionResultsQuery,
   type PromotionBody,
   ShopProfileResponse,
   ScheduleChangeResponse,
@@ -76,6 +78,8 @@ export const panelApi = {
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
 
   promotions: (slug: string) => request(PromotionsResponse, `${shop(slug)}/promotions`),
+  promotionResults: (slug: string, range: PromotionResultsQuery) =>
+    request(PromotionResultsResponse, `${shop(slug)}/promotions/results?${new URLSearchParams(range)}`),
   createPromotion: (slug: string, body: PromotionBody) => request(Promotion, `${shop(slug)}/promotions`, post(body)),
   updatePromotion: (slug: string, id: string, body: PromotionBody) =>
     request(Promotion, `${shop(slug)}/promotions/${encodeURIComponent(id)}`, send("PUT", body)),

@@ -19,6 +19,7 @@
 //
 // Promociones (R2, solo el dueño escribe):
 //   GET   …/promotions             interruptor y lista (también empleado)
+//   GET   …/promotions/results?from&to  usos, montos y clientes nuevos por promoción (solo dueño)
 //   POST  …/promotions             crear (201)
 //   PUT   …/promotions/enabled     encender o apagar el uso en la barbería
 //   PUT   …/promotions/:id         reemplazar el formulario
@@ -65,8 +66,8 @@ import { agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, ma
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
-import { ChargeBody, PromotionBody, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
-import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita } from "./promotions.service";
+import { ChargeBody, PromotionBody, PromotionResultsQuery, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
+import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita, resultadosPromociones } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
@@ -219,6 +220,12 @@ export function createPanelRouter(): Router {
   router.get(promotions, ...guard, async (_req, res) => {
     const shop = res.locals.shop as OwnerShop;
     res.json({ enabled: shop.promotionsEnabled, promotions: await listarPromociones(shop.id) });
+  });
+
+  router.get(`${promotions}/results`, ...ownerOnly, async (req, res) => {
+    const query = parse(PromotionResultsQuery, req.query, res);
+    if (!query) return;
+    res.json(await resultadosPromociones(shopIdOf(res), query));
   });
 
   router.post(promotions, ...ownerOnly, async (req, res) => {

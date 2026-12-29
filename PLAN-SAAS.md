@@ -174,3 +174,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R2, parte 6](docs/PLAN-R2.md) · 29 dic 2026. Al cobrar, el panel sugiere la promoción de mayor descuento con su motivo. Quien cobra puede elegir otra o cobrar sin descuento. El servidor vuelve a comprobar la promoción y guarda el descuento y la frase. Dos citas seguidas del mismo cliente ya no pueden canjear dos veces el mismo premio. Sin migración. Hecha por Codex y revisada por Claude.
 
 [R2, parte 7](docs/PLAN-R2.md) · 29 dic 2026. La ficha del cliente muestra cuántos sellos lleva, cuándo vencen y su cumpleaños próximo con el premio. «Nueva cita» muestra el dato más útil al reconocer al cliente. Solo con autorización y con las promociones encendidas. Sin migración. Hecha por Codex y revisada por Claude.
+
+[R2, parte 8](docs/PLAN-R2.md) · 29 dic 2026. En la lista de promociones, el dueño ve por periodo (este mes, mes pasado o 90 días) cuántas veces se usó cada promoción, cuánto se descontó, cuánto se cobró y cuántos clientes nuevos trajo. Sin migración. Hecha por Codex y revisada por Claude.

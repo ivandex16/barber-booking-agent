@@ -1489,6 +1489,21 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - **Bajo, aceptado.** El empleado ve el avance igual que el dueño. Ya veía el cumpleaños y las visitas, y lo necesita para atender.
 - Una prueba confirma que sin autorización o con el interruptor apagado no se consulta el historial de cobros.
 
+## 2026-12-29 · R2, parte 8. Resultados por promoción (rama `feat/r2-resultados`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- `GET …/promotions/results?from&to`, solo dueño: por promoción, usos, total descontado, total cobrado y clientes nuevos. Los dos días van incluidos, en hora de Bogotá, con un máximo de 92 días.
+- Las cifras salen de lo guardado en cada cobro, así que editar la promoción no las cambia. Anular un cobro borra su fila, así que deja de contar.
+- Un cliente es nuevo si ese cobro con la promoción es el primero de su ficha en la barbería, con o sin descuento. Si dos cobros tienen la misma hora, desempata el id de la cita. Los clientes de paso cuentan en usos y montos, pero no como nuevos.
+- En la lista de promociones, el dueño elige «Este mes», «Mes pasado» o «Últimos 90 días» y ve una línea por promoción, o «Sin usos en este periodo». El empleado no ve la línea ni puede consultar la ruta. Cobrar y anular actualizan las cifras.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 626 pruebas en 49 suites, en la base de Codex y en la de Claude (`revision_resultados_test`). En la base de Codex, la primera vuelta tuvo el tiempo de espera conocido de `whatsapp.shops.test.ts`. El compilador de la raíz no carga React ni TSX. En `web/` pasaron `npm run typecheck` y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px.
+
+### Revisión de seguridad (parte 8)
+
+- **Sin hallazgos altos ni medios.** La ruta usa `ownerOnly` (el empleado recibe 403, con prueba). La consulta va con `withShop`, RLS y `shop_id`. Otra barbería recibe una lista vacía (con prueba). Las fechas se validan con Zod antes de llegar a la consulta, y van como parámetros, no pegadas al SQL.
+- **Bajo, aceptado.** La consulta de clientes nuevos busca cobros anteriores por cliente. Con el índice `(shop_id, charged_at)` y un máximo de 92 días alcanza para el volumen de una barbería; si crece mucho, se puede agregar un índice por cliente.
+
 ## Pendientes técnicos (deuda)
 
 

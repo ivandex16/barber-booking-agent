@@ -750,6 +750,23 @@ export type Promotion = z.infer<typeof Promotion>;
 export const PromotionsResponse = z.object({ enabled: z.boolean(), promotions: z.array(Promotion) });
 export type PromotionsResponse = z.infer<typeof PromotionsResponse>;
 
+/** GET …/promotions/results (solo dueño). Ambos días incluidos, en Bogotá. */
+export const PromotionResultsQuery = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine((q) => q.to >= q.from, "to debe ser igual o posterior a from")
+  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < 92, "Máximo 92 días");
+export type PromotionResultsQuery = z.infer<typeof PromotionResultsQuery>;
+export const PromotionResultsResponse = PromotionResultsQuery.safeExtend({
+  results: z.array(z.object({
+    promotionId: z.uuid(),
+    uses: z.number().int().positive(),
+    discountCOP: z.number().int().nonnegative(),
+    totalCOP: z.number().int().nonnegative(),
+    newClients: z.number().int().nonnegative(),
+  })),
+});
+export type PromotionResultsResponse = z.infer<typeof PromotionResultsResponse>;
+
 /** GET …/appointments/:id/promotions → alternativas de mayor a menor descuento. */
 export const AppointmentPromotions = z.array(z.object({
   promotionId: z.uuid(),

@@ -1,0 +1,27 @@
+import type { PromotionResultsQuery, PromotionResultsResponse } from "../../../src/api/contract";
+import { addDays, todayInBogota } from "../dates";
+import { cop } from "../format";
+
+export type Period = "current" | "previous" | "last90";
+export const periods: { id: Period; label: string }[] = [
+  { id: "current", label: "Este mes" },
+  { id: "previous", label: "Mes pasado" },
+  { id: "last90", label: "Últimos 90 días" },
+];
+
+export function resultsRange(period: Period, now = new Date()): PromotionResultsQuery {
+  const today = todayInBogota(now);
+  if (period === "last90") return { from: addDays(today, -89), to: today };
+  const first = today.slice(0, 8) + "01";
+  if (period === "current") return { from: first, to: today };
+  const to = addDays(first, -1);
+  return { from: to.slice(0, 8) + "01", to };
+}
+
+export function resultLine(result?: PromotionResultsResponse["results"][number]) {
+  if (!result) return "Sin usos en este periodo";
+  const { uses, discountCOP, totalCOP, newClients } = result;
+  const line = `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discountCOP)} descontados · ${cop(totalCOP)} cobrados`;
+  if (!newClients) return line;
+  return line + (newClients === 1 ? " · 1 cliente nuevo" : ` · ${newClients} clientes nuevos`);
+}

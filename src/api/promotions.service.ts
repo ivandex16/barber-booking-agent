@@ -2,7 +2,7 @@
 import type { Result } from "./booking.service";
 import { MAX_PROMOTIONS, promotionKind, promotionRewardSummary, promotionSummary, type Promotion, type PromotionBody } from "./contract";
 import { withShop, type Db } from "./db";
-import type { AppointmentPromotions } from "./contract";
+import type { AppointmentPromotions, PromotionResultsQuery, PromotionResultsResponse } from "./contract";
 import { clientProgress, promotionsFor, type PromotionClient, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
 
 type Row = PromotionBody & { id: string; status: Promotion["status"]; createdAt: Date };
@@ -144,6 +144,30 @@ export function promocionesDeCliente(shopId: string, clientId: string, client: P
     const visits = rows.some((p) => p.conditionKind === "visits") ? await chargedVisits(db, shopId, clientId) : [];
     const { forProgress } = await catalog(db, shopId);
     return clientProgress(client, visits, rows.map(forProgress), now);
+  });
+}
+
+export function resultadosPromociones(shopId: string, range: PromotionResultsQuery): Promise<PromotionResultsResponse> {
+  return withShop(shopId, async (db) => {
+    // Buscar cobros anteriores incluso sin promoción o fuera del periodo. El id desempata horas idénticas.
+    const { rows } = await db.query<PromotionResultsResponse["results"][number]>(
+      `SELECT ch.promotion_id AS "promotionId", count(*)::int AS uses,
+              sum(ch.discount_cop)::float8 AS "discountCOP", sum(ch.total_cop)::float8 AS "totalCOP",
+              count(*) FILTER (WHERE a.client_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM appointments prev
+                JOIN appointment_charges c ON c.shop_id = prev.shop_id AND c.appointment_id = prev.id
+                WHERE prev.shop_id = $1 AND prev.client_id = a.client_id
+                  AND (c.charged_at, c.appointment_id) < (ch.charged_at, ch.appointment_id)
+              ))::int AS "newClients"
+       FROM appointment_charges ch
+       JOIN appointments a ON a.shop_id = ch.shop_id AND a.id = ch.appointment_id
+       WHERE ch.shop_id = $1 AND ch.promotion_id IS NOT NULL
+         AND ch.charged_at >= $2::date::timestamp AT TIME ZONE 'America/Bogota'
+         AND ch.charged_at < ($3::date + 1)::timestamp AT TIME ZONE 'America/Bogota'
+       GROUP BY ch.promotion_id`,
+      [shopId, range.from, range.to],
+    );
+    return { ...range, results: rows };
   });
 }
 

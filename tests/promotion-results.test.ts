@@ -1,0 +1,19 @@
+import { resultLine, resultsRange } from "../web/src/panel/promotionResults";
+
+test("los periodos cambian a medianoche de Bogotá e incluyen hoy en los últimos 90 días", () => {
+  const now = new Date("2027-01-01T05:00:00Z");
+  expect(resultsRange("current", new Date(+now - 1))).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+  expect(resultsRange("current", now)).toEqual({ from: "2027-01-01", to: "2027-01-01" });
+  expect(resultsRange("previous", now)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+  expect(resultsRange("last90", now)).toEqual({ from: "2026-10-04", to: "2027-01-01" });
+  expect(resultsRange("previous", new Date("2028-03-12T12:00:00Z"))).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+});
+
+test("la línea de resultados distingue singular, plural y ausencia de clientes nuevos o de usos", () => {
+  const result = { promotionId: "a", uses: 1, discountCOP: 5000, totalCOP: 20000, newClients: 0 };
+  expect(resultLine()).toBe("Sin usos en este periodo");
+  expect(resultLine(result)).toBe("1 uso · $5.000 descontados · $20.000 cobrados");
+  expect(resultLine({ ...result, newClients: 1 })).toBe("1 uso · $5.000 descontados · $20.000 cobrados · 1 cliente nuevo");
+  expect(resultLine({ ...result, uses: 12, discountCOP: 84000, totalCOP: 216000, newClients: 3 }))
+    .toBe("12 usos · $84.000 descontados · $216.000 cobrados · 3 clientes nuevos");
+});

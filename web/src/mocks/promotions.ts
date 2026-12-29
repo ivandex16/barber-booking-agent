@@ -2,6 +2,7 @@
 import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
+  PromotionResultsQuery, PromotionResultsResponse,
   AppointmentPromotions, type ClientDetail, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
 } from "@contract";
 import { clientProgress, promotionsFor } from "../../../src/api/promotions.engine";
@@ -21,11 +22,7 @@ function make(body: PromotionBody, status: Promotion["status"], previous?: Promo
   });
 }
 
-const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKind: "always",
-  rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"] }), "active");
-export const redemptions = new Map([["A001", cutOffer.id]]);
 const promotions = [
-  cutOffer,
   make(PromotionBody.parse({ name: "Descuento del día", conditionKind: "always",
     rewardKind: "amount", rewardValue: 2000 }), "active"),
   make(PromotionBody.parse({ name: "Sellos", conditionKind: "visits", conditionValue: 6,
@@ -36,6 +33,11 @@ const promotions = [
   make(PromotionBody.parse({ name: "Martes de barba", conditionKind: "always", weekdays: [2],
     rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
+const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKind: "always",
+  rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"] }), "active");
+promotions.unshift(cutOffer);
+export const redemptions = new Map(mockAppointments.flatMap((a) =>
+  a.charge?.promotionSummary ? [[a.id, cutOffer.id] as const] : []));
 const order = { active: 0, paused: 1, off: 2 };
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });
 const invalid = () => error(400, "invalid_arguments", "Revisa los datos del formulario.");
@@ -84,7 +86,33 @@ export function mockOffers(a: PanelAppointment) {
   ).map((offer) => ({ ...offer, summary: rules.find((p) => p.id === offer.promotionId)!.summary }));
 }
 
+function mockResults({ from, to }: PromotionResultsQuery) {
+  const seen = new Set<string>();
+  const results = new Map<string, PromotionResultsResponse["results"][number]>();
+  const charges = mockAppointments.flatMap(({ id, clientId, charge }) => charge ? [{ id, clientId, ...charge }] : []);
+  // El contrato entrega chargedAt en Bogotá. Recorrer también el historial sin descuento.
+  charges.sort((a, b) => Date.parse(a.chargedAt) - Date.parse(b.chargedAt) || a.id.localeCompare(b.id));
+  for (const charge of charges) {
+    const isNew = charge.clientId && !seen.has(charge.clientId);
+    if (charge.clientId) seen.add(charge.clientId);
+    const promotionId = redemptions.get(charge.id);
+    const day = charge.chargedAt.slice(0, 10);
+    if (!promotionId || day < from || day > to) continue;
+    const result = results.get(promotionId) ?? { promotionId, uses: 0, discountCOP: 0, totalCOP: 0, newClients: 0 };
+    result.uses++;
+    result.discountCOP += charge.discountCOP;
+    result.totalCOP += charge.totalCOP;
+    if (isNew) result.newClients++;
+    results.set(promotionId, result);
+  }
+  return PromotionResultsResponse.parse({ from, to, results: [...results.values()] });
+}
+
 export const promotionHandlers = [
+  http.get(`${base}/results`, ({ request }) => {
+    const query = PromotionResultsQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    return query.success ? HttpResponse.json(mockResults(query.data)) : invalid();
+  }),
   http.get(`${shop}/appointments/:appointmentId/promotions`, ({ params }) => {
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");

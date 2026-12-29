@@ -1477,3 +1477,13 @@ Las dos funciones son puras: reciben la ficha, las visitas, las promociones y la
 La privacidad se decide antes de leer: sin autorización del cliente o con las promociones apagadas, el servicio devuelve una lista vacía y ni siquiera consulta los cobros. Una prueba espía las consultas a la base para confirmarlo. No basta con ocultar el dato en la pantalla.
 
 En la revisión apareció un detalle de texto: una tarjeta que vencía el 1 de diciembre del año siguiente se leía como vencida el 29 de diciembre. Las fechas de otro año ahora llevan el año. Un número correcto también tiene que leerse bien.
+
+## 72. Contar clientes nuevos sin guardar un dato nuevo
+
+Hecha por Codex y revisada por Claude.
+
+Para saber si una promoción trajo clientes nuevos no hace falta una columna «primera visita». Basta con preguntar, para cada cobro con la promoción, si existe un cobro anterior del mismo cliente. Si no existe, ese cobro fue su primera visita. En SQL es un `NOT EXISTS` dentro de un `count(*) FILTER (...)`, y todo cabe en una sola consulta agrupada por promoción.
+
+Calcularlo al consultar tiene una ventaja: si se anula el primer cobro, el siguiente pasa a ser la primera visita sin tocar ningún dato. Una columna guardada habría quedado mal.
+
+Dos detalles evitan errores sutiles. El primero: dos cobros pueden tener la misma hora exacta, así que se compara el par `(charged_at, appointment_id)` y el id desempata. El segundo: los días del periodo son de Bogotá, no de UTC. `'2026-01-20'::date::timestamp AT TIME ZONE 'America/Bogota'` da la medianoche de Bogotá, y el periodo termina antes de la medianoche del día siguiente a `to`. Así, un cobro a las 23:59 cuenta en su día y uno a las 00:00 cuenta en el siguiente.
