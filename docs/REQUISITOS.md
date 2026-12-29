@@ -58,6 +58,14 @@ Ejemplos:
 ### R6. Factura electrónica al correo (más adelante)
 - Solo para quien la pide. En Colombia requiere integrarse con la facturación de la DIAN: se evalúa aparte.
 
+### R7. Equipo: invitar y quitar empleados
+- Problema: el rol «empleado» existe en la base y en los permisos, pero no hay forma de crearlo. Hoy solo entra el dueño, y si comparte su cuenta, cualquiera puede administrar todo y el registro no dice quién hizo qué.
+- El dueño, en Ajustes > Equipo, agrega a alguien con su correo y su rol. Esa persona recibe un enlace, crea su contraseña y entra solo a esa barbería.
+- El dueño ve quién tiene acceso y puede quitarlo en cualquier momento.
+- Si hace falta un rol intermedio («encargado»: por ejemplo, dar descuentos puntuales sin administrar la barbería), se decide aquí.
+- Hecho cuando: un empleado entra con su propia cuenta, cobra y atiende la agenda, y el dueño puede quitarle el acceso.
+- Anotado el 29 dic 2026, al planear R3.
+
 ## Antes de construir
 - Guardar historial y cumpleaños son datos personales (Ley 1581): pedir autorización y actualizar la política de privacidad.
 - Enviar el enlace de calificación por WhatsApp fuera de las 24 horas necesita una plantilla aprobada por Meta.
