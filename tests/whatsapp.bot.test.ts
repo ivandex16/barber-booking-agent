@@ -1,5 +1,7 @@
 // A4: el bot. Usa un cliente de WhatsApp falso y una sesión falsa: no toca la red ni la base.
 
+import type { ClientPromotion } from "../src/api/contract";
+import { cardText, type Stamps } from "../src/whatsapp/clientCard";
 import { BUTTONS, createBot, type BarbershopInfo } from "../src/whatsapp/bot";
 import type { InboundMessage } from "../src/whatsapp/inbound";
 
@@ -234,4 +236,51 @@ test("sin asistente, pedir el enlace también lo manda directo", async () => {
   const { bot, sent } = setup();
   await bot(msg({ text: "necesito el link para reservar" }));
   expect(sent[0]!.kind).toBe("cta");
+});
+
+describe("imagen de la tarjeta", () => {
+  const stamps: Stamps = { kind: "stamps", promotionId: "a", name: "Cortes", summary: "", stamps: 4, needed: 6,
+    ready: false, rewardOn: "next", rewardSummary: "50 % de descuento", stampsExpiryMode: "each", expiresOn: null };
+  const birthday: ClientPromotion = { kind: "birthday", name: "Fiesta", promotionId: "b", summary: "",
+    rewardSummary: "20 %", celebration: "2027-03-09", from: "2027-03-06", to: "2027-03-12" };
+  function imageBot(card: ClientPromotion[], images = true) {
+    const { wa, createSession } = setup();
+    const uploadMedia = jest.fn().mockResolvedValue({ mediaId: "png" });
+    const sendImage = jest.fn().mockResolvedValue({ messageId: "out" });
+    const renderStampCard = jest.fn().mockResolvedValue(new Uint8Array([1]));
+    const log = jest.fn();
+    const bot = createBot({ shop, wa: images ? { ...wa, uploadMedia, sendImage } : wa, webUrl: "https://web.test",
+      createSession, clientCard: async () => card, renderStampCard: images ? renderStampCard : undefined, log });
+    return { run: () => bot(msg({ text: "sellos" })), renderStampCard, uploadMedia, sendImage, log, sendText: wa.sendText };
+  }
+
+  test("imagen de la primera promoción de sellos, pie con todas", async () => {
+    const card = [birthday, stamps, { ...stamps, name: "Barbas", promotionId: "c" }];
+    const bot = imageBot(card);
+    await bot.run();
+    expect(bot.renderStampCard).toHaveBeenCalledWith(stamps, shop, "Mateo");
+    expect(bot.uploadMedia).toHaveBeenCalledWith({ data: new Uint8Array([1]), mimeType: "image/png", filename: "sellos.png" });
+    expect(bot.sendImage).toHaveBeenCalledWith({ to: "573001234567", mediaId: "png", caption: cardText(shop.name, card) });
+    expect(bot.sendText).not.toHaveBeenCalled();
+  });
+
+  test("sin sellos, sin dependencias o con pie demasiado largo solo responde texto", async () => {
+    for (const card of [[], [birthday], [stamps], [{ ...stamps, rewardSummary: "x".repeat(1025) }]]) {
+      const bot = imageBot(card, card[0] !== stamps);
+      await bot.run();
+      expect(bot.renderStampCard).not.toHaveBeenCalled();
+      expect(bot.sendImage).not.toHaveBeenCalled();
+      expect(bot.sendText).toHaveBeenCalledWith({ to: "573001234567", body: cardText(shop.name, card) });
+    }
+  });
+
+  test.each(["renderStampCard", "uploadMedia", "sendImage"] as const)("si falla %s conserva el texto y protege el registro", async (stage) => {
+    const bot = imageBot([stamps]);
+    bot[stage].mockRejectedValueOnce(new Error("Mateo 4 de 6"));
+    await bot.run();
+    expect(bot.sendText).toHaveBeenCalledTimes(1);
+    expect(bot.sendText).toHaveBeenCalledWith({ to: "573001234567", body: cardText(shop.name, [stamps]) });
+    expect(bot.log).toHaveBeenCalledWith(expect.stringContaining("57******4567"));
+    expect(JSON.stringify(bot.log.mock.calls)).not.toMatch(/Mateo|4 de 6|573001234567/);
+  });
 });
