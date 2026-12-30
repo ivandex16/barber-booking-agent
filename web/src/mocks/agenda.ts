@@ -4,14 +4,14 @@ import { AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualD
 import { mockOffers, offeredIds, redemptions } from "./promotions";
 import { bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 import { catalog, mockAppointments, promotionSettings } from "./fixtures";
-import { mockOwner } from "./mfa";
+import { hidePhone, mockOwner } from "./mfa";
 
 const shop = "/api/panel/api/shops/:slug";
 const charge = `${shop}/appointments/:appointmentId/charge`;
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });
 
 export const agendaHandlers = [
-  http.get(`${shop}/agenda`, ({ request }) => {
+  http.get(`${shop}/agenda`, ({ request, params }) => {
     const { from, to } = AgendaQuery.parse(Object.fromEntries(new URL(request.url).searchParams));
     const inRange = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
     return HttpResponse.json(AgendaResponse.parse({
@@ -19,7 +19,7 @@ export const agendaHandlers = [
       barbers: catalog.barbers.map((b) => ({
         ...b, active: true, hours: b.workDays.map((weekday) => ({ weekday, start: "09:00", end: "19:00" })),
       })),
-      appointments: mockAppointments.filter((a) => inRange(a.start)),
+      appointments: mockAppointments.filter((a) => inRange(a.start)).map((a) => hidePhone(params.slug) ? { ...a, clientPhone: null } : a),
       earlierCharges: mockAppointments.flatMap((a) => a.start < from && a.charge && inRange(a.charge.chargedAt) ? [a.charge] : []),
     }));
   }),
@@ -51,7 +51,7 @@ export const agendaHandlers = [
       manualReason: manualDiscount?.reason ?? null,
       totalCOP: a.priceCOP - discountCOP, chargedAt: bogotaDateTime(todayInBogota(), nowMinutesInBogota()),
     };
-    return HttpResponse.json(PanelAppointment.parse(a), { status: 201 });
+    return HttpResponse.json(PanelAppointment.parse(hidePhone(params.slug) ? { ...a, clientPhone: null } : a), { status: 201 });
   }),
   http.delete(charge, ({ params }) => {
     if (!mockOwner(params.slug)) return error(403, "FORBIDDEN", "Solo el dueño puede anular el cobro.");

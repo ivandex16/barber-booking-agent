@@ -356,20 +356,19 @@ export const ClientConsent = z.object({
 }).nullable();
 export type ClientConsent = z.infer<typeof ClientConsent>;
 
-// R7.1: ClientSummary y ClientDetail conservan teléfono obligatorio para la interfaz antigua.
-// R7.2 debe usar las respuestas nullable de abajo y adaptar ContactActions.
+/** Sin clients.view_phone el panel devuelve null, también en las citas de la ficha. */
 const ClientBase = z.object({
   id: z.uuid(),
   name: z.string(),
-  phone: ReservarCitaArgs.shape.clientPhone,
+  phone: ReservarCitaArgs.shape.clientPhone.nullable(),
   visits: z.int().nonnegative(),
 });
 
-export const ClientSummary = ClientBase.extend({
+export const ClientSearchResponse = z.array(ClientBase.extend({
   hasConsent: z.boolean(),
   lastVisit: z.object({ start: BogotaDateTime, barberName: z.string(), serviceName: z.string() }).nullable(),
-});
-export type ClientSummary = z.infer<typeof ClientSummary>;
+}));
+export type ClientSearchResponse = z.infer<typeof ClientSearchResponse>;
 
 const ClientPromotionBase = z.object({ promotionId: z.uuid(), name: z.string(), summary: z.string() });
 export const ClientPromotion = z.discriminatedUnion("kind", [
@@ -385,7 +384,7 @@ export const ClientPromotion = z.discriminatedUnion("kind", [
 ]);
 export type ClientPromotion = z.infer<typeof ClientPromotion>;
 
-export const ClientDetail = ClientBase.extend({
+export const ClientDetailResponse = ClientBase.extend({
   birthday: Birthday.nullable(),
   consent: ClientConsent,
   createdAt: z.iso.datetime({ offset: true }),
@@ -393,11 +392,7 @@ export const ClientDetail = ClientBase.extend({
   promotions: z.array(ClientPromotion),
   history: z.array(PanelAppointment).max(50),
 });
-export type ClientDetail = z.infer<typeof ClientDetail>;
-
-/** Sin clients.view_phone el panel devuelve null, también en las citas de la ficha. */
-export const ClientSearchResponse = z.array(ClientSummary.extend({ phone: ClientBase.shape.phone.nullable() }));
-export const ClientDetailResponse = ClientDetail.extend({ phone: ClientBase.shape.phone.nullable() });
+export type ClientDetailResponse = z.infer<typeof ClientDetailResponse>;
 
 export const ClientSearchBody = z.object({ q: z.string().trim().max(60).optional() });
 export type ClientSearchBody = z.infer<typeof ClientSearchBody>;
@@ -405,7 +400,7 @@ export type ClientSearchBody = z.infer<typeof ClientSearchBody>;
 const ClientName = z.string().trim().min(2).max(60);
 export const NewClientBody = z.object({
   name: ClientName,
-  phone: ClientBase.shape.phone,
+  phone: ReservarCitaArgs.shape.clientPhone,
   birthday: Birthday.optional(),
   consent: z.literal(true),
 });

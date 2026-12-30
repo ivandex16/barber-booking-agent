@@ -2,7 +2,7 @@ import { STAFF_PERMISSIONS } from "../src/api/permissions";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { ApiError, ClientDetail, ClientSummary } from "../src/api/contract";
+import { ApiError, ClientDetailResponse, ClientSearchResponse } from "../src/api/contract";
 import { pool, resetDb } from "../src/api/db";
 import { hashPassword } from "../src/api/passwords";
 import { PRIVACY_VERSION } from "../src/api/privacy";
@@ -39,17 +39,17 @@ beforeEach(async () => {
 
 async function search(q?: string) {
   const res = await agent.post(`${base}/search`).send({ q }).expect(200);
-  return ClientSummary.array().parse(res.body);
+  return ClientSearchResponse.parse(res.body);
 }
 
 async function create(body = input) {
   const res = await agent.post(base).send(body).expect(201);
-  return ClientDetail.parse(res.body);
+  return ClientDetailResponse.parse(res.body);
 }
 
 async function patch(id: string, body: object) {
   const res = await agent.patch(`${base}/${id}`).send(body).expect(200);
-  return ClientDetail.parse(res.body);
+  return ClientDetailResponse.parse(res.body);
 }
 
 async function error(req: request.Test, status: number) {
@@ -68,10 +68,10 @@ test("las cuatro rutas exigen sesión y pertenecer a la barbería", async () => 
     await error(browser.patch(`${base}/${id}`).send({ name: "Otra" }), status);
   }
   const foreign = "/panel/api/shops/norte/clients";
-  expect(ClientSummary.array().parse((await other.post(`${foreign}/search`).send({}).expect(200)).body)).toEqual([]);
+  expect(ClientSearchResponse.parse((await other.post(`${foreign}/search`).send({}).expect(200)).body)).toEqual([]);
   expect((await error(other.get(`${foreign}/${id}`), 404)).error).toBe("NOT_FOUND");
   expect((await error(other.patch(`${foreign}/${id}`).send({ name: "Otra" }), 404)).error).toBe("NOT_FOUND");
-  const own = ClientDetail.parse((await other.post(foreign).send(input).expect(201)).body);
+  const own = ClientDetailResponse.parse((await other.post(foreign).send(input).expect(201)).body);
   expect(own.id).not.toBe(id);
 });
 
@@ -83,7 +83,7 @@ test("un empleado puede crear, buscar, ver y corregir. El registro identifica al
     name: input.name, phone: input.phone, visits: 0, birthday: null, consent: { source: "panel" }, upcoming: [], history: [],
   });
   expect(await search("José")).toMatchObject([{ id: created.id, hasConsent: true, visits: 0, lastVisit: null }]);
-  expect(ClientDetail.parse((await agent.get(`${base}/${created.id}`).expect(200)).body)).toEqual(created);
+  expect(ClientDetailResponse.parse((await agent.get(`${base}/${created.id}`).expect(200)).body)).toEqual(created);
   expect((await patch(created.id, { name: "  Josefina  " })).name).toBe("Josefina");
   const { rows } = await pool.query("SELECT action, target, owner_id FROM audit_log WHERE action LIKE 'client.%' ORDER BY id");
   expect(rows).toEqual([
@@ -147,7 +147,7 @@ test("visitas completas, historial de las últimas 50 citas pasadas y próximas 
     id, visits: 52, hasConsent: false,
     lastVisit: { start: formatBogota(rows[51].start_at), barberName: "Carlos", serviceName: "Corte" },
   }]);
-  const detail = ClientDetail.parse((await agent.get(`${base}/${id}`).expect(200)).body);
+  const detail = ClientDetailResponse.parse((await agent.get(`${base}/${id}`).expect(200)).body);
   expect(detail.visits).toBe(52);
   expect(detail.history[2]?.charge).toBeNull();
   expect(detail.history[3]?.charge).toBeTruthy();
@@ -165,7 +165,7 @@ test("crear valida autorización, nombre, celular y cumpleaños", async () => {
   }
   const birthday = { day: 29, month: 2 };
   const res = await agent.post(base).send({ ...input, birthday }).expect(201);
-  expect(ClientDetail.parse(res.body).birthday).toEqual(birthday);
+  expect(ClientDetailResponse.parse(res.body).birthday).toEqual(birthday);
   expect(await error(agent.post(base).send(input), 409)).toEqual({ error: "CONFLICT", message: "Ya hay una ficha con ese celular" });
 });
 
@@ -173,7 +173,7 @@ test("dos altas simultáneas del mismo celular tienen una sola ganadora", async 
   const results = await Promise.all([agent.post(base).send(input), agent.post(base).send(input)]);
   expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
   for (const r of results) {
-    if (r.status === 201) ClientDetail.parse(r.body);
+    if (r.status === 201) ClientDetailResponse.parse(r.body);
     else expect(ApiError.parse(r.body).error).toBe("CONFLICT");
   }
   expect(await search()).toHaveLength(1);

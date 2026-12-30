@@ -12,7 +12,8 @@ export function ChargeMark() {
 const contactAction =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface-raised px-4 text-sm font-medium hover:border-muted";
 
-export function ContactActions({ phone }: { phone: string }) {
+export function ContactActions({ phone }: { phone: string | null }) {
+  if (!phone) return null;
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={`tel:+57${phone}`} className={contactAction}>
@@ -45,7 +46,7 @@ export function Brand({ compact }: { compact?: boolean }) {
 }
 
 /** Pantallas de cuenta (entrar, registro…): tarjeta centrada con la marca arriba. */
-export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children?: ReactNode; footer?: ReactNode }) {
+export function AuthLayout({ title, subtitle, children, footer }: { title: ReactNode; subtitle?: string; children?: ReactNode; footer?: ReactNode }) {
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
       {/* Un brillo dorado muy tenue detrás de la tarjeta. */}

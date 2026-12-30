@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Cake, ClipboardCheck, Pencil } from "lucide-react";
-import type { ClientDetail, PanelAppointment } from "@contract";
+import type { ClientDetailResponse, PanelAppointment } from "@contract";
 import { ApiError } from "../api/client";
 import { clockLabelWithPeriod, minutesOf, TIME_ZONE, todayInBogota } from "../dates";
 import { cop, phoneLabel, visitsLabel } from "../format";
@@ -20,7 +20,7 @@ const fullDate = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, dateSty
 const appointmentDate = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric" });
 const birthdayDate = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "long" });
 
-function ClientData({ client: { birthday, consent } }: { client: ClientDetail }) {
+function ClientData({ client: { birthday, consent } }: { client: ClientDetailResponse }) {
   return (
     <Card>
       <h2 className="mb-4 text-lg font-semibold">Datos</h2>
@@ -117,12 +117,10 @@ function ClientProfile({ slug, id, enabled }: { slug: string; id: string; enable
               </h1>
               {!client.consent && <Badge>Sin autorización</Badge>}
             </div>
-            <p className="mt-1 text-sm text-muted tabular-nums">{phoneLabel(client.phone)} · {visitsLabel(client.visits)}</p>
+            <p className="mt-1 text-sm text-muted tabular-nums">{client.phone && phoneLabel(client.phone) + " · "}{visitsLabel(client.visits)}</p>
           </div>
         </div>
-        <div className="col-span-2 shrink-0">
-          <ContactActions phone={client.phone} />
-        </div>
+        {client.phone && <div className="col-span-2 shrink-0"><ContactActions phone={client.phone} /></div>}
       </header>
       {editing && <ClientSheet slug={slug} client={client} onClose={() => setEditing(false)} />}
       <ClientData client={client} />

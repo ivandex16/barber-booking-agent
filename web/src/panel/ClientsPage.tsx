@@ -2,7 +2,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronRight, UserPlus } from "lucide-react";
 import { useState } from "react";
-import type { ClientSummary } from "@contract";
+import type { ClientSearchResponse } from "@contract";
 import { dayNumber, monthLabel } from "../dates";
 import { phoneLabel, visitsLabel } from "../format";
 import { errorText } from "./AuthPages";
@@ -11,7 +11,7 @@ import { useClientSearch } from "./hooks";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { Avatar, Badge, Button, Card, Empty, Field, FormError, Skeleton } from "./ui";
 
-function ClientRow({ slug, client }: { slug: string; client: ClientSummary }) {
+function ClientRow({ slug, client }: { slug: string; client: ClientSearchResponse[number] }) {
   const last = client.lastVisit;
   const date = last?.start.slice(0, 10);
   return (
@@ -24,7 +24,7 @@ function ClientRow({ slug, client }: { slug: string; client: ClientSummary }) {
       <div className="grid min-w-0 flex-1 gap-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] md:items-center md:gap-5">
         <div className="min-w-0">
           <p className="truncate font-semibold">{client.name}</p>
-          <p className="text-sm text-muted tabular-nums">{phoneLabel(client.phone)}</p>
+          {client.phone && <p className="text-sm text-muted tabular-nums">{phoneLabel(client.phone)}</p>}
         </div>
         <div className="min-w-0 text-sm text-muted">
           {last && date ? (

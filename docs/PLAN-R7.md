@@ -105,6 +105,12 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 - Etiqueta del rol: «Dueño», «Administrador» y, desde la parte 3, «Barbero».
 - **Capturas** a 360 y 1280 px: Equipo vacío, con personas, agregar, enlace creado, aceptar invitación y el panel de un administrador sin permisos de configuración. Temas claro y oscuro.
 
+**Avance de Codex · 29 dic 2026.** Implementados Equipo, permisos por acción y la aceptación de invitaciones con registro, login y MFA en la misma ruta. El panel admite celulares ocultos y usa los contratos definitivos. En el servicio de clientes solo cambiaron los tipos. Las fotos usan `profile.manage`, como exige la API. El descuento puntual y la anulación siguen reservados al dueño hasta la parte 4.
+
+**Comprobaciones.** Tipos y compilación de raíz y web correctos. TypeScript de la raíz no incluyó React ni TSX de la web. Jest pasó 737 pruebas en 54 suites con `equipo_panel_test`. Se revisaron 44 capturas de MSW en `.playwright-mcp/r7p2/` a 360 y 1280 px en oro y clásico (tema claro aplicado en el navegador). Se comprobó que sin permisos no se consultan los resultados de promociones. Vite avisa que el paquete principal supera 500 kB. Pendiente la revisión de Claude.
+
+**Revisión de Claude · 29 dic 2026.** Aprobada sin cambios. 737 pruebas en 54 suites en `revision_panel_test`, tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios (detalle en la bitácora). Sin migración.
+
 ### 3. Rol Barbero y aviso de «No vino» · migración 28
 
 - **Migración `db/28-barber-role.sql`**:

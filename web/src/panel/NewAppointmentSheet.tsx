@@ -1,6 +1,7 @@
 // Nueva cita desde el panel (cliente que llama o llega): barbero, servicio, día, hora libre y datos.
 // Las reglas son las mismas que en la reserva del cliente: la API solo ofrece horas que de verdad están libres.
 
+import { can } from "./permissions";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { PanelBookingBody, WALK_IN_NAME, type AgendaResponse, type PanelAppointment } from "@contract";
@@ -49,11 +50,13 @@ export function NewAppointmentSheet({
   const [typedName, setTypedName] = useState<string>();
   const [consent, setConsent] = useState(false);
   const clientPhone = walkIn ? "" : normalizePhone(phone);
-  const { client, searching, failed } = useClientByPhone(slug, clientPhone);
+  const shop = useMe().data?.shops.find((s) => s.slug === slug);
+  const manage = shop && can(shop, "clients.manage");
+  const { client, searching, failed } = useClientByPhone(slug, shop && can(shop, "clients.view_phone") ? clientPhone : "");
   // El nombre sugerido vive solo en la ficha del número actual. Lo escrito a mano tiene prioridad.
   const clientName = typedName ?? client?.name ?? "";
   const showConsent = client !== undefined && !client?.hasConsent;
-  const enabled = useMe().data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
+  const enabled = shop?.promotionsEnabled;
   const last = client?.lastVisit;
   const lastDate = last?.start.slice(0, 10);
   const [error, setError] = useState<string>();
@@ -125,11 +128,11 @@ export function NewAppointmentSheet({
                         ? `Última visita: ${dayNumber(lastDate)} ${monthLabel(lastDate).slice(0, 3)} · ${last.serviceName} con ${last.barberName}`
                         : "Cliente registrado, sin visitas"}
                     </span>
-                    <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: client.id }}
+                    {manage && <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: client.id }}
                       target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
                       Ver ficha
-                    </Link>
-                    {enabled && client.hasConsent && <ClientHint slug={slug} id={client.id} />}
+                    </Link>}
+                    {manage && enabled && client.hasConsent && <ClientHint slug={slug} id={client.id} />}
                   </>
                 )}
               </div>

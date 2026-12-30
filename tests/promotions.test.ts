@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import request from "supertest";
 import { createApp } from "../src/api/app";
-import { AgendaResponse, AppointmentPromotions, ClientDetail, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
+import { AgendaResponse, AppointmentPromotions, ClientDetailResponse, OwnerResponse, PanelAppointment, Promotion, PromotionsResponse } from "../src/api/contract";
 import { PromotionResultsResponse } from "../src/api/contract";
 import { pool, resetDb, withShop } from "../src/api/db";
 import { tarjetaDeCliente, haySellosActivos } from "../src/api/promotions.service";
@@ -222,7 +222,7 @@ describe("promociones para una cita", () => {
       await owner.post(payment(first)).expect(201);
       const paid = PanelAppointment.parse((await post(second, amount).expect(201)).body);
       const detail = await owner.get("/panel/api/shops/filo/clients/" + paid.clientId).expect(200);
-      expect(ClientDetail.parse(detail.body)).toMatchObject({
+      expect(ClientDetailResponse.parse(detail.body)).toMatchObject({
         visits: 2, promotions: [{ promotionId: p.id, ready: true, stamps: 2 }],
       });
     });
@@ -411,7 +411,7 @@ describe("promociones para una cita", () => {
     await create({ ...calendar, conditionKind: "visits", conditionValue: 2 });
     await charge(await book(10), null);
     const { rows: [client] } = await pool.query("SELECT id FROM clients WHERE shop_id = $1 AND phone = '3101234567'", [shopId]);
-    const detail = async () => ClientDetail.parse((await owner.get("/panel/api/shops/filo/clients/" + client.id).expect(200)).body);
+    const detail = async () => ClientDetailResponse.parse((await owner.get("/panel/api/shops/filo/clients/" + client.id).expect(200)).body);
     const query = jest.spyOn(pg.Client.prototype, "query");
     const reads = () => query.mock.calls.filter(([sql]) => String(sql).includes('ch.charged_at AS "chargedAt"')
       && String(sql).includes('ch.promotion_id AS "promotionId"'));
@@ -440,7 +440,7 @@ describe("promociones para una cita", () => {
     await pool.query("UPDATE services SET name = 'Corte clásico' WHERE shop_id = $1 AND id = 'corte'", [shopId]);
     const { rows: [client] } = await pool.query("SELECT id FROM clients WHERE shop_id = $1 AND phone = '3101234567'", [shopId]);
     const url = "/panel/api/shops/filo/clients/" + client.id;
-    const progress = async (agent = owner) => ClientDetail.parse((await agent.get(url).expect(200)).body).promotions;
+    const progress = async (agent = owner) => ClientDetailResponse.parse((await agent.get(url).expect(200)).body).promotions;
     const initial = await progress();
     expect(initial).toMatchObject([{ promotionId: p.id, ready: true, stamps: 2, summary: expect.stringContaining("Corte clásico") }]);
     expect(await progress(await member(shopId, "staff"))).toEqual(initial);

@@ -1,7 +1,7 @@
 // Datos simulados con la forma EXACTA del contrato. Se validan con .parse() al cargarse:
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
-import { ClientDetail, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
+import { ClientDetailResponse, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
 export const promotionSettings = { enabled: true };
@@ -64,7 +64,7 @@ export const mockAppointments = PanelAppointment.array().parse([
   },
 ]);
 
-export function newClient(name: string, phone: string): ClientDetail {
+export function newClient(name: string, phone: string): ClientDetailResponse {
   return {
     id: crypto.randomUUID(), name, phone, createdAt: new Date().toISOString(), birthday: null, consent: null,
     promotions: [], visits: 0, upcoming: [], history: [],
@@ -73,7 +73,7 @@ export function newClient(name: string, phone: string): ClientDetail {
 
 const birthday = new Date(addDays(today, 2));
 const authorized = { at: new Date().toISOString(), source: "web" as const };
-export const clients = ClientDetail.array().parse([
+export const clients = ClientDetailResponse.array().parse([
   { ...newClient("Lucía Torres", "3101234567"), birthday: { day: birthday.getUTCDate(), month: birthday.getUTCMonth() + 1 }, consent: authorized },
   { ...newClient("Daniel Ríos", "3111234567"), consent: authorized },
   { ...newClient("Elena López", "3121234567"), birthday: { day: birthday.getUTCDate(), month: birthday.getUTCMonth() + 1 }, consent: authorized },

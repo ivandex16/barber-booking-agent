@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { AcceptInvitationBody, ALL_PERMISSIONS, NewInvitationBody, STAFF_CAP, STAFF_PERMISSIONS, UpdateMemberBody,
   type PendingInvitation, type TeamMember } from "@contract";
-import { currentAccount, joinTeam, mockOwner } from "./mfa";
+import { currentAccount, FAKE_CHALLENGE, joinTeam, mockOwner } from "./mfa";
 
 const team = "/api/panel/api/shops/filo/team";
 const publicLink = "/api/auth/invitations/:token";
@@ -17,11 +17,13 @@ const members: TeamMember[] = [
   { ...staff, id: crypto.randomUUID(), name: "Ana", email: "ana@example.invalid", mfaEnabled: true },
 ];
 const expires = () => new Date(Date.now() + 48 * 3600000).toISOString();
-export const MOCK_INVITATIONS = { valid: "invitacion-valida", expired: "invitacion-vencida" };
+export const MOCK_INVITATIONS = { valid: "invitacion-valida", expired: "invitacion-vencida", mfa: "invitacion-mfa" };
 const links = new Map<string, PendingInvitation>([
   [MOCK_INVITATIONS.valid, { ...staff, id: crypto.randomUUID(), name: "Luis", email: "luis@example.invalid", expiresAt: expires() }],
   [MOCK_INVITATIONS.expired, { ...staff, id: crypto.randomUUID(), name: "Eva", email: "eva@example.invalid", expiresAt: new Date(0).toISOString() }],
 ]);
+// Caso aislado de cuenta existente, sin añadir pendientes a la lista inicial.
+const mfaInvite = { ...staff, id: crypto.randomUUID(), name: "Eva", email: "mfa@example.invalid", expiresAt: expires() };
 const pending = (i: PendingInvitation) => Date.parse(i.expiresAt) > Date.now();
 
 export const teamHandlers = [
@@ -65,6 +67,9 @@ export const teamHandlers = [
     return done();
   }),
   http.get(publicLink, ({ params }) => {
+    if (params.token === MOCK_INVITATIONS.mfa && !links.has(MOCK_INVITATIONS.mfa) && !members.some((m) => m.email === mfaInvite.email)) {
+      links.set(MOCK_INVITATIONS.mfa, mfaInvite);
+    }
     const i = links.get(String(params.token));
     return i && pending(i) ? HttpResponse.json({ name: i.name, email: i.email, role: i.role, shopName: "Barbería de prueba" }) : invalid();
   }),
@@ -73,12 +78,14 @@ export const teamHandlers = [
     if (!i || !pending(i)) return invalid();
     const account = currentAccount();
     if (account && account !== i.email) return error(403, "FORBIDDEN", "Esta invitación es para otro correo.");
+    if (!account && i.email === mfaInvite.email) return error(409, "ACCOUNT_EXISTS", "Ya tienes una cuenta con ese correo. Inicia sesión y abre el enlace otra vez.");
     const body = account ? null : AcceptInvitationBody.safeParse(await request.json());
     if (body && !body.success) return bad();
     const member = { role: i.role, permissions: i.permissions, discountCapPct: i.discountCapPct,
-      email: i.email, name: body?.data?.name ?? i.name, id: crypto.randomUUID(), mfaEnabled: false };
+      email: i.email, name: body?.data?.name ?? i.name, id: crypto.randomUUID(), mfaEnabled: i.email === mfaInvite.email };
     links.delete(String(params.token));
     members.push(member);
-    return HttpResponse.json(joinTeam(member));
+    const result = joinTeam(member);
+    return HttpResponse.json(i.email === mfaInvite.email ? { mfaRequired: true, challenge: FAKE_CHALLENGE } : result);
   }),
 ];

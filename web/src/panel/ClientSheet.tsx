@@ -1,6 +1,6 @@
 // La autorización se registra una sola vez. El celular identifica la ficha dentro de la barbería.
 import { useState, type FormEvent } from "react";
-import { NewClientBody, UpdateClientBody, type ClientDetail } from "@contract";
+import { NewClientBody, UpdateClientBody, type ClientDetailResponse } from "@contract";
 import { ApiError } from "../api/client";
 import { monthLabel } from "../dates";
 import { describeError } from "../feedback";
@@ -14,9 +14,9 @@ const months = Array.from({ length: 12 }, (_, i) => monthLabel(`2000-${String(i 
 
 export function ClientSheet({ slug, client, onClose, onSaved }: {
   slug: string;
-  client?: ClientDetail;
+  client?: ClientDetailResponse;
   onClose: () => void;
-  onSaved?: (client: ClientDetail) => void;
+  onSaved?: (client: ClientDetailResponse) => void;
 }) {
   const [name, setName] = useState(client?.name ?? "");
   const [phone, setPhone] = useState("");
@@ -37,7 +37,7 @@ export function ClientSheet({ slug, client, onClose, onSaved }: {
     setError(undefined);
     setDateError(undefined);
     const callbacks = {
-      onSuccess: (saved: ClientDetail) => {
+      onSuccess: (saved: ClientDetailResponse) => {
         onClose();
         onSaved?.(saved);
       },
@@ -87,7 +87,7 @@ export function ClientSheet({ slug, client, onClose, onSaved }: {
       <form onSubmit={submit} onChange={() => setError(undefined)} noValidate className="flex flex-col gap-5">
         <Field label="Nombre" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" maxLength={60} required />
         {client ? (
-          <Field label="Celular" value={phoneLabel(client.phone)} readOnly hint="El celular identifica la ficha y no se puede cambiar" />
+          client.phone && <Field label="Celular" value={phoneLabel(client.phone)} readOnly hint="El celular identifica la ficha y no se puede cambiar" />
         ) : (
           <Field label="Celular" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
             autoComplete="off" placeholder="300 123 4567" required />

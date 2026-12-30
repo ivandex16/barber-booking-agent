@@ -1,6 +1,7 @@
 // /panel/:slug/agenda — la agenda del día (una columna por barbero) o de la semana.
 // El día y la vista van en la URL (?dia=…&vista=semana): atrás del navegador y enlaces compartidos funcionan.
 
+import { can } from "./permissions";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -97,12 +98,12 @@ export function AgendaPage() {
                   { id: "semana", label: "Semana" },
                 ]}
               />
-              <div className="hidden lg:block">
+              {can(shop, "appointments.create") && <div className="hidden lg:block">
                 <Button onClick={() => setCreating(true)} disabled={!agenda.data}>
                   <Plus className="size-4" aria-hidden="true" />
                   Nueva cita
                 </Button>
-              </div>
+              </div>}
             </div>
           </header>
 
@@ -125,15 +126,15 @@ export function AgendaPage() {
             ))}
 
           {/* Celular: botón flotante sobre las pestañas. */}
-          <div className="fixed right-4 bottom-20 z-30 lg:hidden">
+          {can(shop, "appointments.create") && <div className="fixed right-4 bottom-20 z-30 lg:hidden">
             <Button className="px-5 shadow-[var(--panel-shadow)]" onClick={() => setCreating(true)} disabled={!agenda.data}>
               <Plus className="size-4" aria-hidden="true" />
               Nueva cita
             </Button>
-          </div>
+          </div>}
 
-          {selected && <AppointmentSheet slug={slug} appointment={selected} owner={shop.role === "owner"} onClose={() => setSelectedId(undefined)} />}
-          {creating && agenda.data && (
+          {selected && <AppointmentSheet slug={slug} appointment={selected} shop={shop} onClose={() => setSelectedId(undefined)} />}
+          {can(shop, "appointments.create") && creating && agenda.data && (
             <NewAppointmentSheet
               slug={slug}
               agenda={agenda.data}

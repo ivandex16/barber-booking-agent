@@ -2,11 +2,18 @@
 // Mismo cliente que la reserva: valida cada respuesta con el contrato compartido.
 
 import {
+  AcceptInvitationResponse,
+  type AcceptInvitationBody,
+  InvitationResponse,
+  NewInvitationBody,
+  NewInvitationResponse,
+  TeamResponse,
+  UpdateMemberBody,
   AgendaResponse,
   AppointmentPromotions,
   type ChargeBody,
-  ClientDetail,
-  ClientSummary,
+  ClientDetailResponse,
+  ClientSearchResponse,
   ImageResponse,
   WhatsAppStatus,
   type ConnectWhatsAppBody,
@@ -55,7 +62,23 @@ const send = (method: "PUT" | "PATCH" | "DELETE", body?: unknown): RequestInit =
 });
 const shop = (slug: string) => `/panel/api/shops/${encodeURIComponent(slug)}`;
 
+const invitation = (token: string) => `/auth/invitations/${encodeURIComponent(token)}`;
+
 export const panelApi = {
+  team: (slug: string) => request(TeamResponse, `${shop(slug)}/team`),
+  invite: (slug: string, body: NewInvitationBody) =>
+    request(NewInvitationResponse, `${shop(slug)}/team/invitations`, post(NewInvitationBody.parse(body))),
+  updateMember: (slug: string, id: string, body: UpdateMemberBody) =>
+    request(z.undefined(), `${shop(slug)}/team/${encodeURIComponent(id)}`, send("PATCH", UpdateMemberBody.parse(body))),
+  removeMember: (slug: string, id: string) =>
+    request(z.undefined(), `${shop(slug)}/team/${encodeURIComponent(id)}`, send("DELETE")),
+  revoke: (slug: string, id: string) =>
+    request(z.undefined(), `${shop(slug)}/team/invitations/${encodeURIComponent(id)}`, send("DELETE")),
+  invitation: (token: string) => request(InvitationResponse, invitation(token)),
+  accept: (token: string, body?: AcceptInvitationBody) =>
+    request(AcceptInvitationResponse, `${invitation(token)}/accept`, post(body)),
+
+
   me: () => request(OwnerResponse, "/auth/me"),
   // Con verificación en dos pasos, el login no abre sesión: devuelve un reto para /auth/mfa/verify.
   login: (body: LoginBody) => request(z.union([OwnerResponse, MfaRequiredResponse]), "/auth/login", post(body)),
@@ -88,11 +111,11 @@ export const panelApi = {
   setPromotionsEnabled: (slug: string, enabled: boolean) =>
     request(PromotionsEnabledBody, `${shop(slug)}/promotions/enabled`, send("PUT", { enabled })),
 
-  searchClients: (slug: string, q: string) => request(z.array(ClientSummary), `${shop(slug)}/clients/search`, post({ q })),
-  client: (slug: string, id: string) => request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`),
-  createClient: (slug: string, body: NewClientBody) => request(ClientDetail, `${shop(slug)}/clients`, post(body)),
+  searchClients: (slug: string, q: string) => request(ClientSearchResponse, `${shop(slug)}/clients/search`, post({ q })),
+  client: (slug: string, id: string) => request(ClientDetailResponse, `${shop(slug)}/clients/${encodeURIComponent(id)}`),
+  createClient: (slug: string, body: NewClientBody) => request(ClientDetailResponse, `${shop(slug)}/clients`, post(body)),
   updateClient: (slug: string, id: string, body: UpdateClientBody) =>
-    request(ClientDetail, `${shop(slug)}/clients/${encodeURIComponent(id)}`, send("PATCH", body)),
+    request(ClientDetailResponse, `${shop(slug)}/clients/${encodeURIComponent(id)}`, send("PATCH", body)),
 
   // Barberos (fase 4). Cambiar horario o agregar una ausencia devuelve las citas que quedan por fuera (conflicts).
   barbers: (slug: string) => request(z.array(PanelBarber), `${shop(slug)}/barbers`),
