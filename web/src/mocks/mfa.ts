@@ -13,11 +13,13 @@ import { promotionSettings } from "./fixtures";
 
 const FAKE_PASSWORD = "clave-de-prueba";
 const FAKE_SECRET = "SIMULADOSIMULADOSIMULADOSIMULADO";
-const FAKE_CHALLENGE = "reto-simulado-no-es-real-000000000000000000".slice(0, 43);
+export const FAKE_CHALLENGE = "reto-simulado-no-es-real-000000000000000000".slice(0, 43);
 const fakeCodes = () => "ABCDEFGHIJ".split("").map((c) => `FAKE-CODE-AAA${c}`);
 
 let session: string | null = null;
 const joined = new Map<string, TeamMember>();
+// En Norte, sin-celular@example.invalid permite revisar el panel sin permiso de contacto.
+export const hidePhone = (slug: unknown) => slug === "norte" && session === "sin-celular@example.invalid";
 export const currentAccount = () => session;
 export const mockOwner = (slug: unknown) => slug === "filo" && !!session && !joined.has(session);
 
@@ -28,7 +30,8 @@ function me(email: string) {
       permissions: member?.permissions ?? ALL_PERMISSIONS, discountCapPct: member?.discountCapPct ?? null,
       setupDone: true, promotionsEnabled: promotionSettings.enabled },
     { id: "00000000-0000-4000-8000-0000000000bb", slug: "norte", name: "Barbería Norte", role: "staff",
-      permissions: STAFF_PERMISSIONS, discountCapPct: STAFF_CAP, setupDone: true, promotionsEnabled: promotionSettings.enabled },
+      permissions: hidePhone("norte") ? STAFF_PERMISSIONS.filter((p) => p !== "clients.view_phone") : STAFF_PERMISSIONS,
+      discountCapPct: STAFF_CAP, setupDone: true, promotionsEnabled: promotionSettings.enabled },
   ];
   return { id: member?.id ?? "00000000-0000-4000-8000-000000000001", name: member?.name ?? "Dueño de prueba",
     email, shops: member ? shops.slice(0, 1) : shops };

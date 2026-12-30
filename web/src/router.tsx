@@ -7,6 +7,8 @@ import { createRootRoute, createRoute, createRouter, Outlet, useLocation } from 
 import { z } from "zod";
 import { ThemeSwitcher } from "./dev/ThemeSwitcher";
 import { Toaster } from "./toast";
+import { TeamPage } from "./panel/TeamPage";
+import { InvitationPage } from "./panel/InvitationPage";
 import { AgendaPage } from "./panel/AgendaPage";
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
 import { BarberPage } from "./panel/BarberPage";
@@ -24,7 +26,7 @@ import { Wizard } from "./wizard/Wizard";
 /** El panel siempre va en negro y dorado (diseño de Stitch, design/stitch); la reserva usa el tema elegido. */
 function Root() {
   const { pathname } = useLocation();
-  const panel = pathname.startsWith("/panel");
+  const panel = pathname.startsWith("/panel") || pathname.startsWith("/invitacion/");
   return (
     <div className={`mx-auto min-h-dvh bg-bg text-text ${panel ? "panel" : ""}`} data-theme={panel ? "oro" : undefined}>
       <Outlet />
@@ -79,6 +81,8 @@ const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
 const promotionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/promociones", component: PromotionsPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
+const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/equipo", component: TeamPage });
+const invitationRoute = createRoute({ getParentRoute: () => rootRoute, path: "/invitacion/$token", component: InvitationPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
 // Fase 7a: asistente de bienvenida de una barbería recién creada.
 const setupRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/bienvenida", component: SetupPage });
@@ -107,6 +111,8 @@ const routeTree = rootRoute.addChildren([
   servicesRoute,
   promotionsRoute,
   settingsRoute,
+  teamRoute,
+  invitationRoute,
   setupRoute,
 ]);
 

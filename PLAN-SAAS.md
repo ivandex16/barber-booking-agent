@@ -188,3 +188,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R4, parte 2](docs/PLAN-R4.md) · 29 dic 2026. «Sellos» responde con una imagen de la tarjeta (logo, primer nombre, círculos marcados, premio y vencimiento) y el texto al pie. Si algo falla, responde solo en texto. Sin migración. Con esto R4 queda completo. Hecha por Codex y revisada por Claude.
 
 [R7, parte 1](docs/PLAN-R7.md) · 29 dic 2026. La API ya tiene permisos por persona: cada acción del panel pide el suyo, y el celular del cliente se oculta a quien no puede verlo. El dueño invita por enlace (48 horas, un solo uso, atado al correo), cambia permisos y quita acceso. Requiere la migración 27. La pantalla Equipo es la parte 2. Hecha por Codex y revisada por Claude.
+
+[R7, parte 2](docs/PLAN-R7.md) · 29 dic 2026. El panel muestra a cada persona solo lo que puede hacer, y el celular del cliente se esconde si el dueño lo apaga. Pantalla Equipo para invitar, cambiar permisos y quitar acceso, y página para aceptar la invitación con cuenta nueva o existente. Sin migración. Hecha por Codex y revisada por Claude.

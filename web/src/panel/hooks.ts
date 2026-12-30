@@ -1,10 +1,13 @@
 // Hooks del panel (TanStack Query). La sesión vive en una cookie httpOnly: la web solo pregunta /auth/me.
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  AcceptInvitationBody,
+  NewInvitationBody,
+  UpdateMemberBody,
   ChargeBody,
-  ClientDetail,
+  ClientDetailResponse,
   ConnectWhatsAppBody,
   SetupBody,
   HoursRange,
@@ -162,7 +165,7 @@ export function useClient(slug: string, id: string) {
   return useQuery({ queryKey: ["client", slug, id], queryFn: () => panelApi.client(slug, id), retry });
 }
 
-function useClientAction<T>(slug: string, save: (body: T) => Promise<ClientDetail>, success: string, id?: string) {
+function useClientAction<T>(slug: string, save: (body: T) => Promise<ClientDetailResponse>, success: string, id?: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: save,
@@ -445,4 +448,39 @@ export function useSetPromotionsEnabled(slug: string) {
       error: "No pudimos cambiar el uso de promociones",
     },
   });
+}
+
+export function useTeam(slug: string) {
+  return useQuery({ queryKey: ["team", slug], queryFn: () => panelApi.team(slug), retry });
+}
+
+export function useTeamActions(slug: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => void qc.invalidateQueries({ queryKey: ["team", slug] });
+  const invite = useMutation({ mutationFn: (body: NewInvitationBody) => panelApi.invite(slug, body), onSuccess, gcTime: 0 });
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateMemberBody }) => panelApi.updateMember(slug, id, body),
+    onSuccess,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => panelApi.removeMember(slug, id), onSuccess });
+  const revoke = useMutation({ mutationFn: (id: string) => panelApi.revoke(slug, id), onSuccess });
+  return { invite, update, remove, revoke };
+}
+
+// La página se monta con key={token}. No se incluye el enlace en las claves de caché.
+export function useInvitation(token: string) {
+  const qc = useQueryClient();
+  const pageId = useId();
+  const preview = useQuery({
+    queryKey: ["invitation", pageId], queryFn: () => panelApi.invitation(token), retry,
+    gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
+  const accept = useMutation({
+    mutationFn: (body?: AcceptInvitationBody) => panelApi.accept(token, body),
+    onSuccess: (res) => {
+      if (!isMfaRequired(res)) qc.setQueryData(["me"], res);
+    },
+    gcTime: 0,
+  });
+  return { preview, accept };
 }

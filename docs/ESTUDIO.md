@@ -1563,3 +1563,17 @@ Tres ideas sostienen el diseño:
 - **Un enlace secreto se guarda como hash y se ata a una persona.** La invitación se manda por WhatsApp, que es cómodo pero se puede reenviar. Por eso el enlace solo sirve para el correo que puso el dueño, vence en 48 horas, se usa una vez y en la base solo queda su huella (SHA-256), como en «olvidé mi contraseña».
 
 Y una lección de concurrencia: dos acciones al mismo tiempo (aceptar una invitación mientras el dueño la reenvía) pueden dejar el sistema en un estado que ninguna de las dos buscaba. Se resuelve haciendo que una espere a la otra con un bloqueo en la base, eligiendo uno que no frene más de lo necesario.
+
+## 79. Una pregunta, un solo lugar
+
+Hecha por Codex y revisada por Claude.
+
+Antes, cada pantalla del panel preguntaba lo mismo a su manera: `shop.role === "owner"`. Con permisos por persona, esa pregunta ya no alcanza, y repetida en diez archivos es fácil cambiarla en nueve y olvidar uno.
+
+Ahora hay una sola función, `can(shop, "permiso")`, y todas las pantallas la usan. Si mañana cambia la regla (por ejemplo, el barbero de la parte 3), se cambia en un lugar y se prueba en un lugar.
+
+Tres detalles de la misma idea:
+
+- **Esconder no es proteger.** La pantalla oculta lo que la persona no puede hacer para no confundirla, pero quien decide es la API. Si alguien escribe la dirección de una sección sin permiso, la pantalla lo devuelve a Inicio, y aunque no lo hiciera, la API respondería que no.
+- **No pedir lo que no se va a mostrar.** Sin permiso para ver los resultados de promociones, la pantalla ni siquiera los pide. Así no viajan datos que nadie debía ver.
+- **Un secreto en la dirección se cuida de más.** El enlace de invitación va en la URL. Por eso la página de invitación resuelve todo sin salir de ella (crear cuenta, entrar, cambiar de cuenta, MFA), no lo guarda en el navegador y pide al navegador no mandarlo como «de dónde vienes» (`Referer`).

@@ -313,7 +313,7 @@ export function TimeOffTab({ slug, barber, canEdit }: { slug: string; barber: Pa
 // Datos: nombre, especialidad y activo
 // ---------------------------------------------------------------------------
 
-export function DataTab({ slug, barber, canEdit }: { slug: string; barber: PanelBarber; canEdit: boolean }) {
+export function DataTab({ slug, barber, canEdit, canEditPhoto }: { canEditPhoto: boolean; slug: string; barber: PanelBarber; canEdit: boolean }) {
   const [name, setName] = useState(barber.name);
   const [specialty, setSpecialty] = useState(barber.specialty ?? "");
   const save = useUpdateBarber(slug, barber.id, { success: "Datos guardados", error: "No se pudieron guardar los datos" });
@@ -355,7 +355,7 @@ export function DataTab({ slug, barber, canEdit }: { slug: string; barber: Panel
           <h2 className="font-semibold">Foto</h2>
           <p className="mt-1 text-sm text-muted">Sale en la web de reservas y en la tarjeta de confirmación de WhatsApp.</p>
         </div>
-        <ImagePicker slug={slug} path={imagePath.barber(barber.id)} url={barber.photoUrl} name={barber.name} shape="circle" what="La foto" canEdit={canEdit} />
+        <ImagePicker slug={slug} path={imagePath.barber(barber.id)} url={barber.photoUrl} name={barber.name} shape="circle" what="La foto" canEdit={canEditPhoto} />
       </Card>
 
       <Card className="flex flex-col gap-3">

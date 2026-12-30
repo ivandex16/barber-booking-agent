@@ -2,7 +2,7 @@
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { RegisterBody } from "@contract";
+import { RegisterBody, type OwnerResponse } from "@contract";
 import { describeError } from "../feedback";
 import { panelApi } from "../api/panel";
 import { useLogin, useMfaVerify, useRegister } from "./hooks";
@@ -20,13 +20,16 @@ const linkClass = "font-semibold text-accent underline-offset-2 hover:underline"
 export function LoginPage() {
   const { next } = useSearch({ from: "/panel/entrar" });
   const navigate = useNavigate();
+  return <LoginForm goIn={() => void navigate({ to: next ?? "/panel" })} />;
+}
+
+export function LoginForm({ goIn, initialEmail = "" }: { goIn: (account: OwnerResponse) => void; initialEmail?: string }) {
   const login = useLogin();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   // Reto del segundo paso (SEC-03b): solo en memoria, nunca en la URL ni en el almacenamiento del navegador.
   const [challenge, setChallenge] = useState<string | null>(null);
   const [restartNotice, setRestartNotice] = useState<string>();
-  const goIn = () => void navigate({ to: next ?? "/panel" });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -35,7 +38,7 @@ export function LoginPage() {
       { email, password },
       {
         onSuccess: (res) => {
-          if (!isMfaRequired(res)) return goIn();
+          if (!isMfaRequired(res)) return goIn(res);
           setPassword(""); // ya no hace falta: el reto la reemplaza
           setChallenge(res.challenge);
           login.reset();
@@ -91,7 +94,7 @@ export function LoginPage() {
 }
 
 /** Segundo paso del login: código de la app (6 dígitos) o uno de recuperación. */
-function MfaLoginStep({ challenge, onDone, onRestart }: { challenge: string; onDone: () => void; onRestart: (notice?: string) => void }) {
+export function MfaLoginStep({ challenge, onDone, onRestart }: { challenge: string; onDone: (me: OwnerResponse) => void; onRestart: (notice?: string) => void }) {
   const verify = useMfaVerify();
   const [code, setCode] = useState("");
   const [formatError, setFormatError] = useState<string>();

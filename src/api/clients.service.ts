@@ -1,6 +1,6 @@
 // Fichas del panel (R1). El canal de autorización lo establece el servidor.
 import { toPanel, type Result } from "./booking.service";
-import type { ClientDetail, ClientSummary, NewClientBody, UpdateClientBody } from "./contract";
+import type { ClientDetailResponse, ClientSearchResponse, NewClientBody, UpdateClientBody } from "./contract";
 import { clientAppointments, findClient, insertClient, searchClients, updateClient } from "./db";
 import { promocionesDeCliente } from "./promotions.service";
 import { formatBogota } from "./time";
@@ -8,7 +8,7 @@ import { formatBogota } from "./time";
 const fail = (code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT", message: string) => ({ ok: false as const, code, message });
 const missing = () => fail("NOT_FOUND", "No se encontró la ficha del cliente");
 
-export async function buscarClientes(shopId: string, q = ""): Promise<ClientSummary[]> {
+export async function buscarClientes(shopId: string, q = ""): Promise<ClientSearchResponse> {
   const rows = await searchClients(shopId, q);
   return rows.map(({ lastStart, barberName, serviceName, ...client }) => ({
     ...client,
@@ -16,7 +16,7 @@ export async function buscarClientes(shopId: string, q = ""): Promise<ClientSumm
   }));
 }
 
-export async function detalleCliente(shopId: string, id: string, now = new Date()): Promise<Result<ClientDetail>> {
+export async function detalleCliente(shopId: string, id: string, now = new Date()): Promise<Result<ClientDetailResponse>> {
   const client = await findClient(shopId, id);
   if (!client) return missing();
   const birthday = client.birthDay === null ? null : { day: client.birthDay, month: client.birthMonth! };
@@ -39,7 +39,7 @@ export async function detalleCliente(shopId: string, id: string, now = new Date(
   };
 }
 
-export async function crearCliente(shopId: string, input: NewClientBody): Promise<Result<ClientDetail>> {
+export async function crearCliente(shopId: string, input: NewClientBody): Promise<Result<ClientDetailResponse>> {
   let id: string;
   try {
     // La restricción única resuelve tanto duplicados previos como dos altas simultáneas.
@@ -51,7 +51,7 @@ export async function crearCliente(shopId: string, input: NewClientBody): Promis
   return detalleCliente(shopId, id);
 }
 
-export async function actualizarCliente(shopId: string, id: string, input: UpdateClientBody): Promise<Result<ClientDetail>> {
+export async function actualizarCliente(shopId: string, id: string, input: UpdateClientBody): Promise<Result<ClientDetailResponse>> {
   if (input.birthday && !input.consent) {
     const client = await findClient(shopId, id);
     if (!client) return missing();

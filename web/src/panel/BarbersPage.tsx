@@ -1,6 +1,7 @@
 // /panel/:slug/barberos — los barberos de la barbería: horario, ausencias, activo o no.
-// Tocar uno abre su página (Horario / Ausencias / Datos). Solo el dueño (rol owner) cambia cosas.
+// Tocar uno abre su página (Horario / Ausencias / Datos).
 
+import { can } from "./permissions";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { CalendarOff, ChevronRight, Clock, Plus } from "lucide-react";
 import { useState } from "react";
@@ -20,7 +21,7 @@ export function BarbersPage() {
   return (
     <PanelFrame slug={slug} section="barberos">
       {({ shop }) => {
-        const canEdit = shop.role === "owner";
+        const canEdit = can(shop, "barbers.manage");
         const activeCount = barbers.data?.filter((b) => b.active).length ?? 0;
         return (
           <PageBody>
@@ -36,7 +37,7 @@ export function BarbersPage() {
                 )
               }
             />
-            {!canEdit && <p className="text-sm text-muted">Solo el dueño puede cambiar barberos y horarios.</p>}
+            {!canEdit && <p className="text-sm text-muted">No tienes permiso para cambiar esto. Pídeselo al dueño.</p>}
             {barbers.error && <FormError message={errorText(barbers.error)} />}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -84,7 +85,7 @@ export function BarbersPage() {
               </Empty>
             )}
 
-            {creating && barbers.data && (
+            {canEdit && creating && barbers.data && (
               <NewBarberSheet
                 slug={slug}
                 existing={barbers.data}

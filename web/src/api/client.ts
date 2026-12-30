@@ -35,6 +35,8 @@ export class ApiError extends Error {
  */
 export async function request<S extends z.ZodType>(schema: S, path: string, init?: RequestInit): Promise<z.infer<S>> {
   const res = await fetch(`${API_BASE}${path}`, {
+    // El enlace de invitación no debe viajar como Referer al consultar la sesión o entrar.
+    ...(path.startsWith("/auth/") ? { referrerPolicy: "no-referrer" as const } : {}),
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });

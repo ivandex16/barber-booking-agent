@@ -19,6 +19,7 @@ export function ServiceSheet({
   services,
   barbers,
   canEdit,
+  canEditPhoto,
   onClose,
 }: {
   slug: string;
@@ -28,6 +29,7 @@ export function ServiceSheet({
   services: PanelService[];
   barbers: PanelBarber[];
   canEdit: boolean;
+  canEditPhoto: boolean;
   onClose: () => void;
 }) {
   const isNew = !service;
@@ -91,7 +93,7 @@ export function ServiceSheet({
             name={service.name}
             shape="wide"
             what="La imagen"
-            canEdit={canEdit}
+            canEdit={canEditPhoto}
           />
         </section>
       ) : (

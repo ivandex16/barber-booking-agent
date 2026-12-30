@@ -1,8 +1,9 @@
 // /panel/:slug/ajustes — datos de la barbería y su marca (fase 5b): nombre, contacto, redes,
 // horario en palabras y tema de colores. Lo ven los clientes en la web de reservas y en WhatsApp.
 
-import { useParams } from "@tanstack/react-router";
-import { AtSign, BadgePercent, Clock, MapPin, Palette, Phone, Store } from "lucide-react";
+import { can } from "./permissions";
+import { Link, useParams } from "@tanstack/react-router";
+import { AtSign, BadgePercent, Clock, MapPin, Palette, Phone, Store, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
 import { errorText } from "./AuthPages";
@@ -79,7 +80,7 @@ export function SettingsPage() {
   return (
     <PanelFrame slug={slug} section="ajustes">
       {({ shop }) => {
-        const canEdit = shop.role === "owner";
+        const canEdit = can(shop, "profile.manage");
         if (!profile.data || !form) {
           return (
             <PageBody>
@@ -120,7 +121,7 @@ export function SettingsPage() {
                 )
               }
             />
-            {!canEdit && <p className="text-sm text-muted">Solo el dueño puede cambiar los ajustes.</p>}
+            {!canEdit && <p className="text-sm text-muted">No tienes permiso para cambiar esto. Pídeselo al dueño.</p>}
 
             <form id="settings" onSubmit={submit} className="grid items-start gap-6 lg:grid-cols-12">
               <fieldset disabled={!canEdit} className="flex flex-col gap-6 lg:col-span-7">
@@ -210,8 +211,12 @@ export function SettingsPage() {
 
             {/* Fuera del formulario de arriba: tiene su propio botón y se guarda aparte. */}
             <div className="grid gap-6 lg:grid-cols-12">
-              <div className="flex flex-col gap-6 lg:col-span-7">
-                <WhatsAppCard slug={slug} canEdit={canEdit} />
+              {shop.role === "owner" && <div className="flex flex-col gap-6 lg:col-span-7">
+                <Link to="/panel/$slug/equipo" params={{ slug }} className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 hover:border-accent">
+                  <UsersRound className="size-5 text-accent" aria-hidden="true" />
+                  <span><strong>Equipo</strong> · Quién entra a tu panel</span>
+                </Link>
+                <WhatsAppCard slug={slug} canEdit />
                 <Section
                   icon={BadgePercent}
                   title="Promociones"
@@ -227,7 +232,7 @@ export function SettingsPage() {
                     />
                   </div>
                 </Section>
-              </div>
+              </div>}
               {/* Ajuste de la cuenta (no de la barbería): la verificación en dos pasos es de cada dueño. */}
               <div className="lg:col-span-5">
                 <MfaCard />

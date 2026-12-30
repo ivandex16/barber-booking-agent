@@ -1625,6 +1625,27 @@ Hecha por Codex y revisada por Claude. Requiere la migración 27.
 - **Bajo, aceptado.** Los errores inesperados de las rutas del equipo se registran sin detalle, para no dejar correos o enlaces en los registros. Eso hace más difícil diagnosticar una falla. Mejora futura: registrar solo el código del error.
 - **Bajo, aceptado.** La base no valida que las claves de `permissions` existan; lo valida la API con el catálogo. Una clave desconocida guardada a mano no da ningún permiso.
 
+## 2026-12-29 · R7, parte 2. Pantalla Equipo y panel según permisos (rama `feat/r7-equipo-panel`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- **Un solo lugar para los permisos:** `web/src/panel/permissions.ts` con `can(shop, permiso)`. Reemplaza cada `shop.role === "owner"` del panel. Prueba en `tests/panel-permissions.test.ts`.
+- **El panel muestra solo lo que cada persona puede hacer:** cobrar, cancelar, «No vino», crear citas, clientes, barberos, servicios, perfil e imágenes, y promociones (editar y ver resultados por separado). Sin «Ver resultados de promociones» la pantalla ni siquiera los pide a la API. Si alguien entra a una sección sin permiso por la dirección, vuelve a Inicio.
+- Siguen solo para el dueño: Equipo, WhatsApp, «Usar promociones», la configuración inicial, el descuento puntual y anular cobros (estos dos hasta la parte 4). En el menú, «Empleado» pasa a «Administrador».
+- **Celular oculto:** cuando el dueño apaga «Ver el celular del cliente», no aparecen los botones de llamar ni de WhatsApp, ni queda un hueco. Se quitaron del contrato las versiones temporales que exigían el celular (`ClientSummary` y `ClientDetail`). En `clients.service.ts` solo cambiaron los tipos.
+- **Equipo** (`/panel/$slug/equipo`, también desde Ajustes): personas con su rol, un resumen de permisos y la marca de verificación en dos pasos; invitaciones pendientes con «Revocar»; «Agregar persona» con interruptores agrupados en los valores iniciales; enlace creado con «Copiar» y «Enviar por WhatsApp»; «Cambiar permisos» y «Quitar acceso» con confirmación. Los permisos de la parte 4 y el tope no se muestran todavía, pero se envían con su valor inicial y se conservan al editar.
+- **Aceptar la invitación** (`/invitacion/$token`): crear cuenta, entrar si ya existe o cambiar de cuenta si la sesión es de otro correo, todo sin salir de la página, para que el enlace no pase por otra dirección. Incluye el paso de MFA y lleva al panel de la barbería nueva. Enlace vencido: «Este enlace ya no sirve. Pídele uno nuevo al dueño.».
+- Simulaciones: cuenta `sin-celular@example.invalid` en Norte para revisar el panel sin celulares, e invitación con MFA.
+- Pasaron `npx tsc --noEmit`, `npm run build` y 737 pruebas en 54 suites en la base de Claude (`revision_panel_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas de Equipo, vacío, agregar, enlace, invitación válida, menú, cita y ficha del administrador a 360 y 1280 px; Codex tomó 44 en `.playwright-mcp/r7p2/` (oro y clásico).
+- Vite avisa que el archivo principal de la web pesa 701 kB (más de 500 kB). No es un error; se anota en la deuda.
+
+### Revisión de seguridad (parte 2 de R7)
+
+- **Sin hallazgos altos ni medios.** La pantalla solo esconde; quien decide sigue siendo la API (parte 1).
+- El enlace de la invitación no se guarda en `localStorage` ni en la caché con su valor; la vista previa y la aceptación usan `gcTime: 0`. Las peticiones a `/auth/` salen con `referrerPolicy: "no-referrer"` y «Enviar por WhatsApp» abre con `noopener,noreferrer`.
+- Si la persona entra con otra cuenta, la página pide cerrar sesión antes de aceptar; la API también lo rechaza.
+- **Bajo, aceptado.** El enlace queda en el historial del navegador de quien lo abre, como cualquier enlace de invitación. Lo limitan su uso único, las 48 horas y que solo sirve para el correo invitado.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1638,3 +1659,4 @@ Hecha por Codex y revisada por Claude. Requiere la migración 27.
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
 - ~~Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la ficha solo dice «lleva 5 de 6»~~ → resuelto en R4, parte 1.
 - `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.
+- El archivo principal de la web pesa 701 kB y Vite avisa al compilar. Mejora posible: cargar el panel aparte de la web de reservas (`import()` por ruta).

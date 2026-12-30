@@ -1,6 +1,7 @@
 // /panel/:slug/inicio — resumen del día: citas, ingresos esperados, ocupación, "no vino" de la semana,
 // próximas citas, citas de la semana y cómo está el equipo hoy. Todo sale de la agenda de la semana.
 
+import { can } from "./permissions";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowRight, Banknote, CalendarCheck, Gauge, Plus, UserX, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -102,7 +103,7 @@ export function InicioPage() {
             <PageHeader
               eyebrow={`${longDateLabel(today)} · Hora Bogotá`}
               title="Inicio"
-              actions={
+              actions={can(shop, "appointments.create") &&
                 <Button onClick={() => setCreating(true)} disabled={!data}>
                   <Plus className="size-4" aria-hidden="true" />
                   Nueva cita
@@ -161,7 +162,7 @@ export function InicioPage() {
                 {!data ? (
                   <Skeleton className="h-48" />
                 ) : upcoming.length === 0 ? (
-                  <Empty title="No quedan citas por hoy" action={<Button variant="ghost" onClick={() => setCreating(true)}>Agendar una</Button>}>
+                  <Empty title="No quedan citas por hoy" action={can(shop, "appointments.create") && <Button variant="ghost" onClick={() => setCreating(true)}>Agendar una</Button>}>
                     Las reservas de WhatsApp y de la web aparecen aquí solas.
                   </Empty>
                 ) : (
@@ -268,8 +269,8 @@ export function InicioPage() {
               </div>
             </div>
 
-            {selected && <AppointmentSheet slug={slug} appointment={selected} owner={shop.role === "owner"} onClose={() => setSelectedId(undefined)} />}
-            {creating && data && (
+            {selected && <AppointmentSheet slug={slug} appointment={selected} shop={shop} onClose={() => setSelectedId(undefined)} />}
+            {can(shop, "appointments.create") && creating && data && (
               <NewAppointmentSheet
                 slug={slug}
                 agenda={data}

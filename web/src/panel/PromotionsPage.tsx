@@ -1,3 +1,4 @@
+import { can } from "./permissions";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Cake, ChevronRight, FilePlus, Pencil, Plus, Stamp } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +19,7 @@ export function PromotionsPage() {
       {({ shop }) => (
         <PageBody>
           {shop.promotionsEnabled ? (
-            <PromotionList key={slug} slug={slug} owner={shop.role === "owner"} />
+            <PromotionList key={slug} slug={slug} manage={can(shop, "promotions.manage")} showResults={can(shop, "promotions.results")} />
           ) : (
             <Empty title="Las promociones están apagadas" action={shop.role === "owner" && (
               <Button onClick={() => void navigate({ to: "/panel/$slug/ajustes", params: { slug } })}>Ir a Ajustes</Button>
@@ -55,21 +56,21 @@ function Templates({ onSelect }: { onSelect: (template: Template) => void }) {
 type Status = Promotion["status"];
 const groups = { active: "Activas", paused: "Pausadas", off: "Apagadas" };
 
-function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
+function PromotionList({ slug, manage, showResults }: { slug: string; manage: boolean; showResults: boolean }) {
   const list = usePromotions(slug);
   const [tab, setTab] = useState<Status>("active");
   const [sheet, setSheet] = useState<"choose" | Template | Promotion>();
   const close = () => setSheet(undefined);
   const promotions = list.data?.promotions ?? [];
   const [period, setPeriod] = useState<Period>("current");
-  const results = usePromotionResults(slug, resultsRange(period), owner);
-  const manual = owner && results.isSuccess && manualResultLine(results.data.manual);
+  const results = usePromotionResults(slug, resultsRange(period), showResults);
+  const manual = showResults && results.isSuccess && manualResultLine(results.data.manual);
   const visible = promotions.filter((p) => p.status === tab);
   const options = (Object.keys(groups) as Status[]).map((id) => ({
     id, label: `${groups[id]} ${promotions.filter((p) => p.status === id).length}`,
   }));
 
-  const periodSelector = owner && (
+  const periodSelector = showResults && (
     <div className="flex w-full max-w-md flex-col gap-2 max-sm:[&_[role=tab]]:flex-auto max-sm:[&_[role=tab]]:px-1">
       <Segmented label="Periodo de resultados" options={periods} value={period} onChange={setPeriod} />
       {results.error && <FormError message="No se pudieron cargar los resultados de este periodo." />}
@@ -78,15 +79,15 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
 
   return (
     <>
-      <PageHeader title="Promociones" actions={owner && (
+      <PageHeader title="Promociones" actions={manage && (
         <Button onClick={() => setSheet("choose")}><Plus className="size-4" aria-hidden="true" /> Nueva promoción</Button>
       )} />
       {list.isPending ? <Skeleton className="h-44" /> : list.error ? <FormError message={errorText(list.error)} /> :
         promotions.length === 0 ? (
           <>
             {periodSelector}
-            <Empty title="Todavía no hay promociones" action={owner && <Templates onSelect={setSheet} />}>
-              {owner && "Elige una plantilla o empieza en blanco."}
+            <Empty title="Todavía no hay promociones" action={manage && <Templates onSelect={setSheet} />}>
+              {manage && "Elige una plantilla o empieza en blanco."}
             </Empty>
           </>
         ) : (
@@ -105,20 +106,20 @@ function PromotionList({ slug, owner }: { slug: string; owner: boolean }) {
                       : <Badge>{p.walkInWithClientCap === "deny" ? "Con ficha" : "Para todos"}</Badge>}
                   </div>
                   <p>{p.summary}</p>
-                  {owner && !results.error && (results.isPending ? <Skeleton className="h-5" /> : (
+                  {showResults && !results.error && (results.isPending ? <Skeleton className="h-5" /> : (
                     <p className="text-sm text-muted">{resultLine(results.data.results.find((r) => r.promotionId === p.id))}</p>
                   ))}
-                  {owner && <Actions slug={slug} promotion={p} edit={() => setSheet(p)} />}
+                  {manage && <Actions slug={slug} promotion={p} edit={() => setSheet(p)} />}
                 </Card>
               ))}
             </div>
           </>
         )}
       {manual && <p className="text-sm text-muted">{manual}</p>}
-      {owner && sheet === "choose" && (
+      {manage && sheet === "choose" && (
         <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
       )}
-      {owner && sheet && sheet !== "choose" && (
+      {manage && sheet && sheet !== "choose" && (
         <PromotionSheet slug={slug} initial={sheet} onClose={close} onSaved={(p) => { setTab(p.status); close(); }} />
       )}
     </>

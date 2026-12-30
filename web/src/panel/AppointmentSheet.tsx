@@ -1,6 +1,8 @@
 // Detalle de una cita: datos del cliente (llamar / WhatsApp) y acciones (cobrar, anular, cancelar, "no vino").
 // En el celular sube desde abajo; en computador es un panel a la derecha.
 
+import type { PanelShop } from "./PanelFrame";
+import { can } from "./permissions";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PanelAppointment } from "@contract";
@@ -16,7 +18,7 @@ import { Avatar, Button, ChoiceChips, ContactActions, Field, FormError, Segmente
 
 const emptyManual: ManualForm = { kind: "percent", value: "", reason: "" };
 
-export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slug: string; owner: boolean; appointment: PanelAppointment; onClose: () => void }) {
+export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug: string; shop: PanelShop; appointment: PanelAppointment; onClose: () => void }) {
   const cancel = useCancelAppointment(slug);
   const noShow = useNoShow(slug);
   const charge = useCharge(slug, a.id);
@@ -26,8 +28,13 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
   const now = useMinuteClock();
   const started = Date.parse(a.start) <= now.getTime();
   const me = useMe();
-  const enabled = me.data?.shops.find((s) => s.slug === slug)?.promotionsEnabled;
-  const suggest = (!!enabled || !!a.offered) && started && a.status === "booked" && !a.charge;
+  const enabled = shop.promotionsEnabled;
+  const owner = shop.role === "owner";
+  const canCharge = can(shop, "appointments.charge");
+  const canMark = can(shop, "appointments.no_show");
+  const canCancel = can(shop, "appointments.cancel");
+  const phone = can(shop, "clients.view_phone") ? a.clientPhone : null;
+  const suggest = canCharge && (!!enabled || !!a.offered) && started && a.status === "booked" && !a.charge;
   const promotions = useAppointmentPromotions(slug, a.id, suggest);
   const [selected, setSelected] = useState<string | null>();
   const [form, setForm] = useState(emptyManual);
@@ -66,7 +73,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
     ["Servicio", a.serviceName],
     a.charge ? ["Hora de cobro", clockLabelWithPeriod(minutesOf(a.charge.chargedAt))] : ["Precio", cop(a.priceCOP)],
   ];
-  if (a.clientPhone) rows.push(["Celular", phoneLabel(a.clientPhone)]);
+  if (phone) rows.push(["Celular", phoneLabel(phone)]);
 
   return (
     <Sheet
@@ -75,7 +82,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
         <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={estadoVisual(a, now)} />
           <span>Cita {a.id}</span>
-          {a.clientPhone && a.clientId && (
+          {can(shop, "clients.manage") && a.clientId && (
             <Link to="/panel/$slug/clientes/$clientId" params={{ slug, clientId: a.clientId }} className="font-semibold text-accent hover:underline">
               Ver historial
             </Link>
@@ -84,9 +91,8 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
       }
       onClose={onClose}
     >
-      {a.clientPhone ? (
-        <ContactActions phone={a.clientPhone} />
-      ) : (
+      <ContactActions phone={phone} />
+      {!a.clientPhone && !a.clientId && (
         <p className="text-sm text-muted">Cliente de paso, sin datos de contacto</p>
       )}
 
@@ -136,7 +142,7 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
         )
       )}
 
-      {a.status === "booked" && !a.charge && (
+      {a.status === "booked" && !a.charge && (canCharge || canMark || canCancel) && (
         <div className="flex flex-col gap-2">
           {suggest && promotions.isError && (
             <p role="alert" className="text-sm text-muted">No pudimos consultar las promociones. Puedes cobrar sin descuento.</p>
@@ -177,11 +183,11 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
           {charge.error instanceof ApiError && ["FORBIDDEN", "DISCOUNTS_OFF", "INVALID_DISCOUNT"].includes(charge.error.code) && (
             <FormError message={charge.error.message} />
           )}
-          <Button variant="primary" disabled={!started || busy || checking || (!!manual && !manual.body)} loading={charge.isPending} loadingText="Cobrando…"
+          {canCharge && <Button variant="primary" disabled={!started || busy || checking || (!!manual && !manual.body)} loading={charge.isPending} loadingText="Cobrando…"
             onClick={collect}>
             {checking ? "Consultando promociones…" : manual?.label ?? label}
-          </Button>
-          <Button
+          </Button>}
+          {canMark && <Button
             variant="ghost"
             disabled={!started || busy}
             loading={noShow.isPending}
@@ -189,8 +195,8 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
             title={started ? undefined : "Se puede marcar cuando llegue la hora de la cita"}
           >
             No vino
-          </Button>
-          {confirm === "cancel" ? (
+          </Button>}
+          {canCancel && (confirm === "cancel" ? (
             <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-danger/50 p-3">
               <p className="text-sm">¿Cancelar la cita de {a.clientName}? La hora queda libre para otro cliente.</p>
               <div className="grid grid-cols-2 gap-2">
@@ -206,8 +212,8 @@ export function AppointmentSheet({ slug, appointment: a, owner, onClose }: { slu
             <Button variant="danger" disabled={busy} onClick={() => setConfirm("cancel")}>
               Cancelar cita
             </Button>
-          )}
-          {!started && <p className="text-xs text-muted">«Cobrar» y «No vino» se activan cuando llega la hora de la cita.</p>}
+          ))}
+          {!started && canMark && canCharge && <p className="text-xs text-muted">«Cobrar» y «No vino» se activan cuando llega la hora de la cita.</p>}
         </div>
       )}
     </Sheet>

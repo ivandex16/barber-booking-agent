@@ -1,6 +1,7 @@
 // /panel/:slug/servicios — los servicios de la barbería: duración, precio, quién los hace y si se ofrecen.
-// Tocar uno abre su hoja para editarlo. Solo el dueño (rol owner) cambia cosas.
+// Tocar uno abre su hoja para editarlo.
 
+import { can } from "./permissions";
 import { useParams } from "@tanstack/react-router";
 import { Clock, Layers, Plus, Scissors, Users } from "lucide-react";
 import { useState } from "react";
@@ -21,7 +22,7 @@ export function ServicesPage() {
   return (
     <PanelFrame slug={slug} section="servicios">
       {({ shop }) => {
-        const canEdit = shop.role === "owner";
+        const canEdit = can(shop, "services.manage");
         const nameOf = (id: string) => barbers.data?.find((b) => b.id === id)?.name ?? id;
         const active = services.data?.filter((s) => s.active).length ?? 0;
         const open = editing === "new" ? undefined : services.data?.find((s) => s.id === editing?.id);
@@ -39,7 +40,7 @@ export function ServicesPage() {
                 )
               }
             />
-            {!canEdit && <p className="text-sm text-muted">Solo el dueño puede cambiar los servicios.</p>}
+            {!canEdit && <p className="text-sm text-muted">No tienes permiso para cambiar esto. Pídeselo al dueño.</p>}
             <FormError message={errorText(services.error ?? barbers.error)} />
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -102,6 +103,7 @@ export function ServicesPage() {
                 services={services.data ?? []}
                 barbers={barbers.data}
                 canEdit={canEdit}
+                canEditPhoto={can(shop, "profile.manage")}
                 onClose={() => setEditing(undefined)}
               />
             )}

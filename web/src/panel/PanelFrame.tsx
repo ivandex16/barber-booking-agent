@@ -3,8 +3,9 @@
 //   - Celular: barra arriba (barbería y usuario) y pestañas abajo (Inicio, Agenda, Barberos, Más).
 //   - Más reúne Clientes, Servicios, Promociones (si están encendidas) y Ajustes. En computador todas las secciones van en el menú lateral.
 
+import { can } from "./permissions";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { BadgePercent, CalendarDays, ChevronRight, ChevronsUpDown, Contact, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, type LucideIcon } from "lucide-react";
+import { BadgePercent, CalendarDays, ChevronRight, ChevronsUpDown, Contact, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
@@ -13,7 +14,7 @@ import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
 export type PanelShop = OwnerResponse["shops"][number];
-export type Section = "inicio" | "agenda" | "clientes" | "barberos" | "servicios" | "promociones" | "ajustes";
+export type Section = "inicio" | "agenda" | "clientes" | "barberos" | "servicios" | "promociones" | "ajustes" | "equipo";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
   { id: "inicio", label: "Inicio", icon: LayoutDashboard },
@@ -23,11 +24,12 @@ const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
   { id: "servicios", label: "Servicios", icon: Scissors },
   { id: "promociones", label: "Promociones", icon: BadgePercent },
   { id: "ajustes", label: "Ajustes", icon: Settings },
+  { id: "equipo", label: "Equipo", icon: UsersRound },
 ];
 /** En el celular caben tres pestañas más "Más"; el resto va dentro de "Más". */
 const MOBILE_TABS: Section[] = ["inicio", "agenda", "barberos"];
 
-const ROLE_LABEL = { owner: "Dueño", staff: "Empleado" } as const;
+const ROLE_LABEL = { owner: "Dueño", staff: "Administrador" } as const;
 
 /** Enlace a una sección (las rutas tienen tipos distintos, por eso un switch). */
 function SectionLink({ slug, id, className, children, current }: { slug: string; id: Section; className: string; children: ReactNode; current: boolean }) {
@@ -37,6 +39,7 @@ function SectionLink({ slug, id, className, children, current }: { slug: string;
   if (id === "clientes") return <Link to="/panel/$slug/clientes" params={{ slug }} {...common}>{children}</Link>;
   if (id === "servicios") return <Link to="/panel/$slug/servicios" params={{ slug }} {...common}>{children}</Link>;
   if (id === "promociones") return <Link to="/panel/$slug/promociones" params={{ slug }} {...common}>{children}</Link>;
+  if (id === "equipo") return <Link to="/panel/$slug/equipo" params={{ slug }} {...common}>{children}</Link>;
   if (id === "ajustes") return <Link to="/panel/$slug/ajustes" params={{ slug }} {...common}>{children}</Link>;
   return <Link to="/panel/$slug/barberos" params={{ slug }} {...common}>{children}</Link>;
 }
@@ -72,7 +75,13 @@ export function PanelFrame({
   // Barbería recién creada (fase 7a): el dueño pasa primero por el asistente de bienvenida.
   if (shop.role === "owner" && !shop.setupDone) return <Navigate to="/panel/$slug/bienvenida" params={{ slug }} replace />;
 
-  const sections = SECTIONS.filter((s) => s.id !== "promociones" || shop.promotionsEnabled);
+  const accessible = (id: Section) => {
+    if (id === "equipo") return shop.role === "owner";
+    if (id === "clientes") return can(shop, "clients.manage");
+    return true;
+  };
+  if (!accessible(section)) return <Navigate to="/panel/$slug/inicio" params={{ slug }} replace />;
+  const sections = SECTIONS.filter(({ id }) => accessible(id) && (id !== "promociones" || shop.promotionsEnabled));
   const exit = () => logout.mutate(undefined, { onSuccess: () => void navigate({ to: "/panel/entrar" }) });
   const switchShop = (to: string) => void navigate({ to: "/panel/$slug/inicio", params: { slug: to } });
 
@@ -99,7 +108,7 @@ export function PanelFrame({
   return (
     <div className="flex min-h-dvh">
       {/* ---------- Computador: menú lateral ---------- */}
-      <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto w-[248px] shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
         <div className="flex flex-col gap-6">
           <div className="px-1">
             <Brand />

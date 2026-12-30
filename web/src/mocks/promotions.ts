@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
   PromotionResultsQuery, PromotionResultsResponse,
-  AppointmentPromotions, type ClientDetail, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
+  AppointmentPromotions, type ClientDetailResponse, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
 } from "@contract";
 import { clientProgress, promotionsFor, withBookingOffer } from "../../../src/api/promotions.engine";
 import { clients, catalog, mockAppointments, mockContact, promotionSettings } from "./fixtures";
@@ -67,7 +67,7 @@ function chargedVisits(clientId?: string, excludeId?: string) {
     ? [{ serviceId: v.serviceId, chargedAt: new Date(v.charge.chargedAt), promotionId: redemptions.get(v.id) ?? null }] : []);
 }
 
-export function mockProgress(client: ClientDetail) {
+export function mockProgress(client: ClientDetailResponse) {
   if (!promotionSettings.enabled || !client.consent) return [];
   const rules = promotions.map((p) => ({ ...p, rewardSummary: promotionRewardSummary(p, names.services, p.conditionKind !== "visits") }));
   return clientProgress({ hasConsent: true, birthday: client.birthday }, chargedVisits(client.id), rules, new Date());
