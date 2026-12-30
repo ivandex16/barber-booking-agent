@@ -53,7 +53,7 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 
 - «Encendido/Apagado»: el dueño lo puede cambiar por persona, solo para el administrador.
 - «No»: ese rol no lo puede tener.
-- **El barbero tiene permisos fijos** (D6): ve sus propias citas (hora, nombre y servicio) y avisa que el cliente no vino. Nada más. La pantalla Equipo no le muestra interruptores y la API rechaza cualquier permiso extra para ese rol. Así el dueño no puede darle por error algo que no le corresponde.
+- **El barbero tiene permisos fijos** (D6): ve sus propias citas de hoy y de los próximos 7 días (hora, nombre y servicio) y avisa que el cliente no vino. Nada más. La pantalla Equipo no le muestra interruptores y la API rechaza cualquier permiso extra para ese rol. Así el dueño no puede darle por error algo que no le corresponde.
 - Siempre del dueño, sin delegar (D2): el equipo (invitar, quitar, cambiar permisos), la conexión de WhatsApp, el interruptor «Usar promociones», la configuración inicial y lo que venga de cuenta y suscripción.
 - El administrador **siempre** ve las promociones activas con su frase de resumen, y cuántos usos le quedan si tienen tope. Eso es para atender, no son resultados.
 
@@ -120,12 +120,19 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
   - La API siempre filtra por su `barber_id`.
   - El celular del cliente nunca sale en la respuesta para un barbero: no basta con esconderlo en pantalla.
   - En la base, un miembro `barber` siempre tiene la lista de permisos vacía (un `CHECK` lo asegura).
-  - Una vista sencilla: sus citas de hoy con hora, nombre y servicio.
-- **Avisar que no vino:** el botón aparece desde 15 minutos después de la hora de la cita, solo en sus citas no cobradas ni canceladas. No marca la cita.
+  - Una vista sencilla: sus citas de hoy y de los próximos 7 días, con un selector de día («Hoy», «Mañana» y los siguientes). Cada cita muestra hora, nombre y servicio.
+  - La API rechaza fechas fuera de ese rango (antes de hoy o más de 7 días adelante).
+- **Avisar que no vino:** el botón aparece desde 15 minutos después de la hora de la cita, solo en sus citas de hoy no cobradas ni canceladas. No marca la cita.
 - **Administrador:** la cita con aviso se ve marcada en la agenda («Luis avisa que no vino»), con «Confirmar No vino» o «Sí llegó». Confirmar usa el mismo `marcarNoVino` de hoy y cierra el aviso.
-- **Invitar barbero** en la pantalla Equipo: se elige su ficha de barbero, sin interruptores de permisos.
+- **Catálogo de roles** en un solo lugar (junto al de permisos, en `src/api/permissions.ts`), del que leen la API, el contrato, la pantalla y las pruebas. Cada rol dice:
+  - su nombre en pantalla y una frase corta («Atiende la caja y la agenda», «Ve sus citas y avisa si alguien no vino»);
+  - si sus permisos se eligen con interruptores (administrador) o son fijos (barbero);
+  - si necesita una ficha de barbero vinculada.
+
+  Un rol nuevo en el futuro se agrega con una entrada en el catálogo, sin rehacer el formulario.
+- **Elegir el rol al agregar persona:** en la pantalla Equipo, el rol pasa de texto fijo a una lista para elegir, cada opción con su frase, usando los componentes que ya existen en `ui.tsx`. El formulario se adapta al rol: con «Administrador» muestra los interruptores; con «Barbero» pide elegir su ficha y no muestra interruptores. La etiqueta del rol en el menú y en la lista del equipo también sale del catálogo.
 - **Pruebas:** el barbero no ve citas de otros ni celulares (en la respuesta de la API); no puede avisar antes de tiempo, dos veces, en citas ajenas o en citas cobradas; solo quien tiene «Marcar No vino» confirma. Invitar o cambiar un barbero con algún permiso extra responde 400.
-- **Capturas** del barbero a 360 px (su uso real es el celular) y de la agenda del administrador con un aviso.
+- **Capturas** del barbero a 360 px (su uso real es el celular), con hoy y otro día; del formulario «Agregar persona» con cada rol; y de la agenda del administrador con un aviso.
 
 ### 4. Topes y control del dueño · migración 29
 
@@ -145,10 +152,11 @@ Ya aprobadas en REQUISITOS el 29 dic 2026: el nombre «Administrador»; el barbe
 - **D3. Cómo se invita.** Propuesta: un enlace que el dueño copia o manda por WhatsApp. Vence en 48 horas, sirve una sola vez y se puede revocar. Por correo, cuando haya proveedor (hoy no hay en producción).
 - **D4. Una persona en varias barberías.** Propuesta: sí, con su misma cuenta (la base ya lo permite). Al entrar, el panel abre la primera barbería y se cambia a otra con el selector «Cambiar de barbería» que ya existe. Los permisos son distintos en cada barbería y el dueño de una no ve que la persona trabaja en otra.
 - **D5. Efecto inmediato.** Propuesta: un cambio de permisos vale desde el siguiente clic. Quitar el acceso cierra sus sesiones si no pertenece a otra barbería.
-- **D6. Permisos del barbero.** Decidido por el dueño del proyecto el 29 dic 2026: fijos y no configurables. Ve solo sus citas y avisa que el cliente no vino. Así se evita que el dueño le dé por error un permiso que no es para el barbero.
+- **D6. Permisos del barbero.** Decidido por el dueño del proyecto el 29 dic 2026: fijos y no configurables. Ve solo sus citas de hoy y de los próximos 7 días (ampliado el 30 dic 2026) y avisa que el cliente no vino. Así se evita que el dueño le dé por error un permiso que no es para el barbero.
 - **D7. Nombre en la base.** Propuesta: el valor `staff` se queda en la base y en pantalla se muestra «Administrador». Renombrarlo no aporta y obliga a tocar datos existentes.
 - **D8. Tope por persona.** Propuesta: el tope de descuento se fija por persona, no uno para toda la barbería. Así una cajera nueva puede tener 10 % y el administrador de confianza 30 %.
 - **D9. Segundo paso de seguridad (MFA).** Propuesta: recomendado y no obligatorio en esta versión. La pantalla Equipo muestra quién lo tiene activo. Más adelante, el dueño podría exigirlo.
+- **D10. Roles en un catálogo.** Decidido por el dueño del proyecto el 30 dic 2026: el rol se elige de una lista que sale de un catálogo único, para que un rol nuevo no obligue a rehacer la pantalla ni la API.
 
 ## Fuera de este plan
 

@@ -97,6 +97,8 @@ Cada barbería se organiza distinto: hay dueños que atienden la caja y otros qu
 
 - **Nombre del rol:** «Administrador», como lo llama el dueño del proyecto.
 - **Datos del cliente que ve el barbero:** solo nombre y servicio, sin teléfono. El contacto lo maneja la caja y se exponen menos datos personales (Ley 1581).
+- **Qué días ve el barbero:** hoy y los próximos 7 días, solo sus citas, para organizarse sin ver la agenda de otros.
+- **Roles para elegir:** al agregar una persona, el rol se elige de una lista que sale de un catálogo único; un rol nuevo en el futuro no obliga a rehacer la pantalla.
 - **Desde cuándo el barbero puede avisar:** 15 minutos después de la hora de la cita, para dar margen al que llega un poco tarde.
 - **Tope del descuento puntual del administrador:** lo configura cada dueño, con un valor sugerido (por ejemplo, 20 %). Por encima, solo el dueño.
 - **Anular un cobro:** recomendado solo para el dueño, o para el administrador únicamente el mismo día. Es donde más se presta para errores o abusos.
