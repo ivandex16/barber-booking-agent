@@ -8,21 +8,38 @@
 //   cualquier código FAKE-CODE-AAAA … FAKE-CODE-AAAJ = de recuperación
 
 import { delay, http, HttpResponse } from "msw";
-import { mockMember, promotionSettings } from "./fixtures";
+import { ALL_PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type TeamMember } from "@contract";
+import { promotionSettings } from "./fixtures";
 
 const FAKE_PASSWORD = "clave-de-prueba";
 const FAKE_SECRET = "SIMULADOSIMULADOSIMULADOSIMULADO";
 const FAKE_CHALLENGE = "reto-simulado-no-es-real-000000000000000000".slice(0, 43);
 const fakeCodes = () => "ABCDEFGHIJ".split("").map((c) => `FAKE-CODE-AAA${c}`);
 
-const me = (email: string) => ({
-  id: "00000000-0000-4000-8000-000000000001",
-  name: "Dueño de prueba",
-  email,
-  shops: [{ id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: mockMember.role, setupDone: true, promotionsEnabled: promotionSettings.enabled }],
-});
-
 let session: string | null = null;
+const joined = new Map<string, TeamMember>();
+export const currentAccount = () => session;
+export const mockOwner = (slug: unknown) => slug === "filo" && !!session && !joined.has(session);
+
+function me(email: string) {
+  const member = joined.get(email);
+  const shops = [
+    { id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: member?.role ?? "owner",
+      permissions: member?.permissions ?? ALL_PERMISSIONS, discountCapPct: member?.discountCapPct ?? null,
+      setupDone: true, promotionsEnabled: promotionSettings.enabled },
+    { id: "00000000-0000-4000-8000-0000000000bb", slug: "norte", name: "Barbería Norte", role: "staff",
+      permissions: STAFF_PERMISSIONS, discountCapPct: STAFF_CAP, setupDone: true, promotionsEnabled: promotionSettings.enabled },
+  ];
+  return { id: member?.id ?? "00000000-0000-4000-8000-000000000001", name: member?.name ?? "Dueño de prueba",
+    email, shops: member ? shops.slice(0, 1) : shops };
+}
+
+export function joinTeam(member: TeamMember) {
+  session = member.email;
+  joined.set(session, member);
+  return me(session);
+}
+
 const state = { enabled: false, setupPending: false, codesLeft: 0 };
 
 const error = (status: number, code: string, message: string, headers?: Record<string, string>) =>
@@ -42,6 +59,11 @@ function checkCode(raw: string) {
 }
 
 export const mfaHandlers = [
+  http.get("/api/panel/api/shops/:slug", ({ params }) => {
+    if (!session) return noSession();
+    const shop = me(session).shops.find((s) => s.slug === params.slug);
+    return shop ? HttpResponse.json(shop) : error(404, "SHOP_NOT_FOUND", "No encontramos esa barbería.");
+  }),
   http.get("/api/auth/me", async () => {
     await delay(150);
     return session ? HttpResponse.json(me(session)) : noSession();

@@ -9,6 +9,8 @@
 // (la respuesta real debe pasar .parse) y en la web (fixtures de MSW).
 
 import { z } from "zod";
+import { ALL_PERMISSIONS } from "./permissions";
+export { ALL_PERMISSIONS, PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type Permission } from "./permissions";
 import { ReservarCitaArgs } from "./schemas";
 
 // ---------------------------------------------------------------------------
@@ -220,11 +222,18 @@ export const ResetPasswordBody = z.object({
 });
 export type ResetPasswordBody = z.infer<typeof ResetPasswordBody>;
 
+const Permissions = z.array(z.enum(ALL_PERMISSIONS)).max(ALL_PERMISSIONS.length)
+  .refine((keys) => new Set(keys).size === keys.length, "Hay permisos repetidos.");
+const DiscountCap = z.int().min(0).max(100);
+
+/** GET /panel/api/shops/:slug. El dueño recibe todas las claves y tope nulo. */
 export const OwnerShopResponse = z.object({
   id: z.uuid(),
   slug: z.string(),
   name: z.string(),
   role: z.enum(["owner", "staff"]),
+  permissions: Permissions,
+  discountCapPct: DiscountCap.nullable(),
   /** false = barbería recién creada que aún no pasa por el alta guiada (fase 7a). */
   setupDone: z.boolean(),
   promotionsEnabled: z.boolean(),
@@ -239,8 +248,39 @@ export const OwnerResponse = z.object({
 });
 export type OwnerResponse = z.infer<typeof OwnerResponse>;
 
+// R7.1 · /panel/api/shops/:slug/team (solo dueño). PATCH y DELETE devuelven 204.
+export const TeamError = z.enum(["ALREADY_MEMBER", "INVITATION_INVALID", "ACCOUNT_EXISTS", "INVITATION_LIMIT"]);
+export const NewInvitationBody = z.strictObject({
+  name: RegisterBody.shape.name,
+  email: z.string().trim().toLowerCase().pipe(RegisterBody.shape.email),
+  role: z.literal("staff"),
+  permissions: Permissions,
+  discountCapPct: DiscountCap,
+});
+export type NewInvitationBody = z.infer<typeof NewInvitationBody>;
+/** PATCH …/team/:memberId · DELETE …/team/:memberId (403 sobre el dueño). */
+export const UpdateMemberBody = NewInvitationBody.pick({ permissions: true, discountCapPct: true }).partial()
+  .refine((body) => body.permissions !== undefined || body.discountCapPct !== undefined);
+export type UpdateMemberBody = z.infer<typeof UpdateMemberBody>;
+/** GET …/team · DELETE …/team/invitations/:id revoca una invitación. */
+export const TeamMember = OwnerShopResponse.pick({ id: true, role: true, permissions: true, discountCapPct: true })
+  .extend({ name: z.string(), email: z.string(), mfaEnabled: z.boolean() });
+export type TeamMember = z.infer<typeof TeamMember>;
+export const PendingInvitation = NewInvitationBody.extend({ id: z.uuid(), expiresAt: z.iso.datetime() });
+export type PendingInvitation = z.infer<typeof PendingInvitation>;
+export const TeamResponse = z.object({ members: z.array(TeamMember), invitations: z.array(PendingInvitation) });
+export type TeamResponse = z.infer<typeof TeamResponse>;
+/** POST …/team/invitations → 201 · 409 ALREADY_MEMBER o INVITATION_LIMIT. Única respuesta con enlace. */
+export const NewInvitationResponse = z.object({ invitation: PendingInvitation, url: z.url() });
+/** GET /auth/invitations/:token → 200 · 404 INVITATION_INVALID */
+export const InvitationResponse = NewInvitationBody.pick({ name: true, email: true, role: true }).extend({ shopName: z.string() });
+/** POST /auth/invitations/:token/accept · con sesión basta {} · 409 ACCOUNT_EXISTS o ALREADY_MEMBER */
+export const AcceptInvitationBody = RegisterBody.pick({ name: true, password: true }).strict();
+export type AcceptInvitationBody = z.infer<typeof AcceptInvitationBody>;
+export const AcceptInvitationResponse = z.union([OwnerResponse, MfaRequiredResponse]);
+
 // ---------------------------------------------------------------------------
-// Panel: agenda (fase 3 de PLAN-SAAS.md). Todas bajo /panel/api/shops/:slug (sesión de dueño).
+// Panel: agenda bajo /panel/api/shops/:slug (sesión de miembro). Acciones según permissions.ts.
 // ---------------------------------------------------------------------------
 
 export const AppointmentStatus = z.enum(["booked", "cancelled", "no_show"]);
@@ -316,6 +356,8 @@ export const ClientConsent = z.object({
 }).nullable();
 export type ClientConsent = z.infer<typeof ClientConsent>;
 
+// R7.1: ClientSummary y ClientDetail conservan teléfono obligatorio para la interfaz antigua.
+// R7.2 debe usar las respuestas nullable de abajo y adaptar ContactActions.
 const ClientBase = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -352,6 +394,10 @@ export const ClientDetail = ClientBase.extend({
   history: z.array(PanelAppointment).max(50),
 });
 export type ClientDetail = z.infer<typeof ClientDetail>;
+
+/** Sin clients.view_phone el panel devuelve null, también en las citas de la ficha. */
+export const ClientSearchResponse = z.array(ClientSummary.extend({ phone: ClientBase.shape.phone.nullable() }));
+export const ClientDetailResponse = ClientDetail.extend({ phone: ClientBase.shape.phone.nullable() });
 
 export const ClientSearchBody = z.object({ q: z.string().trim().max(60).optional() });
 export type ClientSearchBody = z.infer<typeof ClientSearchBody>;
@@ -664,7 +710,7 @@ export type PanelBookingBody = z.infer<typeof PanelBookingBody>;
 
 // ---------------------------------------------------------------------------
 // Promociones (R2). POST y PUT reemplazan el formulario completo. null indica «sin restricción».
-// GET …/promotions → PromotionsResponse (también para empleados). Las escrituras son del dueño.
+// GET …/promotions para todos. Cambios con promotions.manage, interruptor solo del dueño.
 // POST …/promotions → 201 Promotion. PUT …/promotions/:id y PATCH …/:id/status → 200 Promotion.
 // PUT …/promotions/enabled → { enabled }. 400 invalid_arguments o INVALID_INPUT, 403 FORBIDDEN,
 // 404 NOT_FOUND (promoción inexistente o ajena), 409 CONFLICT (límite de promociones).
@@ -783,7 +829,7 @@ export type Promotion = z.infer<typeof Promotion>;
 export const PromotionsResponse = z.object({ enabled: z.boolean(), promotions: z.array(Promotion) });
 export type PromotionsResponse = z.infer<typeof PromotionsResponse>;
 
-/** GET …/promotions/results (solo dueño). Ambos días incluidos, en Bogotá. Descuentos puntuales aparte en manual. */
+/** GET …/promotions/results (promotions.results). Ambos días incluidos, en Bogotá. Descuentos puntuales aparte en manual. */
 export const PromotionResultsQuery = z
   .object({ from: z.iso.date(), to: z.iso.date() })
   .refine((q) => q.to >= q.from, "to debe ser igual o posterior a from")

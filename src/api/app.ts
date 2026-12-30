@@ -7,6 +7,7 @@ import { createAuthRouter, type AuthRouterOptions } from "./auth.routes";
 import { createPanelRouter } from "./panel.routes";
 import { rateLimit, type RateLimitConfig } from "./rate-limit";
 import { createRouter, type RouterOptions } from "./routes";
+import { TeamError } from "./team.service";
 import { securityHeaders } from "./security-headers";
 
 export interface AppOptions extends RouterOptions {
@@ -40,7 +41,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(createRouter({ onSessionBooked: options.onSessionBooked }));
   app.use(createAuthRouter(options.auth));
-  app.use(createPanelRouter());
+  app.use(createPanelRouter(options.auth?.webUrl));
   // Fotos guardadas en la carpeta local (desarrollo, sin Neon Object Storage). Con S3 la carpeta no existe y no sirve nada.
   app.use("/uploads", express.static(LOCAL_UPLOADS_DIR, { fallthrough: true, index: false, dotfiles: "deny", maxAge: "1y", immutable: true }));
 
@@ -52,6 +53,10 @@ export function createApp(options: AppOptions = {}) {
   // Errores no esperados. Express 5 también atrapa los de funciones async.
   // Nunca devolvemos el stack ni el mensaje interno al cliente: solo al log.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof TeamError) {
+      res.status(err.status).json({ error: err.code, message: err.message });
+      return;
+    }
     const status = (err as { status?: number }).status;
     if (status === 400) {
       // JSON mal formado en el body
@@ -62,7 +67,12 @@ export function createApp(options: AppOptions = {}) {
       res.status(413).json({ error: "TOO_LARGE", message: "El archivo es muy pesado (máximo 1 MB)." });
       return;
     }
-    console.error("[api] error inesperado:", err);
+    // Los errores de Postgres pueden incluir filas completas. Nunca registrar enlaces ni correos.
+    if (/^\/auth\/invitations|^\/panel\/api\/shops\/[^/]+\/team/i.test(_req.path)) {
+      console.error("[api] error inesperado en equipo");
+    } else {
+      console.error("[api] error inesperado:", err);
+    }
     res.status(500).json({ error: "INTERNAL", message: "Error interno. Intenta de nuevo." });
   });
 

@@ -1549,3 +1549,17 @@ Dos detalles del mismo cuidado:
 - Cuando se dibuja algo con datos de una persona, se pone lo mínimo. La tarjeta usa solo el primer nombre, el que el cliente eligió en su perfil, y nunca el celular.
 
 Y una mejora de orden: la foto del barbero y el logo se cargaban de la misma forma. Ahora comparten una sola función (`loadCardImage`) con los mismos límites de tiempo, tamaño y formato. Una regla de seguridad escrita en un solo lugar no se olvida en el segundo.
+
+## 78. Permisos que se preguntan en cada pedido
+
+Hecha por Codex y revisada por Claude.
+
+Hasta ahora el panel solo distinguía «dueño» de «empleado». R7 agrega permisos por persona: el dueño enciende o apaga, uno por uno, lo que puede hacer cada administrador.
+
+Tres ideas sostienen el diseño:
+
+- **El servidor decide, no la pantalla.** Esconder un botón es comodidad; la seguridad está en que la API pregunte, en cada pedido, «¿esta persona tiene este permiso en esta barbería?». Los permisos se leen de la base cada vez, así que quitarle uno a alguien vale desde su siguiente clic, aunque tenga la sesión abierta.
+- **Un dato oculto no se manda.** Para que un administrador no vea el celular de los clientes, la API lo cambia por vacío antes de responder. Si solo se escondiera en pantalla, cualquiera podría verlo con las herramientas del navegador. Hay que buscar todos los caminos por donde sale el dato: aquí apareció uno inesperado, la lista de citas que chocan al cambiar un horario.
+- **Un enlace secreto se guarda como hash y se ata a una persona.** La invitación se manda por WhatsApp, que es cómodo pero se puede reenviar. Por eso el enlace solo sirve para el correo que puso el dueño, vence en 48 horas, se usa una vez y en la base solo queda su huella (SHA-256), como en «olvidé mi contraseña».
+
+Y una lección de concurrencia: dos acciones al mismo tiempo (aceptar una invitación mientras el dueño la reenvía) pueden dejar el sistema en un estado que ninguna de las dos buscaba. Se resuelve haciendo que una espere a la otra con un bloqueo en la base, eligiendo uno que no frene más de lo necesario.

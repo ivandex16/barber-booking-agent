@@ -131,7 +131,7 @@ describe("cobros", () => {
 
   test("empleado cobra una cita de paso, solo dueño anula, otra barbería no la ve", async () => {
     const staff = await dueño("turno@example.invalid", FILO);
-    await pool.query("UPDATE shop_members SET role = 'staff' WHERE shop_id = $1", [FILO]);
+    await pool.query("UPDATE shop_members SET role = 'staff', permissions = '{appointments.charge}' WHERE shop_id = $1", [FILO]);
     const other = await dueño("otra@example.invalid", NORTE);
     const a = await past(1, true);
     const url = path(a.id) + "/charge";

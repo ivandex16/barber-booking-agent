@@ -28,7 +28,7 @@ export const handlers = [
     return sessionError(token) ?? HttpResponse.json({ clientName: "Mateo", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(), shop: mockShop });
   }),
 
-  http.get(/\/api\/(?:panel\/api\/shops\/filo\/)?slots$/, async ({ request }) => {
+  http.get(/\/api\/(?:panel\/api\/shops\/(?:filo|norte)\/)?slots$/, async ({ request }) => {
     await delay(250);
     const url = new URL(request.url);
     const barber = catalog.barbers.find((b) => b.id === url.searchParams.get("barberId"));

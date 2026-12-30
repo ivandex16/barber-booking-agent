@@ -87,6 +87,12 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
   - Quitar el acceso cierra las sesiones; el último dueño no se puede quitar.
   - RLS de `member_invitations` entre barberías.
 
+**Avance de Codex, 29 dic 2026.** Implementados la migración 27, el catálogo, los permisos por pedido, la API de equipo e invitaciones, el contrato, las simulaciones y las pruebas. La API oculta el celular también en los conflictos de horario. La migración se prueba en `equipo_api_test` sobre la 26 con un administrador previo. Sin cambios en Neon.
+
+**Pendiente para la parte 2.** Adaptar `ContactActions` y cada uso del celular en el panel cuando llegue `null`. Usar `ClientDetailResponse` y `ClientSearchResponse` y quitar las versiones temporales de lectura con teléfono obligatorio (`ClientDetail` y `ClientSummary`). Al crear una ficha se sigue exigiendo el celular. Las simulaciones incluyen Filo (dueño), Norte (administrador) y los enlaces de prueba de `MOCK_INVITATIONS`.
+
+**Revisión de Claude · 29 dic 2026.** Aprobada sin cambios. 723 pruebas en 53 suites en `revision_equipo_test`, tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios. Sin hallazgos altos ni medios (detalle en la bitácora). La migración 27 va en Neon `develop` antes de desplegar.
+
 ### 2. Pantalla Equipo y panel según permisos
 
 - **Ajustes > Equipo** (solo el dueño), con los componentes de `web/src/panel/ui.tsx`:

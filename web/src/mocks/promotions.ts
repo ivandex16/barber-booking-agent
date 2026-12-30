@@ -8,7 +8,7 @@ import {
 import { clientProgress, promotionsFor, withBookingOffer } from "../../../src/api/promotions.engine";
 import { clients, catalog, mockAppointments, mockContact, promotionSettings } from "./fixtures";
 
-const shop = "/api/panel/api/shops/filo";
+const shop = "/api/panel/api/shops/:slug";
 const base = `${shop}/promotions`;
 const names = {
   services: Object.fromEntries(catalog.services.map((s) => [s.id, s.name])),

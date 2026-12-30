@@ -1,3 +1,4 @@
+import { STAFF_PERMISSIONS } from "../src/api/permissions";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import request from "supertest";
@@ -22,7 +23,7 @@ let owner: ReturnType<typeof request.agent>;
 async function member(shop: string, role: "owner" | "staff") {
   const email = `${randomUUID()}@example.invalid`;
   const { rows } = await pool.query("INSERT INTO owners (email, name, password_hash) VALUES ($1, 'Prueba', $2) RETURNING id", [email, hash]);
-  await pool.query("INSERT INTO shop_members (shop_id, owner_id, role) VALUES ($1, $2, $3)", [shop, rows[0].id, role]);
+  await pool.query("INSERT INTO shop_members (shop_id, owner_id, role, permissions) VALUES ($1, $2, $3, $4)", [shop, rows[0].id, role, role === "staff" ? STAFF_PERMISSIONS : []]);
   const agent = request.agent(app);
   await agent.post("/auth/login").send({ email, password }).expect(200);
   return agent;

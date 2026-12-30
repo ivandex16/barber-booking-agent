@@ -5,6 +5,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
+import { strict as assert } from 'node:assert';
+import { STAFF_CAP, STAFF_PERMISSIONS } from '../../src/api/permissions';
 import { API_USER_PASSWORD, TEST_DATABASE_URL } from './test-db-url';
 
 export default async function globalSetup(): Promise<void> {
@@ -34,7 +36,19 @@ export default async function globalSetup(): Promise<void> {
   await db.connect();
   const dir = join(__dirname, '..', '..', 'db');
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    // Probar la transición 26 → 27 con un administrador anterior, antes del primer resetDb.
+    if (file === '27-team.sql') {
+      await db.query(`WITH previous AS (
+        INSERT INTO owners (email, name, password_hash) VALUES ('previo@example.invalid', 'Previo', 'scrypt$prueba') RETURNING id
+      ) INSERT INTO shop_members (shop_id, owner_id, role)
+        SELECT shops.id, previous.id, 'staff' FROM shops CROSS JOIN previous WHERE slug = 'filo'`);
+    }
     await db.query(readFileSync(join(dir, file), 'utf8'));
+    if (file === '27-team.sql') {
+      const migrated = await db.query("SELECT permissions, discount_cap_pct FROM shop_members WHERE role = 'staff'");
+      assert.deepEqual(migrated.rows, [{ permissions: STAFF_PERMISSIONS, discount_cap_pct: STAFF_CAP }]);
+      await db.query("DELETE FROM owners WHERE email = 'previo@example.invalid'");
+    }
   }
   // Solo en el Postgres local de pruebas: api_user nace sin contraseña (db/18-api-user.sql).
   await db.query(`ALTER ROLE api_user LOGIN PASSWORD '${API_USER_PASSWORD}'`);

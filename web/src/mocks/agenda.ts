@@ -1,11 +1,12 @@
-// La sesión simulada es de dueño. Los cobros y las fichas comparten las mismas citas en memoria.
+// Los cobros y las fichas comparten las mismas citas en memoria.
 import { http, HttpResponse } from "msw";
 import { AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
 import { mockOffers, offeredIds, redemptions } from "./promotions";
 import { bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
-import { catalog, mockAppointments, mockMember, promotionSettings } from "./fixtures";
+import { catalog, mockAppointments, promotionSettings } from "./fixtures";
+import { mockOwner } from "./mfa";
 
-const shop = "/api/panel/api/shops/filo";
+const shop = "/api/panel/api/shops/:slug";
 const charge = `${shop}/appointments/:appointmentId/charge`;
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });
 
@@ -29,7 +30,7 @@ export const agendaHandlers = [
     const parsed = ChargeBody.safeParse(body);
     if (!parsed.success) return error(400, "invalid_arguments", "Revisa el cobro.");
     const { promotionId, manualDiscount } = parsed.data;
-    if (manualDiscount && mockMember.role !== "owner") {
+    if (manualDiscount && !mockOwner(params.slug)) {
       return error(403, "FORBIDDEN", "Solo el dueño puede dar un descuento puntual.");
     }
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
@@ -53,6 +54,7 @@ export const agendaHandlers = [
     return HttpResponse.json(PanelAppointment.parse(a), { status: 201 });
   }),
   http.delete(charge, ({ params }) => {
+    if (!mockOwner(params.slug)) return error(403, "FORBIDDEN", "Solo el dueño puede anular el cobro.");
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
     if (!a.charge) return error(404, "NOT_CHARGED", "Esta cita no tiene un cobro.");

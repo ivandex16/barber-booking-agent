@@ -1,3 +1,4 @@
+import { STAFF_PERMISSIONS } from "../src/api/permissions";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../src/api/app";
@@ -25,7 +26,7 @@ async function member(shop: string, role: "owner" | "staff") {
   const email = `${randomUUID()}@example.invalid`;
   const { rows } = await pool.query("INSERT INTO owners (email, name, password_hash) VALUES ($1, 'Ana', $2) RETURNING id", [email, hash]);
   const owner = rows[0].id;
-  await pool.query("INSERT INTO shop_members (shop_id, owner_id, role) VALUES ($1, $2, $3)", [shop, owner, role]);
+  await pool.query("INSERT INTO shop_members (shop_id, owner_id, role, permissions) VALUES ($1, $2, $3, $4)", [shop, owner, role, role === "staff" ? STAFF_PERMISSIONS : []]);
   const browser = request.agent(app);
   await browser.post("/auth/login").send({ email, password }).expect(200);
   return { browser, owner };

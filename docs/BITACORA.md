@@ -1600,6 +1600,31 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - El logo solo se descarga desde el almacenamiento propio o por https, con un límite de 4 s, tamaño máximo y solo JPEG o PNG. Si falla, se usa la inicial. La dirección del logo no se puede escribir a mano desde el perfil, solo sale de la subida de imágenes.
 - **Bajo, aceptado.** Dibujar la imagen cuesta más que el texto y «sellos» sigue sin tope por celular (ver parte 1). Si el logo tarda, la respuesta puede demorar hasta 4 s. Si se ve abuso, se suma al tope de SEC-06.
 
+## 2026-12-29 · R7, parte 1. Permisos e invitaciones en la API (rama `feat/r7-equipo-api`)
+
+Hecha por Codex y revisada por Claude. Requiere la migración 27.
+
+- **Migración 27** (`db/27-team.sql`): `shop_members` suma `permissions` y `discount_cap_pct`. Un `CHECK` impide que el dueño tenga lista o tope. Los `staff` que ya existían reciben los permisos iniciales del administrador y tope de 20 %. Tabla nueva `member_invitations` con RLS por barbería, política para `api_user` y sin `DELETE`: una invitación se revoca, no se borra.
+- **Catálogo** en `src/api/permissions.ts`: 14 permisos con etiqueta, valor inicial y si ya se aplican. Lo usan la API, el contrato y las simulaciones.
+- **Cada ruta del panel pide su permiso** (`requirePermission`). El rol y los permisos se leen de la base en cada pedido: un cambio vale desde el siguiente clic. Siguen solo para el dueño: el equipo, WhatsApp, «Usar promociones», la configuración inicial, el descuento puntual, anular cobros y las ausencias del día (estas tres hasta la parte 4).
+- **Celular del cliente:** sin «Ver el celular del cliente», la API lo devuelve vacío en la agenda, las fichas, la búsqueda, las citas y los choques al cambiar un horario o crear una ausencia. Este último caso no estaba en el encargo y lo encontró Codex.
+- **Equipo** (solo el dueño): ver miembros e invitaciones, invitar, revocar, cambiar permisos o tope y quitar acceso. Quitar el acceso cierra las sesiones de esa persona si no pertenece a otra barbería.
+- **Invitación:** enlace de un solo uso que vence en 48 horas, guardado solo como hash y atado al correo. Sin cuenta, se crea con ese correo; con cuenta, hay que entrar con ese correo. Sigue el mismo camino del login, incluido el MFA. Máximo 20 pendientes por barbería. Volver a invitar el mismo correo revoca el enlace anterior.
+- Codex resolvió dos casos simultáneos: aceptar mientras el dueño vuelve a invitar, y el límite de 20 con dos pedidos a la vez.
+- Contrato y simulaciones: barbería simulada «norte» donde la sesión es de administrador, equipo de ejemplo e invitaciones vigente y vencida.
+- **Para la parte 2:** los botones de contacto del panel deben aceptar un celular vacío. La interfaz sigue usando versiones temporales del contrato que exigen celular (anotado en PLAN-R7).
+- Pasaron `npx tsc --noEmit`, `npm run build` y 723 pruebas en 53 suites en la base de Claude (`revision_equipo_test`), incluido el paso de la 26 a la 27 con un administrador previo. El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios. Sin pantallas nuevas en esta parte.
+
+### Revisión de seguridad (parte 1 de R7)
+
+- **Sin hallazgos altos ni medios.**
+- Los permisos se comprueban en el servidor en cada pedido, nunca desde el cuerpo ni una cookie. Hay pruebas por ruta con el dueño, un administrador con solo ese permiso, uno con todos menos ese y alguien de otra barbería.
+- Ni con todos los permisos un administrador llega al equipo, WhatsApp, «Usar promociones», la configuración, anular cobros o descuentos puntuales (hay prueba). Nadie puede cambiar o quitar al dueño, ni cambiarse a sí mismo.
+- El enlace solo sale una vez, en la respuesta al crearlo, con `Cache-Control: no-store`. El registro de acciones guarda ids, nunca correos ni enlaces. Si se reenvía el enlace a otra persona, no le sirve.
+- Las rutas públicas de invitación tienen tope por IP (10 por hora) y el mismo mensaje para enlace vencido, usado, revocado o inexistente.
+- **Bajo, aceptado.** Los errores inesperados de las rutas del equipo se registran sin detalle, para no dejar correos o enlaces en los registros. Eso hace más difícil diagnosticar una falla. Mejora futura: registrar solo el código del error.
+- **Bajo, aceptado.** La base no valida que las claves de `permissions` existan; lo valida la API con el catálogo. Una clave desconocida guardada a mano no da ningún permiso.
+
 ## Pendientes técnicos (deuda)
 
 
