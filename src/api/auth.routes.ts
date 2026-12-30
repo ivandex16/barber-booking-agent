@@ -1,5 +1,7 @@
 // Rutas de cuentas y del panel del dueño (fase 2 de PLAN-SAAS.md).
 //
+//   GET  /auth/invitations/:token          datos públicos de la invitación
+//   POST /auth/invitations/:token/accept   une la cuenta y sigue el mismo flujo de sesión del login
 //   POST /auth/register          crea dueño + barbería y abre sesión
 //   POST /auth/login             abre sesión (límite de intentos); con MFA devuelve un reto en vez de sesión
 //   POST /auth/mfa/verify        reto + código → sesión
@@ -33,7 +35,8 @@ import {
   type OwnerShop,
   type OwnerView,
 } from "./auth.service";
-import { ForgotPasswordBody, LoginBody, MfaDisableBody, MfaEnableBody, MfaSetupBody, MfaVerifyBody, RegisterBody, ResetPasswordBody } from "./contract";
+import { acceptInvitation, previewInvitation } from "./team.service";
+import { AcceptInvitationBody, ForgotPasswordBody, LoginBody, MfaDisableBody, MfaEnableBody, MfaSetupBody, MfaVerifyBody, RegisterBody, ResetPasswordBody } from "./contract";
 import { isHttps, readCookie, serializeCookie } from "./cookies";
 import { mailerFromEnv, type Mailer } from "./mailer";
 import { audit } from "./audit";
@@ -136,12 +139,30 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
     if (!body) return;
     const result = await login(body.email, body.password, new Date(), req.ip);
     if (!result.ok) return sendError(res, result);
+    await finishLogin(req, res, result.data.ownerId);
+  });
+
+  async function finishLogin(req: Request, res: Response, ownerId: string) {
     // Con verificación en dos pasos la contraseña sola no crea sesión.
-    if (await hasMfa(result.data.ownerId)) {
-      res.json({ mfaRequired: true, challenge: await createMfaChallenge(result.data.ownerId) });
+    if (await hasMfa(ownerId)) {
+      res.json({ mfaRequired: true, challenge: await createMfaChallenge(ownerId) });
       return;
     }
-    await openSession(req, res, result.data.ownerId);
+    await openSession(req, res, ownerId);
+  }
+
+  router.get("/auth/invitations/:token", async (req, res) => {
+    res.set("Cache-Control", "no-store").json(await previewInvitation(req.params.token));
+  });
+
+  router.post("/auth/invitations/:token/accept", async (req, res) => {
+    const owner = await ownerFromSession(sessionToken(req));
+    if (!owner) await previewInvitation(req.params.token);
+    const body = owner ? undefined : parse(AcceptInvitationBody, req.body, res);
+    if (body === null) return;
+    const { ownerId, shopId } = await acceptInvitation(req.params.token, owner, body);
+    await audit({ action: "team.join", ownerId, shopId, target: ownerId, ip: req.ip });
+    await finishLogin(req, res, ownerId);
   });
 
   router.post("/auth/mfa/verify", async (req, res) => {

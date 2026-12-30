@@ -844,7 +844,7 @@ export async function resetDb(): Promise<void> {
 async function seedDb(db: pg.Pool): Promise<void> {
   // Las sesiones y los cobros apuntan a appointments. El TRUNCATE debe incluirlos.
   await db.query(`TRUNCATE appointment_charges, promotions, appointments, clients, booking_sessions, whatsapp_inbound`);
-  await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, shop_members, owners, shop_whatsapp, audit_log`);
+  await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, member_invitations, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM shops WHERE slug <> 'filo'`);

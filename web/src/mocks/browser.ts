@@ -1,3 +1,4 @@
+import { teamHandlers } from "./team";
 import { setupWorker } from "msw/browser";
 import { agendaHandlers } from "./agenda";
 import { clientHandlers } from "./clients";
@@ -5,4 +6,4 @@ import { handlers } from "./handlers";
 import { mfaHandlers } from "./mfa";
 import { promotionHandlers } from "./promotions";
 
-export const worker = setupWorker(...handlers, ...mfaHandlers, ...clientHandlers, ...agendaHandlers, ...promotionHandlers);
+export const worker = setupWorker(...teamHandlers, ...handlers, ...mfaHandlers, ...clientHandlers, ...agendaHandlers, ...promotionHandlers);

@@ -66,6 +66,8 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
     // setup y disable calculan scrypt: cuentan en el mismo techo que el login.
     { id: "mfa-password", match: is("POST", /^\/auth\/mfa\/(setup|disable)\/?$/), perIp: { limit: 10, windowMs: 15 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "register", match: is("POST", /^\/auth\/register\/?$/), perIp: { limit: 5, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
+    { id: "invitation", match: (req) => ["GET", "HEAD"].includes(req.method) && /^\/auth\/invitations\/[^/]+\/?$/i.test(req.path), perIp: { limit: 10, windowMs: 60 * 60_000 } },
+    { id: "accept", match: is("POST", /^\/auth\/invitations\/[^/]+\/accept\/?$/i), perIp: { limit: 10, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "forgot", match: is("POST", /^\/auth\/password\/forgot\/?$/), perIp: { limit: 5, windowMs: 60 * 60_000 } },
     { id: "reset", match: is("POST", /^\/auth\/password\/reset\/?$/), perIp: { limit: 10, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "slots", match: is("GET", /^\/slots\/?$/), perIp: { limit: 120, windowMs: 60_000 } },

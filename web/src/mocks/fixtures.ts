@@ -4,7 +4,6 @@
 import { ClientDetail, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 
-export const mockMember: { role: "owner" | "staff" } = { role: "owner" };
 export const promotionSettings = { enabled: true };
 
 const today = todayInBogota();

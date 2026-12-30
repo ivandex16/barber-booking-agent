@@ -4,7 +4,7 @@ import { ClientDetail, ClientSearchBody, ClientSummary, NewClientBody, ShopProfi
 import { clients, mockAppointments, mockShop, newClient } from "./fixtures";
 import { mockProgress } from "./promotions";
 
-const shop = "/api/panel/api/shops/filo";
+const shop = "/api/panel/api/shops/:slug";
 const base = `${shop}/clients`;
 const now = () => new Date().toISOString();
 const consent = () => ({ at: now(), source: "panel" as const });
