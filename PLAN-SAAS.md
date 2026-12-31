@@ -218,3 +218,5 @@ Promociones como Stitch · 31 dic 2026. La lista y las plantillas de Promociones
 Crear promoción en 3 pasos · 31 dic 2026. Crear y editar una promoción es una página de 3 pasos como en Stitch: cuándo aplica, qué gana el cliente y límites, con una vista previa que muestra un precio real. Tocar un aviso de promoción lleva a la lista y la resalta, sin abrir el editor. Sin migración. Hecha por Codex y revisada por Claude.
 
 Nombre automático de la promoción · 31 dic 2026. Al crear, si el nombre todavía es el que puso la plantilla, cambiar de condición lo actualiza (Sellos → Cumpleaños). Un nombre propio se respeta y al editar no cambia. Sin migración. Hecha por Codex y revisada por Claude.
+
+Avisos nuevos y anteriores · 31 dic 2026. La campana muestra solo los avisos sin leer y «Ver anteriores» abre el historial de 30 días. Al cerrar la lista, los avisos que viste quedan leídos y el número rojo vuelve a cero. Sin migración. Hecha por Codex en paralelo, en su propia carpeta, y revisada por Claude.

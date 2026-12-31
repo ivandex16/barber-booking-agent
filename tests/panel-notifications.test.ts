@@ -1,4 +1,6 @@
-import { badgeLabel, newNotices, noticeTarget, noticeTime, noticeTitle, type Notice } from "../web/src/panel/notifications";
+import {
+  badgeLabel, idsToMarkOnClose, newNotices, noticeSnapshot, noticeTarget, noticeTime, noticeTitle, type Notice,
+} from "../web/src/panel/notifications";
 
 test("la campana oculta el cero y limita el contador visible", () => {
   expect([0, 1, 9, 10, 100].map(badgeLabel)).toEqual(["", "1", "9", "9+", "9+"]);
@@ -47,6 +49,30 @@ test("cada tipo tiene un título corto", () => {
 });
 
 const sample: Notice = { id: "a", kind: "promotions.enabled", text: "Se encendieron.", createdAt: "2026-12-31T15:00:00Z", readAt: null };
+
+test("la foto conserva el orden de cada grupo y excluye los avisos que llegan después", () => {
+  const read = { ...sample, id: "d", readAt: sample.createdAt };
+  const items = [read, { ...sample, id: "c" }, { ...read, id: "b" }, sample];
+  const snapshot = noticeSnapshot(items);
+  items.unshift({ ...sample, id: "e" });
+  expect(snapshot).toEqual({ fresh: ["c", "a"], older: ["d", "b"] });
+  expect(idsToMarkOnClose(snapshot, items)).toEqual(["c", "a"]);
+});
+
+test("al cerrar solo se marcan los mostrados que siguen sin leer", () => {
+  const next = { ...sample, id: "b" };
+  const snapshot = noticeSnapshot([next, sample]);
+  const read = { ...sample, readAt: sample.createdAt };
+  expect(idsToMarkOnClose(snapshot, [next, read])).toEqual(["b"]);
+  expect(idsToMarkOnClose(snapshot, [{ ...next, readAt: sample.createdAt }, read])).toEqual([]);
+  expect(idsToMarkOnClose(snapshot, [read])).toEqual([]);
+});
+
+test("sin avisos nuevos al abrir no se marca nada al cerrar", () => {
+  const older = { ...sample, id: "b", readAt: sample.createdAt };
+  expect(idsToMarkOnClose(noticeSnapshot([older]), [sample, older])).toEqual([]);
+  expect(idsToMarkOnClose(noticeSnapshot([]), [])).toEqual([]);
+});
 
 test("la primera carga es silenciosa y al cambiar de barbería empieza de cero", () => {
   const first = newNotices(undefined, "filo", [sample]);

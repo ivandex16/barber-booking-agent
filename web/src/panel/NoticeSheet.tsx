@@ -1,9 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast, type ToastInput } from "../toast";
-import { BadgePercent, Bell, BellOff, CalendarOff, Percent, ReceiptText, UserRoundX } from "lucide-react";
+import { BadgePercent, Bell, BellOff, CalendarOff, ChevronDown, Percent, ReceiptText, UserRoundX } from "lucide-react";
 import type { useNotifications } from "./hooks";
-import { badgeLabel, newNotices, noticeTarget, noticeTime, noticeTitle, type Notice, type NoticeHistory } from "./notifications";
+import {
+  badgeLabel, idsToMarkOnClose, newNotices, noticeSnapshot, noticeTarget, noticeTime, noticeTitle,
+  type Notice, type NoticeHistory, type NoticeSnapshot,
+} from "./notifications";
 import type { PanelShop } from "./PanelFrame";
 import { Button, Empty, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
@@ -36,10 +39,11 @@ type Notices = ReturnType<typeof useNotifications>;
 function useOpenNotice(shop: PanelShop | undefined, notices: Notices, setOpen: (open: boolean) => void) {
   const navigate = useNavigate();
   const markRead = notices.read.mutate;
-  return useCallback((notice: Notice) => {
+  return useCallback((notice: Notice, fromSheet = false) => {
     if (!shop) return;
-    if (!notice.readAt) markRead({ ids: [notice.id] });
     const target = noticeTarget(notice, shop);
+    // Al navegar desde la hoja, el cierre ya incluye este aviso en el lote.
+    if (!notice.readAt && !(fromSheet && target)) markRead({ ids: [notice.id] });
     setOpen(!target);
     if (target) void navigate(target);
   }, [shop, markRead, navigate, setOpen]);
@@ -86,39 +90,61 @@ export function NoticeSheet({ shop, notices, onClose }: {
   const { inbox, read } = notices;
   const open = useOpenNotice(shop, notices, (show) => { if (!show) onClose(); });
   const now = useMinuteClock();
-  const unread = inbox.data?.unread ?? 0;
+  const [snapshot, setSnapshot] = useState<NoticeSnapshot>();
+  const [showOlder, setShowOlder] = useState(false);
+  const items = inbox.data?.notifications;
+  useEffect(() => {
+    if (!snapshot && items) setSnapshot(noticeSnapshot(items));
+  }, [snapshot, items]);
+
+  // La limpieza inicial de StrictMode ocurre antes de que se muestre la foto.
+  const markShown = useEffectEvent(() => {
+    if (!snapshot || !items) return;
+    const ids = idsToMarkOnClose(snapshot, items);
+    if (ids.length) read.mutate({ ids });
+  });
+  useEffect(() => () => markShown(), []);
+
+  const byId = new Map(items?.map((notice) => [notice.id, notice]));
+  const resolve = (ids: string[]) => ids.map((id) => byId.get(id)).filter((notice) => notice !== undefined);
+  const fresh = resolve(snapshot?.fresh ?? []);
+  const older = resolve(snapshot?.older ?? []);
+  const unread = fresh.filter((notice) => !notice.readAt).length;
   const subtitle = unread === 1 ? "1 nuevo" : unread > 0 ? `${unread} nuevos` : undefined;
 
   return (
     <Sheet title="Avisos" subtitle={subtitle} onClose={onClose}>
-      {inbox.isPending && <Skeleton className="h-36" />}
-      {inbox.isError && (
+      {(inbox.isPending || (items && !snapshot)) && <Skeleton className="h-36" />}
+      {inbox.isError && !items && (
         <Empty title="No pudimos cargar los avisos." action={
           <Button variant="ghost" onClick={() => void inbox.refetch()}>Reintentar</Button>
         } />
       )}
-      {inbox.isSuccess && (inbox.data.notifications.length === 0 ? (
+      {snapshot && (fresh.length + older.length === 0 ? (
         <Empty icon={<BellOff />} title="No tienes avisos nuevos.">
           Cuando tu equipo registre novedades, aparecerán aquí.
         </Empty>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-muted">Más recientes arriba</span>
-            {unread > 0 && (
-              <Button variant="quiet" className="px-1! text-xs! font-semibold text-text!" loading={read.isPending}
-                onClick={() => read.mutate({ all: true })}>
-                Marcar todo como leído
-              </Button>
-            )}
-          </div>
+          {fresh.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted">Más recientes arriba</span>
+              {unread > 0 && (
+                <Button variant="quiet" className="px-1! text-xs! font-semibold text-text!" loading={read.isPending}
+                  onClick={() => read.mutate({ all: true })}>
+                  Marcar todo como leído
+                </Button>
+              )}
+            </div>
+          ) : <Empty icon={<BellOff />} title="No tienes avisos nuevos." />}
           <ul className="flex flex-col gap-2.5">
-            {inbox.data.notifications.map((notice) => {
+            {(showOlder ? fresh.concat(older) : fresh).map((notice) => {
               const Icon = icons[notice.kind];
               const color = notice.kind === "charge.void" ? "text-danger" : notice.readAt ? "text-muted" : "text-accent";
               return (
                 <li key={notice.id}>
-                  <button type="button" onClick={() => open(notice)} disabled={!!notice.readAt && !noticeTarget(notice, shop)}
+                  {notice === older[0] && <p className="mb-2.5 text-xs text-muted">Anteriores</p>}
+                  <button type="button" onClick={() => open(notice, true)} disabled={!!notice.readAt && !noticeTarget(notice, shop)}
                     className={`flex w-full items-start gap-3 rounded-[var(--radius-md)] border border-border p-3 text-left text-sm enabled:cursor-pointer enabled:hover:bg-accent-soft focus-visible:-outline-offset-2 ${notice.readAt ? "bg-surface text-muted" : "border-l-4 border-l-accent bg-surface-raised"}`}>
                     <Icon className={`mt-0.5 size-5 shrink-0 ${color}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1 wrap-anywhere">
@@ -134,6 +160,11 @@ export function NoticeSheet({ shop, notices, onClose }: {
               );
             })}
           </ul>
+          {!showOlder && older.length > 0 && (
+            <Button variant="ghost" className="w-full" onClick={() => setShowOlder(true)}>
+              Ver anteriores <ChevronDown className="size-4" aria-hidden="true" />
+            </Button>
+          )}
         </>
       ))}
     </Sheet>

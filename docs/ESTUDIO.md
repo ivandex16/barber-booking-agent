@@ -1770,3 +1770,20 @@ Había tres salidas:
 Dos detalles completan la regla. Al **editar** nunca se cambia el nombre, porque ahí la promoción ya existe y su nombre es una decisión tomada. Y la comparación ignora espacios a los lados, para que « Sellos » cuente como automático.
 
 La idea para recordar: cuando el sistema llena algo por ti, puede corregirlo mientras siga siendo suyo; en cuanto lo escribes tú, pasa a ser tuyo.
+
+## 93. Cuándo un aviso ya se vio
+
+Hecha por Codex y revisada por Claude.
+
+«Leído» parece algo obvio, pero hay que decidir **en qué momento** pasa. Había tres opciones:
+
+- **Al tocar cada aviso.** Es lo que había. Con 20 avisos, la lista nunca se vacía.
+- **Al abrir la campana.** Simple, pero los avisos cambiarían de estilo o de lugar justo mientras los lees.
+- **Al cerrar la campana.** Es la que se eligió, como WhatsApp o Instagram. Lo que viste mientras estaba abierta queda leído cuando la cierras.
+
+Para que funcione hay dos trucos:
+
+- **Una foto al abrir.** La lista se recarga sola cada minuto. Si se pintara directo con los datos nuevos, los avisos saltarían de lugar. Por eso, al abrir se guarda qué avisos eran nuevos y cuáles anteriores, y la lista sigue esa foto hasta que se cierra. Un aviso que llega después no entra en la foto, así que tampoco se marca: no lo viste.
+- **Marcar al desmontar, no al tocar «Cerrar».** Hay muchas formas de cerrar: la X, tocar fuera, Escape o tocar un aviso que te lleva a otra pantalla. En esa última, el panel se vuelve a montar y el botón de cerrar nunca se llama. React avisa cuando un componente desaparece, sin importar la causa; ese es el lugar seguro para marcar.
+
+La idea para recordar: cuando algo debe pasar «al salir», engánchalo a que el componente desaparezca, no a un botón en particular.

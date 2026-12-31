@@ -1935,3 +1935,19 @@ Hecha por Codex y revisada por Claude. Solo web; la API y la base no cambian.
 - **Sin hallazgos de seguridad.** Solo cambia el nombre que se propone en el formulario; el servidor sigue validando igual.
 - **Claude probó en el navegador** el panel completo: Sellos → Cumpleaños → Siempre, un nombre propio, un nombre vacío y la edición de una promoción guardada.
 - **Lección:** dos suites completas a la vez en la misma máquina vuelven a sacar las pruebas sensibles a la carga. Si una tarea corre en paralelo, se repiten solo las suites que fallan antes de concluir.
+
+## 2026-12-31 · Avisos nuevos y anteriores (rama `feat/avisos-nuevos-anteriores`)
+
+Hecha por Codex y revisada por Claude. Solo web; la API y la base no cambian. Opción A2, aprobada por el dueño.
+
+- **Qué pasaba.** La campana mostraba todos los avisos de 30 días y solo se marcaban leídos al tocarlos uno por uno o con «Marcar todo como leído». Con muchos avisos no había forma de «limpiar» la lista.
+- **Qué cambia.** Al abrir la campana se ven solo los avisos sin leer. Abajo, «Ver anteriores» muestra los ya leídos con el rótulo «Anteriores». Mientras la lista está abierta nada cambia de lugar: un aviso que llega en ese momento aparece la próxima vez. **Al cerrar la lista** (X, fondo, Escape o tocar un aviso que lleva a otra pantalla), los avisos nuevos que se vieron quedan leídos, en un solo envío, y el número rojo vuelve a cero. Sin avisos nuevos sale «No tienes avisos nuevos.» con «Ver anteriores» debajo.
+- **Dónde.** `noticeSnapshot` e `idsToMarkOnClose` en `web/src/panel/notifications.ts` (lógica sin React, con pruebas). `NoticeSheet.tsx` toma la foto al abrir y marca al desmontarse, no solo en `onClose`, porque al navegar el panel se vuelve a montar. Tocar un aviso con destino desde la hoja ya no lo marca aparte: va en el mismo envío del cierre.
+- **Comprobado:** tipos y compilación de raíz y `web/` (sigue el aviso de 500 kB), sin React en la raíz. **797 pruebas en 59 suites en una sola corrida** en la base de Claude (`revision_avisos_test`). CRLF y `git diff --check` limpios.
+
+### Revisión (avisos nuevos y anteriores)
+
+- **Sin hallazgos de seguridad.** Usa la misma ruta para marcar leídos, con los ids de los avisos del propio dueño; el servidor sigue filtrando por barbería y destinatario.
+- **Claude revisó las capturas** a 360 y 1280 px y **probó en el navegador** tocar «Cliente no vino»: lleva a la Agenda, la campana queda en cero y al reabrir solo están los anteriores.
+- **Ajuste pedido por el dueño:** sin avisos nuevos ya no sale «Más recientes arriba».
+- **Primera tarea en paralelo.** Codex trabajó en una carpeta aparte (`orca/workspaces/…/avisos-nuevos-anteriores`), con su base y su puerto, mientras otra tarea usaba la carpeta principal. La documentación se escribió después del merge de la otra, para que los dos PR no chocaran.

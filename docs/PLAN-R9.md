@@ -157,6 +157,8 @@ Aprobada por el dueño el 31 dic 2026 (opción A2). Hoy la campana muestra todos
 - Tocar un aviso y «Marcar todo como leído» siguen igual.
 - Sin migración: usa el «leído» que ya existe.
 
+**Revisión de Claude · 31 dic 2026 (avisos nuevos y anteriores).** Aprobada con un ajuste. Hecha por Codex en su propia carpeta de trabajo, en paralelo con el arreglo del nombre: `notifications.ts` (`noticeSnapshot` e `idsToMarkOnClose`), `NoticeSheet.tsx` (foto al abrir, «Ver anteriores» y marcar al desmontar la hoja) y 3 pruebas nuevas en `tests/panel-notifications.test.ts`. 797 pruebas en 59 suites en una sola corrida en `revision_avisos_test`; tras traer `develop`, `tsc` y las suites de avisos y del formulario de promociones otra vez (42/42). Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px y probó en el navegador tocar un aviso que lleva a la Agenda: la campana queda en cero y al reabrir sale «No tienes avisos nuevos.» con «Ver anteriores». **Ajuste pedido por el dueño:** sin avisos nuevos ya no sale «Más recientes arriba». Sin migración.
+
 ### Después de la parte 4: eliminar promociones sin uso
 
 Aprobada por el dueño el 31 dic 2026. Hoy una promoción solo se puede apagar. Se agrega «Eliminar» en el menú «…», solo para las que nunca se usaron, con confirmación. Las que ya se usaron conservan «Apagar», con una línea que explique por qué no se pueden borrar (sus usos quedan en los resultados). Toca la API y quizá los permisos de `api_user`: si hace falta migración, se pregunta antes.

@@ -2,6 +2,22 @@ import type { NotificationsResponse, OwnerResponse } from "../../../src/api/cont
 import { addDays, clockLabelWithPeriod, dayNumber, monthLabel, nowMinutesInBogota, todayInBogota } from "../dates";
 
 export type Notice = NotificationsResponse["notifications"][number];
+export type NoticeSnapshot = { fresh: string[]; older: string[] };
+
+export function noticeSnapshot(notices: Notice[]): NoticeSnapshot {
+  const snapshot: NoticeSnapshot = { fresh: [], older: [] };
+  for (const notice of notices) {
+    const group = notice.readAt ? snapshot.older : snapshot.fresh;
+    group.push(notice.id);
+  }
+  return snapshot;
+}
+
+export function idsToMarkOnClose(snapshot: NoticeSnapshot, notices: Notice[]) {
+  const unread = new Set(notices.filter((notice) => !notice.readAt).map((notice) => notice.id));
+  return snapshot.fresh.filter((id) => unread.has(id));
+}
+
 type Shop = Pick<OwnerResponse["shops"][number], "slug" | "role" | "promotionsEnabled">;
 
 const titles: Record<Notice["kind"], string> = {
