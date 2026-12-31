@@ -1727,7 +1727,16 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - La fecha de la cita se lee dentro del aislamiento por barbería; el contador de no leídos sigue filtrando por la cuenta de la sesión.
 - Los enlaces `?cita=` y `?promo=` no abren nada que la persona no pudiera abrir antes: la cita debe estar en la agenda que la API ya le entrega, y la promoción solo se abre a quien tiene `promotions.manage`.
 
-## Pendientes técnicos (deuda)
+## 2026-12-30 · Textos de la tarjeta de sellos (rama `fix/textos-sellos`)
+
+Hecha por Codex y revisada por Claude, a pedido del dueño: en una promoción de sellos no se entendía por qué el formulario preguntaba dos veces por servicios.
+
+- Solo en promociones de sellos, el orden ahora es «**Qué servicios dan sello**» (antes «Qué servicios suman sello») y debajo «**En qué servicios se usa el premio**» (antes «Sobre qué servicios»). Primero ganar, después usar.
+- Las demás promociones siguen con «Sobre qué servicios».
+- El caso de «Elegir» sin servicios marcados ya se rechazaba antes de enviar, con el aviso junto al campo. Su texto pasa a «Elige al menos un servicio que dé sello.» (`src/api/contract.ts`), para que diga lo mismo que el título.
+- Cambian `web/src/panel/PromotionSheet.tsx` y ese texto de `src/api/contract.ts`. Pasaron los tipos de la raíz y de `web/` y la compilación de `web/`; CRLF y `git diff --check` limpios. Claude revisó las capturas a 360 y 1280 px.
+
+
 
 
 

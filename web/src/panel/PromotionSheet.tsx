@@ -116,12 +116,12 @@ export function PromotionSheet({ slug, initial, onClose, onSaved }: Props) {
             )}
             <FormError message={errors.rewardValue} />
           </div>
-          {scope("serviceIds", "Sobre qué servicios", services.data)}
+          {conditionKind === "visits" && scope("stampServiceIds", "Qué servicios dan sello", services.data)}
+          {scope("serviceIds", conditionKind === "visits" ? "En qué servicios se usa el premio" : "Sobre qué servicios", services.data)}
           {scope("barberIds", "Con qué barberos", barbers.data)}
           {conditionKind === "visits" && (
             <section className="flex flex-col gap-3 border-t border-border pt-4">
               <h3 className="font-semibold">Sellos</h3>
-              {scope("stampServiceIds", "Qué servicios suman sello", services.data)}
               <Select label="Vencimiento de los sellos" value={form.stampsExpireMonths}
                 onChange={(e) => patch({ stampsExpireMonths: e.target.value })}>
                 <option value="">No vencen</option>

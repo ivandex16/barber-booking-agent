@@ -198,3 +198,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R8, parte 1](docs/PLAN-R8.md) · 30 dic 2026. Avisos del panel en la API: diez eventos (promociones, «No vino», descuentos, anulaciones y «Faltó hoy») dejan un aviso para quien corresponde, nunca para quien actuó ni para el barbero. Rutas para listar y marcar como leídos. Migración 29, ya en Neon `develop`. La campana es la parte 2. Hecha por Codex y revisada por Claude.
 
 [R8, parte 2](docs/PLAN-R8.md) · 30 dic 2026. Campana de avisos en el panel, con el número de no leídos, en celular y computador. La lista marca como leído y lleva a la cita, la promoción o la ficha del barbero. El barbero no la ve. Sin migración. Hecha por Codex y revisada por Claude.
+
+Textos de sellos · 30 dic 2026. En una promoción de sellos, el formulario dice primero «Qué servicios dan sello» y después «En qué servicios se usa el premio». Sin migración. Hecha por Codex y revisada por Claude.
