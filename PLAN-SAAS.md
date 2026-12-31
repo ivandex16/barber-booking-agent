@@ -204,3 +204,5 @@ Textos de sellos · 30 dic 2026. En una promoción de sellos, el formulario dice
 Limpieza de avisos · 31 dic 2026. Los avisos del panel se borran a los 90 días con la limpieza que corre cada 6 horas, y la política de privacidad lo publica. La API no puede borrar avisos por su cuenta: usa una función de la base que nunca borra los de menos de 90 días. Migración 30, ya en Neon `develop`. Hecha por Codex y revisada por Claude.
 
 [R9, parte 1](docs/PLAN-R9.md) · 31 dic 2026. Lista de avisos rediseñada: cada aviso es una tarjeta con título corto, los no leídos resaltados, «N nuevos», estado vacío con icono y contador rojo. Cuando llega un aviso nuevo aparece una tarjeta flotante abajo a la izquierda (encima de las pestañas en celular) que lleva al destino. Sin migración. Hecha por Codex y revisada por Claude.
+
+Tarjetas de avisos a la derecha · 31 dic 2026. Las tarjetas de avisos nuevos salen abajo a la derecha en computador y arriba en celular, en la misma columna que los demás mensajes. Como mucho 2: el aviso más nuevo y «Y N avisos más». Duran 6 s. Sin migración. Hecha por Codex y revisada por Claude.

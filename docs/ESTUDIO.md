@@ -1670,3 +1670,16 @@ La solución es recordar los avisos que la pestaña ya vio:
 Esa regla quedó en una función pura, `newNotices()`, que recibe lo anotado y la lista y devuelve los nuevos y lo anotado actualizado. Al no depender de la pantalla, se prueba con datos sueltos: primera carga, uno nuevo, varios, ya leídos y cambio de barbería.
 
 La idea para recordar: cuando una fuente te da «todo» y tú quieres «lo nuevo», guarda qué ya viste y compara; y deja esa comparación fuera de la pantalla, donde se puede probar.
+
+## 86. Resumir en vez de apilar
+
+Hecha por Codex y revisada por Claude.
+
+Las tarjetas de avisos nuevos salían abajo a la izquierda, hasta tres a la vez, y se iban sumando. Con varios avisos seguidos tapaban botones y listas del panel. El dueño pidió moverlas a donde no estorben.
+
+El arreglo tiene dos partes:
+
+- **Un solo lugar para todos los mensajes.** Antes había dos columnas, una para avisos y otra para mensajes como «Horario guardado», y hacía falta una regla para que no se pisaran. Ahora es una sola columna: abajo a la derecha en computador, arriba en celular. Menos lugares también es menos código.
+- **Mostrar lo más importante y resumir el resto.** Si llegan cinco avisos, no salen cinco tarjetas: sale el más nuevo y «Y 4 avisos más», que abre la lista completa. Y si llega otra tanda, reemplaza a la anterior en vez de apilarse.
+
+La idea para recordar: un mensaje que interrumpe tiene que ocupar poco. Muestra uno, cuenta los demás y deja el detalle en la lista, donde la persona decide cuándo mirarlo.
