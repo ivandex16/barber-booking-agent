@@ -18,12 +18,18 @@ export function resultsRange(period: Period, now = new Date()): PromotionResults
   return { from: to.slice(0, 8) + "01", to };
 }
 
-export function resultLine(result?: PromotionResultsResponse["results"][number]) {
-  if (!result) return "Sin usos en este periodo";
-  const { newClients } = result;
-  const line = totalsLine(result);
-  if (!newClients) return line;
-  return line + (newClients === 1 ? " · 1 cliente nuevo" : ` · ${newClients} clientes nuevos`);
+export const periodText = { current: "este mes", previous: "el mes pasado", last90: "en 90 días" };
+
+export function resultLines(period: Period, result?: PromotionResultsResponse["results"][number]) {
+  const when = periodText[period];
+  if (!result?.uses) return { title: `Sin usos ${when}` };
+  const { uses, discountCOP, totalCOP, newClients } = result;
+  const clients = newClients === 1 ? "1\u00a0cliente nuevo" : `${newClients}\u00a0clientes nuevos`;
+  return {
+    title: `${uses} ${uses === 1 ? "uso" : "usos"} ${when}`,
+    discount: `${cop(discountCOP)}\u00a0descontados`,
+    details: `${cop(totalCOP)}\u00a0cobrados` + (newClients ? ` · ${clients}` : ""),
+  };
 }
 
 export function periodTotal(results: PromotionResultsResponse["results"]) {
@@ -33,17 +39,13 @@ export function periodTotal(results: PromotionResultsResponse["results"]) {
     uses += result.uses;
     discount += result.discountCOP;
   }
-  return uses ? `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discount)} descontados` : "Sin usos en este periodo";
+  return { uses, discount: cop(discount) };
 }
 
 export function manualResultLine(manual: PromotionResultsResponse["manual"]) {
-  return manual.uses > 0 ? `${cop(manual.discountCOP)} descontados · ${manual.uses} en total` : null;
+  return manual.uses > 0 ? { discount: cop(manual.discountCOP), count: `${manual.uses} en total` } : null;
 }
 
 export function personLine({ name, uses, discountCOP }: NonNullable<PromotionResultsResponse["manual"]["byPerson"]>[number]) {
   return `${name}: ${uses} ${uses === 1 ? "descuento" : "descuentos"} · ${cop(discountCOP)}`;
-}
-
-function totalsLine({ uses, discountCOP, totalCOP }: PromotionResultsResponse["manual"]) {
-  return `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discountCOP)} descontados · ${cop(totalCOP)} cobrados`;
 }

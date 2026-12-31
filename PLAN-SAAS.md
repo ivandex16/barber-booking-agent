@@ -212,3 +212,5 @@ Tarjetas de avisos a la derecha · 31 dic 2026. Las tarjetas de avisos nuevos sa
 Campana junto al título · 31 dic 2026. En computador la campana de avisos va en la fila del título de cada página, antes de los botones, como en Stitch Equipo; ya no está en la barra lateral. En celular sigue en la barra fija de arriba, con el estilo de Stitch. El barbero no la ve. Sin migración. Hecha por Codex y revisada por Claude.
 
 [R9, parte 2](docs/PLAN-R9.md) · 31 dic 2026. Equipo rediseñado: una sola lista con cuentas e invitaciones, permisos por grupo, menú «…» por persona y el aviso «N barberos sin acceso · Invitar». Al agregar, el rol va primero y los permisos recomendados vienen cerrados. En el celular, el botón principal de siete páginas pasa a un botón flotante abajo a la derecha. Sin migración. Hecha por Codex y revisada por Claude.
+
+Promociones como Stitch · 31 dic 2026. La lista y las plantillas de Promociones se ven como el diseño de Stitch: una promoción por fila, con icono, frase corta y cifras a la derecha, y las plantillas como tarjetas. El interruptor es verde cuando está activo, en todo el panel. Sin migración. Hecha por Codex y revisada por Claude.

@@ -1,5 +1,5 @@
 import { DAY_OFF_REASON, type TimeOffResponse } from "@contract";
-import { mockOwner, mockShopAccess } from "./mfa";
+import { currentAccount, mockOwner, mockShopAccess } from "./mfa";
 import { addDays, bogotaDateTime, todayInBogota } from "../dates";
 import { http, HttpResponse } from "msw";
 import {
@@ -32,6 +32,10 @@ const promotions = [
     redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
   make(PromotionBody.parse({ name: "Cumpleaños", conditionKind: "birthday", conditionValue: 3,
     rewardKind: "percent", rewardValue: 20, discountRounding: 1000 }), "active"),
+  make(PromotionBody.parse({ name: "Reserva anticipada", conditionKind: "advance", conditionValue: 24,
+    rewardKind: "percent", rewardValue: 10 }), "active"),
+  make(PromotionBody.parse({ name: "Todo el día", conditionKind: "always",
+    rewardKind: "amount", rewardValue: 2000 }), "paused"),
   make(PromotionBody.parse({ name: "Primera visita", conditionKind: "first_visit",
     rewardKind: "percent", rewardValue: 15 }), "paused"),
   make(PromotionBody.parse({ name: "Te extrañamos", conditionKind: "win_back", conditionValue: 45,
@@ -44,6 +48,8 @@ const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKin
   rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"], startMin: 540, endMin: 720 }), "active");
 export const offeredIds = new Map([["A010", cutOffer.id]]);
 promotions.unshift(cutOffer);
+const samples = new Set(promotions.map((p) => p.id));
+const startsEmpty = () => currentAccount() === "vacia@example.invalid";
 export const redemptions = new Map(mockAppointments.flatMap((a) =>
   a.charge?.promotionSummary ? [[a.id, cutOffer.id] as const] : []));
 const order = { active: 0, paused: 1, off: 2 };
@@ -128,6 +134,8 @@ function mockResults({ from, to }: PromotionResultsQuery, owner: boolean) {
   const today = todayInBogota();
   if (from <= today && today <= to) {
     results.set(cutOffer.id, { promotionId: cutOffer.id, uses: 8, discountCOP: 40000, totalCOP: 160000, newClients: 2 });
+    const stampsId = samplePromotionIds.get("Sellos")!;
+    results.set(stampsId, { promotionId: stampsId, uses: 24, discountCOP: 360000, totalCOP: 1440000, newClients: 4 });
     people.set("Ana", { name: "Ana", uses: 2, discountCOP: 7500 });
     people.set("Luis", { name: "Luis", uses: 1, discountCOP: 5000 });
     Object.assign(manual, { uses: 3, discountCOP: 12500, totalCOP: 62500 });
@@ -160,6 +168,10 @@ function mockResults({ from, to }: PromotionResultsQuery, owner: boolean) {
     results.set(promotionId, result);
   }
   const byPerson = [...people.values()].sort((a, b) => b.discountCOP - a.discountCOP);
+  if (startsEmpty()) {
+    for (const id of samples) results.delete(id);
+    return PromotionResultsResponse.parse({ from, to, manual: { uses: 0, discountCOP: 0, totalCOP: 0 }, results: [...results.values()] });
+  }
   return PromotionResultsResponse.parse({ from, to, manual: owner ? { ...manual, byPerson } : manual, results: [...results.values()] });
 }
 
@@ -217,7 +229,7 @@ export const promotionHandlers = [
   http.delete(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, true)),
   http.get(base, () => HttpResponse.json(PromotionsResponse.parse({
     enabled: promotionSettings.enabled,
-    promotions: [...promotions].sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),
+    promotions: promotions.filter((p) => !startsEmpty() || !samples.has(p.id)).sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),
   }))),
   http.post(base, ({ request }) => save(request)),
   http.put(`${base}/enabled`, async ({ request }) => {

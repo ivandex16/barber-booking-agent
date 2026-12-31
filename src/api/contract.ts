@@ -898,7 +898,7 @@ const promoMonth = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "
 
 export const formatPesos = (amount: number) => promoMoney.format(amount).replace(/\s/g, "");
 
-function promotionDays(days: number[]) {
+export function promotionDays(days: number[]) {
   if (new Set(days).size === 7) return "todos los días";
   // Empezar tras un día libre para agrupar también los rangos que pasan por el domingo.
   const first = days.find((day) => !days.includes((day + 6) % 7)) ?? 0;
@@ -913,7 +913,7 @@ function promotionDays(days: number[]) {
   return promoList.format(parts);
 }
 
-function promotionTime(minutes: number) {
+export function promotionTime(minutes: number) {
   if (minutes === 720) return "12:00 m.";
   const h = Math.floor(minutes / 60);
   return `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h >= 12 && h < 24 ? "p. m." : "a. m."}`;

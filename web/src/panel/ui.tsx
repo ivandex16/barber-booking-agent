@@ -81,11 +81,11 @@ export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputEl
   );
 }
 
-export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
+export function Select({ label, hideLabel, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; hideLabel?: boolean; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      <select {...props} className={controlClass}>
+      <span className={hideLabel ? "sr-only" : "text-xs font-medium text-muted"}>{label}</span>
+      <select {...props} className={`${controlClass} ${props.className ?? ""}`}>
         {children}
       </select>
     </label>
@@ -196,9 +196,9 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border px-0.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "border-accent bg-accent" : "border-border bg-surface-raised"}`}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border px-[3px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "border-success bg-success" : "border-border bg-surface-raised"}`}
     >
-      <span className={`size-4 rounded-full transition-transform duration-150 ${checked ? "translate-x-4 bg-on-accent" : "bg-muted"}`} />
+      <span className={`size-4 rounded-full transition-transform duration-150 ${checked ? "translate-x-5 bg-bg" : "bg-muted"}`} />
     </button>
   );
 }
@@ -208,7 +208,7 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <section className={`rounded-[var(--radius-lg)] border border-border bg-surface p-5 sm:p-6 ${className}`}>{children}</section>;
 }
 
-type MenuItem = { label: string; onSelect: () => void; danger?: boolean };
+type MenuItem = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean };
 
 export function Menu({ label, items, disabled }: { label: string; items: MenuItem[]; disabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
@@ -256,15 +256,15 @@ export function Menu({ label, items, disabled }: { label: string; items: MenuIte
     }}>
       <button type="button" ref={trigger} disabled={disabled} aria-label={label} aria-haspopup="menu"
         aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}
-        className="grid size-11 cursor-pointer place-items-center rounded-[var(--radius-md)] text-muted hover:bg-surface-raised hover:text-text focus-visible:outline-accent">
-        <Ellipsis className="size-5" aria-hidden="true" />
+        className="grid size-9 cursor-pointer place-items-center rounded-[var(--radius-md)] border border-border bg-surface-raised text-text hover:border-muted focus-visible:outline-accent lg:size-10">
+        <Ellipsis className="size-4 lg:size-5" aria-hidden="true" />
       </button>
       <div id={id} role="menu" aria-label={label} hidden={!open}
-        className="absolute right-0 z-20 mt-1 min-w-36 rounded-[var(--radius-md)] border border-border bg-surface p-1 shadow-[var(--panel-shadow)]">
+        className="absolute right-0 z-20 mt-1 min-w-40 rounded-[var(--radius-md)] border border-border bg-surface-raised p-1.5 shadow-[var(--panel-shadow)]">
         {items.map((item) => (
-          <Button key={item.label} role="menuitem" tabIndex={-1} variant="quiet" className="w-full justify-start!"
+          <Button key={item.label} role="menuitem" tabIndex={-1} variant="quiet" className="w-full justify-start! hover:bg-surface!"
             onClick={() => { close(); item.onSelect(); }}>
-            <span className={item.danger ? "text-danger" : "text-text"}>{item.label}</span>
+            <span className={`flex items-center gap-2 ${item.danger ? "text-danger" : "text-text"}`}>{item.icon}{item.label}</span>
           </Button>
         ))}
       </div>
