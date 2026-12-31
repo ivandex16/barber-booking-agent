@@ -1755,4 +1755,23 @@ Hecha por Codex y revisada por Claude, a pedido del dueño: en una promoción de
 - Simulaciones: la ficha del barbero dice «0 citas próximas» aunque «Faltó hoy» muestra citas de hoy. Solo pasa en los datos de prueba.
 - Equipo: «Marcar que un barbero faltó hoy» sale bajo «Configuración»; quedaría mejor en «Agenda y caja».
 - El archivo principal de la web pesa 701 kB y Vite avisa al compilar. Mejora posible: cargar el panel aparte de la web de reservas (`import()` por ruta).
-- Avisos (R8): los de más de 30 días ya no se muestran, pero quedan guardados. Falta una limpieza periódica.
+- ~~Avisos (R8): los de más de 30 días ya no se muestran, pero quedan guardados. Falta una limpieza periódica.~~ → resuelto en `feat/limpiar-avisos` (se borran a los 90 días, migración 30).
+
+## 2026-12-31 · Borrar los avisos viejos a los 90 días (rama `feat/limpiar-avisos`)
+
+Hecha por Codex y revisada por Claude. Cierra la decisión D7 de R8: la lista muestra 30 días, pero los avisos se guardaban para siempre.
+
+- **Qué hace:** la limpieza que ya corre al arrancar y cada 6 horas (`src/api/retention.ts`) ahora también borra los avisos de más de **90 días**, con sus destinatarios, y cuenta cuántos borró en el registro.
+- **Política de privacidad:** `web/public/privacidad.html` suma «Avisos del panel para dueños y empleados: 90 días.». La prueba que compara la política con el código también revisa esa línea. No se cambió `PRIVACY_VERSION`: es un dato interno de dueños y empleados, no de clientes. Queda anotado para la revisión de la Ley 1581.
+- **Qué falló y cómo se resolvió:** el borrado directo falló en tres pruebas con «permission denied». Era lo esperado: en R8 se quitó a `api_user` y `app_user` el permiso de borrar avisos, para que nadie borre el rastro. En lugar de devolver ese permiso, la **migración 30** (`db/30-notifications-cleanup.sql`) crea `public.delete_old_notifications(before)`:
+  - `SECURITY DEFINER` con `search_path` fijo (`pg_catalog, pg_temp`) y la tabla con su esquema.
+  - **Nunca borra avisos de menos de 90 días**, aunque le pasen una fecha futura (`LEAST(before, now() - interval '90 days')`).
+  - Sin permiso para `PUBLIC`; solo `api_user` la puede ejecutar. `app_user` (el rol dentro de `withShop`) no.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **772 pruebas en 56 suites en una sola corrida** en la base de Claude (`revision_limpieza_test`), con 3 nuevas: borra a los 91 días y conserva los de 89 y 90 junto con sus destinatarios; una fecha futura no borra nada reciente; `app_user` no ejecuta la función y `api_user` no puede borrar directo. El compilador de la raíz no carga React ni TSX. CRLF y `git diff --check` limpios.
+- **Migración 30 aplicada en Neon `develop`** el 31 dic 2026, con permiso del dueño, después de crear el respaldo `develop-respaldo-antes-30` y anotada en `schema_migrations`. Allá también se comprobó: la función es del dueño de la tabla (`neondb_owner`), `SECURITY DEFINER` con `search_path` fijo; solo `api_user` la ejecuta, y ni `api_user` ni `app_user` pueden borrar avisos ni destinatarios directo.
+
+### Revisión de seguridad (limpieza de avisos)
+
+- **Sin hallazgos altos ni medios.**
+- Claude comprobó en su base: `api_user` y `app_user` siguen sin poder borrar en `notifications` y `notification_recipients`; solo `api_user` ejecuta la función; la función es `SECURITY DEFINER`, con `search_path` fijo y sin permiso para `PUBLIC`.
+- **Bajo (aceptado):** la función borra avisos de todas las barberías a la vez. Es lo que debe hacer una limpieza por plazo, y el plazo mínimo está dentro de la función, así que quien la llame no puede adelantarlo.

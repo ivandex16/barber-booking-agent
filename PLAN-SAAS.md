@@ -200,3 +200,5 @@ Auditoría de solo lectura del código; un PR por tema, desde `develop`. Detalle
 [R8, parte 2](docs/PLAN-R8.md) · 30 dic 2026. Campana de avisos en el panel, con el número de no leídos, en celular y computador. La lista marca como leído y lleva a la cita, la promoción o la ficha del barbero. El barbero no la ve. Sin migración. Hecha por Codex y revisada por Claude.
 
 Textos de sellos · 30 dic 2026. En una promoción de sellos, el formulario dice primero «Qué servicios dan sello» y después «En qué servicios se usa el premio». Sin migración. Hecha por Codex y revisada por Claude.
+
+Limpieza de avisos · 31 dic 2026. Los avisos del panel se borran a los 90 días con la limpieza que corre cada 6 horas, y la política de privacidad lo publica. La API no puede borrar avisos por su cuenta: usa una función de la base que nunca borra los de menos de 90 días. Migración 30, ya en Neon `develop`. Hecha por Codex y revisada por Claude.

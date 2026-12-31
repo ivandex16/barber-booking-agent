@@ -1638,3 +1638,18 @@ Se eligió el enlace, como ya se hacía con el día y la vista de la Agenda. Al 
 Un detalle de seguridad: que un enlace diga «abre esta cita» no da permiso para verla. La Agenda solo la abre si está entre las citas que la API ya le entregó, y Promociones solo abre la promoción a quien puede editarla. El enlace elige qué mostrar, no quién puede verlo.
 
 La idea para recordar: lo que una pantalla debe recordar entre recargas va en el enlace, y quien decide los permisos sigue siendo la API.
+
+## 84. Abrir una puerta pequeña en vez de quitar la cerradura
+
+Hecha por Codex y revisada por Claude.
+
+En R8 se decidió que nadie puede borrar avisos: la API no tiene ese permiso en la base. Así nadie borra el rastro de lo que pasó. Pero los avisos no pueden quedarse para siempre: a los 90 días hay que borrarlos.
+
+Había dos maneras:
+
+- **Devolverle a la API el permiso de borrar.** Es una línea, pero entonces cualquier error o ataque en la API podría borrar avisos de ayer.
+- **Una función que solo hace una cosa.** La base guarda una función, `delete_old_notifications`, que corre con los permisos de su dueño (`SECURITY DEFINER`). La API solo puede llamarla, no borrar por su cuenta. Y la regla va dentro: aunque le pidan otra fecha, nunca borra nada de menos de 90 días.
+
+Se eligió la función. Dos cuidados que siempre lleva una función así: fijar el `search_path`, para que nadie la engañe con una tabla falsa del mismo nombre, y quitarle el permiso a `PUBLIC`, para que solo la use quien debe.
+
+La idea para recordar: cuando algo necesita una excepción, se le da una puerta pequeña con la regla adentro, no la llave de toda la casa.

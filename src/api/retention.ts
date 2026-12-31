@@ -5,6 +5,7 @@
 //   - Enlaces de reserva (celular y nombre): después de vencidos ya no abren nada.
 //   - Sesiones de dueños y enlaces de "olvidé mi contraseña" vencidos.
 //   - Registro de acciones de los dueños (con IP): 12 meses.
+//   - Avisos del panel para dueños y empleados: 90 días.
 //   - Las citas se conservan: son el historial de la barbería. Si un cliente pide que borren sus datos,
 //     eraseClient() las anonimiza.
 //
@@ -19,6 +20,7 @@ export const INBOUND_DAYS = 8;
 export const BOOKING_SESSION_DAYS = 30;
 export const OWNER_TOKEN_DAYS = 7;
 export const AUDIT_DAYS = 365;
+export const NOTIFICATION_DAYS = 90;
 const EVERY_MS = 6 * 3_600_000;
 
 /** Con qué queda una cita anonimizada (la tabla exige nombre y celular válidos). */
@@ -35,6 +37,9 @@ export async function deleteExpiredData(now: Date = new Date()) {
     ownerSessions: await run(`DELETE FROM owner_sessions WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
     passwordResets: await run(`DELETE FROM password_resets WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
     auditEntries: await run(`DELETE FROM audit_log WHERE at < $1`, AUDIT_DAYS),
+    notifications: (await pool.query<{ deleted: number }>(
+      `SELECT public.delete_old_notifications($1) AS deleted`, [daysBefore(now, NOTIFICATION_DAYS)],
+    )).rows[0]!.deleted,
   };
 }
 
@@ -44,7 +49,7 @@ export function scheduleRetention(log: (line: string) => void = (line) => consol
     deleteExpiredData()
       .then((n) => {
         if (Object.values(n).some(Boolean)) {
-          log(`[retención] borrados: ${n.inbound} mensajes, ${n.bookingSessions} enlaces, ${n.ownerSessions} sesiones, ${n.passwordResets} restablecimientos, ${n.auditEntries} registros de acciones`);
+          log(`[retención] borrados: ${n.inbound} mensajes, ${n.bookingSessions} enlaces, ${n.ownerSessions} sesiones, ${n.passwordResets} restablecimientos, ${n.auditEntries} registros de acciones, ${n.notifications} avisos`);
         }
       })
       .catch((err) => log(`[retención] no se pudo limpiar: ${(err as Error).message}`));
