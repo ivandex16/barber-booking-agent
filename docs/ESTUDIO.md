@@ -1683,3 +1683,18 @@ El arreglo tiene dos partes:
 - **Mostrar lo más importante y resumir el resto.** Si llegan cinco avisos, no salen cinco tarjetas: sale el más nuevo y «Y 4 avisos más», que abre la lista completa. Y si llega otra tanda, reemplaza a la anterior en vez de apilarse.
 
 La idea para recordar: un mensaje que interrumpe tiene que ocupar poco. Muestra uno, cuenta los demás y deja el detalle en la lista, donde la persona decide cuándo mirarlo.
+
+## 87. Que la tarjeta no se mueva cuando la tocas
+
+Hecha por Codex y revisada por Claude.
+
+Antes, al pausar una promoción, la tarjeta desaparecía de la pestaña «Activas». El dueño creyó que se había borrado. Al quitar las pestañas apareció otro problema: la API devuelve la lista ordenada por estado (activas, pausadas, apagadas), así que al pausar una tarjeta, esta saltaba a otra parte de la pantalla justo donde la persona estaba mirando.
+
+La solución separa dos órdenes:
+
+- **El orden de la base**, que sirve para la primera vez que abres la página.
+- **El orden de la pantalla**, que la página recuerda mientras estás en ella. Si una tarjeta cambia de activa a pausada, se queda en su lugar y solo cambian su etiqueta y su interruptor.
+
+La excepción es apagar, porque ahí sí se quiere que se vaya: la tarjeta se desvanece y, cuando termina la animación, pasa al grupo «Apagadas». Al volver a entrar a la página, todo aparece en el orden de la base.
+
+La idea para recordar: cuando la persona cambia algo, lo que tocó no debe moverse de debajo de su dedo. Que el orden «correcto» espere a la próxima visita.

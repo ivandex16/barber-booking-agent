@@ -45,9 +45,12 @@ export const days = WEEK.map((id, i) => ({
   id, label: "LMXJVSD".charAt(i), name: DAY_NAMES[id],
 }));
 export const templates = {
-  visits: { label: "Sellos", hint: "50 % al completar 6 visitas. Los sellos vencen a los 12 meses." },
-  birthday: { label: "Cumpleaños", hint: "20 % desde 3 días antes hasta 3 días después." },
-  blank: { label: "En blanco", hint: "Elige la condición y el premio desde cero." },
+  visits: { label: "Sellos", hint: "Con 6 sellos, la siguiente visita sale al 50 %" },
+  birthday: { label: "Cumpleaños", hint: "20 % en la semana de su cumpleaños" },
+  first_visit: { label: "Primera visita", hint: "Bienvenida a clientes nuevos" },
+  win_back: { label: "Te extrañamos", hint: "Si lleva 45 o más días sin venir" },
+  slow_hours: { label: "Horas flojas", hint: "Lunes a jueves, de 2:00 a 5:00 p. m." },
+  blank: { label: "En blanco", hint: "Crear una regla desde cero" },
 };
 export type Template = keyof typeof templates;
 type TextInput = "conditionValue" | "rewardValue" | "validFrom" | "validTo" | "startMin" | "endMin"
@@ -82,12 +85,19 @@ export function newForm(template: Template): PromotionForm {
     walkInWithClientCap: "allow", discountRounding: 1,
   };
   if (template === "blank") return base;
-  return {
-    ...base, name: templates[template].label, conditionKind: template,
-    ...(template === "visits"
-      ? { conditionValue: "6", rewardValue: "50", stampsExpireMonths: "12" }
-      : { conditionValue: "3", rewardValue: "20" }),
-  };
+  const form = { ...base, name: templates[template].label, rewardValue: "20" };
+  switch (template) {
+    case "visits":
+      return { ...form, conditionKind: template, conditionValue: "6", rewardValue: "50", stampsExpireMonths: "12" };
+    case "birthday":
+      return { ...form, conditionKind: template, conditionValue: "3" };
+    case "first_visit":
+      return { ...form, conditionKind: template, rewardValue: "15" };
+    case "win_back":
+      return { ...form, conditionKind: template, conditionValue: "45" };
+    case "slow_hours":
+      return { ...form, weekdays: [1, 2, 3, 4], startMin: "14:00", endMin: "17:00" };
+  }
 }
 
 export function hasWalkInRule(form: PromotionForm) {

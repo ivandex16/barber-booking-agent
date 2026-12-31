@@ -26,8 +26,18 @@ export function resultLine(result?: PromotionResultsResponse["results"][number])
   return line + (newClients === 1 ? " · 1 cliente nuevo" : ` · ${newClients} clientes nuevos`);
 }
 
+export function periodTotal(results: PromotionResultsResponse["results"]) {
+  let uses = 0;
+  let discount = 0;
+  for (const result of results) {
+    uses += result.uses;
+    discount += result.discountCOP;
+  }
+  return uses ? `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discount)} descontados` : "Sin usos en este periodo";
+}
+
 export function manualResultLine(manual: PromotionResultsResponse["manual"]) {
-  return manual.uses > 0 ? `Descuentos puntuales: ${totalsLine(manual)}` : null;
+  return manual.uses > 0 ? `${cop(manual.discountCOP)} descontados · ${manual.uses} en total` : null;
 }
 
 export function personLine({ name, uses, discountCOP }: NonNullable<PromotionResultsResponse["manual"]["byPerson"]>[number]) {

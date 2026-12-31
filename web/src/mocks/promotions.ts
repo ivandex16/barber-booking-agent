@@ -32,6 +32,10 @@ const promotions = [
     redeemVisitEarnsStamp: true, stampsExpiryMode: "card" }), "active"),
   make(PromotionBody.parse({ name: "Cumpleaños", conditionKind: "birthday", conditionValue: 3,
     rewardKind: "percent", rewardValue: 20, discountRounding: 1000 }), "active"),
+  make(PromotionBody.parse({ name: "Primera visita", conditionKind: "first_visit",
+    rewardKind: "percent", rewardValue: 15 }), "paused"),
+  make(PromotionBody.parse({ name: "Te extrañamos", conditionKind: "win_back", conditionValue: 45,
+    rewardKind: "percent", rewardValue: 20 }), "off"),
   make(PromotionBody.parse({ name: "Martes de barba", conditionKind: "always", weekdays: [2],
     rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
@@ -120,6 +124,14 @@ function mockResults({ from, to }: PromotionResultsQuery, owner: boolean) {
   const people = new Map<string, { name: string; uses: number; discountCOP: number }>();
   const manual = { uses: 0, discountCOP: 0, totalCOP: 0 };
   const results = new Map<string, PromotionResultsResponse["results"][number]>();
+  // Historial adicional para el resumen, incluso el primer día del mes.
+  const today = todayInBogota();
+  if (from <= today && today <= to) {
+    results.set(cutOffer.id, { promotionId: cutOffer.id, uses: 8, discountCOP: 40000, totalCOP: 160000, newClients: 2 });
+    people.set("Ana", { name: "Ana", uses: 2, discountCOP: 7500 });
+    people.set("Luis", { name: "Luis", uses: 1, discountCOP: 5000 });
+    Object.assign(manual, { uses: 3, discountCOP: 12500, totalCOP: 62500 });
+  }
   const charges = mockAppointments.flatMap(({ id, clientId, charge }) => charge ? [{ id, clientId, ...charge }] : []);
   // El contrato entrega chargedAt en Bogotá. Recorrer también el historial sin descuento.
   charges.sort((a, b) => Date.parse(a.chargedAt) - Date.parse(b.chargedAt) || a.id.localeCompare(b.id));

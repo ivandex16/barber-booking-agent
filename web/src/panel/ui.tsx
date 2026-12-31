@@ -1,8 +1,8 @@
 // Piezas visuales del panel. Diseño: Stitch (design/stitch, sistema "FILO BARBER CLUB"):
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
-import { Check, MessageCircle, Phone, Scissors, X } from "lucide-react";
-import { useId, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Check, Ellipsis, MessageCircle, Phone, Scissors, X } from "lucide-react";
+import { useId, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 /** El icono sigue el tamaño de la hora, incluso en las tarjetas de diez minutos. */
 export function ChargeMark() {
@@ -194,6 +194,70 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 /** Tarjeta: superficie con borde fino. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-[var(--radius-lg)] border border-border bg-surface p-5 sm:p-6 ${className}`}>{children}</section>;
+}
+
+type MenuItem = { label: string; onSelect: () => void; danger?: boolean };
+
+export function Menu({ label, items, disabled }: { label: string; items: MenuItem[]; disabled?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const focusLast = useRef(false);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const buttons = root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    buttons?.[focusLast.current ? buttons.length - 1 : 0]?.focus();
+    focusLast.current = false;
+    function outside(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) close();
+    }
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative" onBlur={(event) => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }} onKeyDown={(event) => {
+      if (event.key === "Escape" && open) {
+        event.stopPropagation();
+        close();
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      if (!open) {
+        focusLast.current = event.key === "ArrowUp";
+        setOpen(true);
+        return;
+      }
+      const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+      const index = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "ArrowDown" ? index + 1 : index <= 0 ? buttons.length - 1 : index - 1;
+      buttons[next % buttons.length]?.focus();
+    }}>
+      <button type="button" ref={trigger} disabled={disabled} aria-label={label} aria-haspopup="menu"
+        aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}
+        className="grid size-11 cursor-pointer place-items-center rounded-[var(--radius-md)] text-muted hover:bg-surface-raised hover:text-text focus-visible:outline-accent">
+        <Ellipsis className="size-5" aria-hidden="true" />
+      </button>
+      <div id={id} role="menu" aria-label={label} hidden={!open}
+        className="absolute right-0 z-20 mt-1 min-w-36 rounded-[var(--radius-md)] border border-border bg-surface p-1 shadow-[var(--panel-shadow)]">
+        {items.map((item) => (
+          <Button key={item.label} role="menuitem" tabIndex={-1} variant="quiet" className="w-full justify-start!"
+            onClick={() => { close(); item.onSelect(); }}>
+            <span className={item.danger ? "text-danger" : "text-text"}>{item.label}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Selector de pestañas o vistas (Día/Semana, Horario/Ausencias/Datos). */
