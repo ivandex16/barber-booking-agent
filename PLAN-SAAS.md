@@ -222,3 +222,5 @@ Nombre automático de la promoción · 31 dic 2026. Al crear, si el nombre todav
 Avisos nuevos y anteriores · 31 dic 2026. La campana muestra solo los avisos sin leer y «Ver anteriores» abre el historial de 30 días. Al cerrar la lista, los avisos que viste quedan leídos y el número rojo vuelve a cero. Sin migración. Hecha por Codex en paralelo, en su propia carpeta, y revisada por Claude.
 
 Eliminar promociones sin uso y avisos con nombre · 31 dic 2026. Una promoción que nunca se usó se puede eliminar desde el menú «…», con confirmación; las usadas solo se apagan, para no perder sus resultados. Los avisos de promociones dicen quién hizo el cambio («Ana apagó la promoción X»). Migración 31 (permiso de borrar, tipo de aviso nuevo y dos índices). Hecha por Codex y revisada por Claude.
+
+Horario del barbero en celular · 31 dic 2026. La pestaña Horario de un barbero ya no se sale de la pantalla en teléfonos angostos (hasta 320 px), incluso con varios bloques en un día. En computador se ve igual. Sin migración. Hecha por Codex y revisada por Claude.

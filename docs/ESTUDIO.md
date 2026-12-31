@@ -1805,3 +1805,15 @@ Dos detalles más:
 - **El aviso guarda el nombre, no el enlace.** «Ana eliminó la promoción X.» no puede llevar a la promoción, porque ya no existe. Por eso guarda el nombre en el texto y, al tocarlo, abre la lista.
 
 La idea para recordar: cuando dejas borrar algo, pregúntate qué otras cosas lo nombran. Si algo lo nombra, la base debe impedir el borrado, no solo la pantalla.
+
+## 95. Por qué algo no se encoge aunque le digas que puede
+
+Hecha por Codex y revisada por Claude.
+
+En celular, la pestaña Horario se salía de la pantalla. El primer arreglo fue el obvio: decirle a los campos de hora que podían encogerse (`min-w-0 flex-1`). No bastó. El problema estaba más arriba.
+
+La pestaña es una **cuadrícula** (`grid`). Si no se le dice cuántas columnas tiene, crea una sola columna «automática», y una columna automática **nunca es más angosta que lo más ancho que lleva dentro**. Así que la columna medía lo que pedía la fila de horas, y la tarjeta se salía de la pantalla. Los campos sí podían encogerse, pero nadie les pedía hacerlo.
+
+Con `grid-cols-1` la columna pasa a ser «una fracción del espacio disponible, aunque el contenido pida más». Ahí sí la tarjeta se ajusta a la pantalla y los campos se achican.
+
+La idea para recordar: cuando algo se desborda, no basta con mirar el elemento que se sale. Sube por sus contenedores, porque basta uno que no se encoja (una columna automática, un `flex` sin `min-w-0`) para que todo lo de adentro quede atrapado.
