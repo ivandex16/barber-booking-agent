@@ -896,6 +896,8 @@ const promoList = new Intl.ListFormat("es-CO");
 const promoMoney = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 const promoMonth = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" });
 
+export const formatPesos = (amount: number) => promoMoney.format(amount).replace(/\s/g, "");
+
 function promotionDays(days: number[]) {
   if (new Set(days).size === 7) return "todos los días";
   // Empezar tras un día libre para agrupar también los rangos que pasan por el domingo.
@@ -934,7 +936,7 @@ export function promotionRewardSummary(
   b: z.input<typeof PromotionBody>, serviceNames: Record<string, string>, short = true,
 ): string {
   const services = b.serviceIds ? promotionList(b.serviceIds, serviceNames) : "cualquier servicio";
-  const pesos = promoMoney.format(b.rewardValue ?? 0).replace(/\s/g, "");
+  const pesos = formatPesos(b.rewardValue ?? 0);
   const scope = short && !b.serviceIds ? "" : ` en ${services}`;
   return {
     percent: `${b.rewardValue} % de descuento${scope}`,
@@ -970,7 +972,7 @@ export function promotionSummary(
   if (b.stampsExpiryMode === "card") parts.push("los sellos vencen todos juntos");
   if (b.walkInWithClientCap === "deny") parts.push("no aplica a clientes de paso");
   if (b.discountRounding && b.discountRounding !== 1) {
-    parts.push(`descuento redondeado hacia abajo a ${promoMoney.format(b.discountRounding).replace(/\s/g, "")}`);
+    parts.push(`descuento redondeado hacia abajo a ${formatPesos(b.discountRounding)}`);
   }
   const text = parts.filter(Boolean).join(", ");
   const times = (count: number) => `${count} ${count === 1 ? "vez" : "veces"}`;
@@ -980,3 +982,24 @@ export function promotionSummary(
   return text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".")
     + (limits.length ? ` Máximo ${promoList.format(limits)}.` : "");
 }
+
+// R8. El contador incluye también los no leídos que no caben en la lista.
+export const NotificationKind = z.enum([
+  "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated",
+  "promotions.enabled", "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
+]);
+export type NotificationKind = z.infer<typeof NotificationKind>;
+export const ReadNotificationsBody = z.union([
+  z.strictObject({ ids: z.array(z.uuid()).min(1).max(100) }),
+  z.strictObject({ all: z.literal(true) }),
+]);
+export type ReadNotificationsBody = z.infer<typeof ReadNotificationsBody>;
+export const ReadNotificationsResponse = z.object({ unread: z.int().nonnegative() });
+export const NotificationsResponse = ReadNotificationsResponse.extend({
+  notifications: z.array(z.object({
+    id: z.uuid(), kind: NotificationKind, text: z.string().min(1),
+    createdAt: z.iso.datetime(), readAt: z.iso.datetime().nullable(),
+    appointmentId: z.string().optional(), promotionId: z.uuid().optional(), barberId: z.string().optional(),
+  })).max(100),
+});
+export type NotificationsResponse = z.infer<typeof NotificationsResponse>;

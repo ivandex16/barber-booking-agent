@@ -1688,6 +1688,27 @@ Hecha por Codex y revisada por Claude. Sin migración: el índice `appointment_c
 - La ausencia de «Faltó hoy» bloquea la ficha del barbero mientras se crea, para que dos clics no la dupliquen, y solo puede borrar la ausencia exacta de hoy.
 - Los nombres por persona se leen de `owners` (global), solo para las cuentas que aparecen en cobros ya filtrados por barbería, y solo para el dueño.
 
+## 2026-12-30 · R8, parte 1. Avisos del panel en la API (rama `feat/r8-avisos-api`)
+
+Hecha por Codex y revisada por Claude. Migración 29, ya en Neon `develop` (respaldo `develop-respaldo-antes-29`).
+
+- **Dos tablas nuevas:** `notifications` (el aviso: tipo, texto de hasta 300 caracteres, quién actuó y a qué cita, promoción o barbero se refiere) y `notification_recipients` (quién lo recibe y cuándo lo leyó). Las dos tienen `shop_id` y RLS. Nadie puede borrar ni editar un aviso; solo se puede poner la fecha de lectura.
+- **Diez eventos avisan:** activar, pausar, apagar o editar una promoción; encender o apagar «Usar promociones»; el «No vino» del barbero; un descuento puntual, una anulación y «Faltó hoy» hechos por un administrador.
+- **Quién recibe qué**, como dice el plan: los administradores reciben los cambios de promociones (y el dueño también, si los hizo un administrador); «No vino» llega al dueño y a quien tiene ese permiso; descuentos, anulaciones y «Faltó hoy» llegan al dueño. Nunca a quien actuó ni a un barbero.
+- **El aviso va en la misma transacción que la acción.** Si la acción falla, no queda aviso. Un estado repetido o editar una promoción apagada no avisan.
+- **Dos rutas nuevas:** `GET …/notifications` (los de los últimos 30 días, hasta 100, con el total de no leídos) y `POST …/notifications/read` (por ids o todos). El barbero recibe 403.
+- Contrato, cliente web y simulaciones (`web/src/mocks/notifications.ts`) actualizados. La campana es la parte 2.
+- **Cambio autorizado en `db.ts`:** solo se agregaron las dos tablas al `TRUNCATE` de `resetDb`, que usan las pruebas. `withShop` no cambió.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **764 pruebas en 55 suites en una sola corrida** en la base de Claude (`revision_avisos_test`), con 12 nuevas de avisos. El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios.
+
+### Revisión de seguridad (parte 1 de R8)
+
+- **Sin hallazgos altos ni medios.**
+- Quién recibe se calcula antes de activar el aislamiento, porque `app_user` no puede leer `shop_members`. La consulta va con parámetros y filtrada por `shop_id`, como en Equipo.
+- Listar y marcar como leído filtran por barbería y por la cuenta de la sesión: nadie ve ni toca avisos de otra persona.
+- La base solo deja editar `read_at`; verificado en Neon que `api_user` y `app_user` no pueden borrar ni cambiar otras columnas.
+- Los textos no llevan nombre ni celular del cliente. **Observación (baja):** el motivo del descuento puntual lo escribe el administrador y va tal cual en el aviso del dueño; si escribe ahí el nombre del cliente, el dueño lo verá. El dueño ya puede ver a ese cliente, así que no se cambia.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1707,3 +1728,4 @@ Hecha por Codex y revisada por Claude. Sin migración: el índice `appointment_c
 - Simulaciones: la ficha del barbero dice «0 citas próximas» aunque «Faltó hoy» muestra citas de hoy. Solo pasa en los datos de prueba.
 - Equipo: «Marcar que un barbero faltó hoy» sale bajo «Configuración»; quedaría mejor en «Agenda y caja».
 - El archivo principal de la web pesa 701 kB y Vite avisa al compilar. Mejora posible: cargar el panel aparte de la web de reservas (`import()` por ruta).
+- Avisos (R8): los de más de 30 días ya no se muestran, pero quedan guardados. Falta una limpieza periódica.

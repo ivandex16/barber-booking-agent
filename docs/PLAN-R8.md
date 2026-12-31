@@ -83,6 +83,14 @@ El barbero no recibe avisos en esta versión: no ve precios ni promociones.
   - marcar como leído no toca avisos de otra persona ni de otra barbería;
   - el texto no lleva nombre ni celular del cliente.
 
+**Avance de Codex · 30 dic 2026.** Implementada la parte 1 en `feat/r8-avisos-api`. La migración 29 agrega las dos tablas y limita la edición a la fecha de lectura. Los diez eventos guardan el aviso y sus destinatarios junto con la acción. Se añadieron las dos rutas, el contrato, el cliente web y las simulaciones. Con autorización del coordinador, en `db.ts` solo se agregaron las dos tablas al vaciado de pruebas de `resetDb`.
+
+- En PostgreSQL local (`avisos_test`), la transición 28→29 conservó los permisos y el tope del administrador de prueba. Pasaron 764 pruebas en 55 suites, incluidas 12 nuevas de avisos.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz. El listado de archivos de TypeScript no incluyó React ni archivos TSX de la web. En `web/` pasaron `npm run typecheck` y `npm run build`. Vite mantiene la advertencia por el tamaño del archivo principal.
+- Pendientes la revisión de Claude, aplicar la migración 29 en Neon con permiso antes del despliegue y la parte 2 del panel.
+
+**Revisión de Claude · 30 dic 2026.** Aprobada sin cambios. 764 pruebas en 55 suites en una sola corrida en `revision_avisos_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios. En `db.ts` solo cambió la línea autorizada de `resetDb`. Sin hallazgos altos ni medios (detalle en la bitácora). Migración 29 aplicada en Neon `develop` el 30 dic 2026, con el respaldo `develop-respaldo-antes-29`.
+
 ### 2. Campana y lista en el panel
 
 - **Campana** (`Bell` de Lucide) en la barra de arriba del panel, en móvil y escritorio, con el número de no leídos (máximo «9+»).

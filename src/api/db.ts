@@ -847,7 +847,7 @@ export async function resetDb(): Promise<void> {
 
 async function seedDb(db: pg.Pool): Promise<void> {
   // Los avisos enlazan citas y cuentas. Todas las referencias se vacían juntas.
-  await db.query(`TRUNCATE no_show_reports, appointment_charges, promotions, appointments, clients, booking_sessions,
+  await db.query(`TRUNCATE notification_recipients, notifications, no_show_reports, appointment_charges, promotions, appointments, clients, booking_sessions,
     whatsapp_inbound, owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures,
     usage_counters, member_invitations, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);

@@ -69,7 +69,8 @@ import { changeMember, invite, revoke, team } from "./team.service";
 import { MyAppointmentsQuery, ResolveReportBody, NewInvitationBody, UpdateMemberBody, type Permission } from "./contract";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
-import { ChargeBody, PromotionBody, PromotionResultsQuery, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
+import { listNotifications, readNotifications } from "./notifications.service";
+import { ReadNotificationsBody, ChargeBody, PromotionBody, PromotionResultsQuery, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
 import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita, resultadosPromociones } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
@@ -94,6 +95,11 @@ function parse<T>(schema: z.ZodType<T>, input: unknown, res: Response): T | null
 function send<T>(res: Response, result: Result<T>, okStatus = 200) {
   if (result.ok) res.status(okStatus).json(result.data);
   else res.status(httpStatusFor(result.code)).json({ error: result.code, message: result.message });
+}
+
+function noticeActor(res: Response) {
+  const { id, name } = res.locals.owner as OwnerView;
+  return { id, name, role: (res.locals.shop as OwnerShop).role };
 }
 
 const shopIdOf = (res: Response) => (res.locals.shop as OwnerShop).id;
@@ -146,6 +152,14 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   const allowed = (...keys: Permission[]) => [...guard, requirePermission(...keys)];
   const customer = (...keys: Permission[]) => [...allowed(...keys), protectPhone];
 
+  router.get(`${base}/notifications`, ...guard, async (_req, res) => {
+    res.json(await listNotifications(shopIdOf(res), res.locals.owner.id));
+  });
+  router.post(`${base}/notifications/read`, ...guard, async (req, res) => {
+    const body = parse(ReadNotificationsBody, req.body, res);
+    if (body) res.json(await readNotifications(shopIdOf(res), res.locals.owner.id, body));
+  });
+
   const barberOnly = [requireOwner, requireBarber];
   router.get(`${base}/my/appointments`, ...barberOnly, async (req, res) => {
     const q = parse(MyAppointmentsQuery, req.query, res);
@@ -155,7 +169,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   router.post(`${base}/my/appointments/:appointmentId/no-show-report`, ...barberOnly, async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
-    const result = await reportNoShow(shopIdOf(res), args.appointmentId, res.locals.shop.barberId, res.locals.owner.id);
+    const result = await reportNoShow(shopIdOf(res), args.appointmentId, res.locals.shop.barberId, res.locals.owner.id, noticeActor(res));
     await done(req, res, result, "no_show.report", args.appointmentId);
   });
 
@@ -263,14 +277,14 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     if (!body) return;
     const shop = res.locals.shop as OwnerShop;
     // ownerFromSession vuelve a cargar los permisos y el tope en cada petición.
-    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop, body);
+    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop, body, new Date(), noticeActor(res));
     await done(req, res, result, "appointment.charge", args.appointmentId, 201);
   });
 
   router.delete(`${base}/appointments/:appointmentId/charge`, ...allowed("charges.void"), protectPhone, async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
-    const result = await anularCobro(shopIdOf(res), args.appointmentId, (res.locals.shop as OwnerShop).role);
+    const result = await anularCobro(shopIdOf(res), args.appointmentId, (res.locals.shop as OwnerShop).role, new Date(), noticeActor(res));
     await done(req, res, result, "appointment.charge_void", args.appointmentId);
   });
 
@@ -320,13 +334,13 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   router.post(promotions, ...allowed("promotions.manage"), async (req, res) => {
     const body = parse(PromotionBody, req.body, res);
     if (!body) return;
-    await done(req, res, await guardarPromocion(shopIdOf(res), body), "promotion.create", undefined, 201);
+    await done(req, res, await guardarPromocion(shopIdOf(res), body, undefined, noticeActor(res)), "promotion.create", undefined, 201);
   });
 
   router.put(`${promotions}/enabled`, ...ownerOnly, async (req, res) => {
     const body = parse(PromotionsEnabledBody, req.body, res);
     if (!body) return;
-    const data = await habilitarPromociones(shopIdOf(res), body.enabled);
+    const data = await habilitarPromociones(shopIdOf(res), body.enabled, noticeActor(res));
     await record(req, res, "promotions.enabled");
     res.json(data);
   });
@@ -335,14 +349,14 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     const p = parse(PromotionParams, req.params, res);
     const body = p && parse(PromotionBody, req.body, res);
     if (!p || !body) return;
-    await done(req, res, await guardarPromocion(shopIdOf(res), body, p.id), "promotion.update", p.id);
+    await done(req, res, await guardarPromocion(shopIdOf(res), body, p.id, noticeActor(res)), "promotion.update", p.id);
   });
 
   router.patch(`${promotions}/:id/status`, ...allowed("promotions.manage"), async (req, res) => {
     const p = parse(PromotionParams, req.params, res);
     const body = p && parse(PromotionStatusBody, req.body, res);
     if (!p || !body) return;
-    await done(req, res, await cambiarEstadoPromocion(shopIdOf(res), p.id, body.status), "promotion.status", p.id);
+    await done(req, res, await cambiarEstadoPromocion(shopIdOf(res), p.id, body.status, noticeActor(res)), "promotion.status", p.id);
   });
 
   // --- Barberos (fase 4) -----------------------------------------------------------------
@@ -374,7 +388,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   const dayOff = `${base}/barbers/:barberId/day-off`;
   router.post(dayOff, ...allowed("barbers.manage", "barbers.day_off"), protectPhone, async (req, res) => {
     const p = parse(BarberParams, req.params, res);
-    if (p) await done(req, res, await marcarFalta(shopIdOf(res), p.barberId), "time_off.add", p.barberId, 201);
+    if (p) await done(req, res, await marcarFalta(shopIdOf(res), p.barberId, new Date(), noticeActor(res)), "time_off.add", p.barberId, 201);
   });
   router.delete(dayOff, ...allowed("barbers.manage", "barbers.day_off"), async (req, res) => {
     const p = parse(BarberParams, req.params, res);
