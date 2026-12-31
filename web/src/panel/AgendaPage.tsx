@@ -14,7 +14,7 @@ import { DayView } from "./DayView";
 import { useAgenda } from "./hooks";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
 import { DesktopNoticeBell, PageBody, PanelFrame } from "./PanelFrame";
-import { Button, FormError, Segmented, Skeleton } from "./ui";
+import { Button, Fab, FormError, Segmented, Skeleton } from "./ui";
 import { STATUS_LABEL, STATUS_STYLE, type VisualStatus } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
 import { WeekView } from "./WeekView";
@@ -123,14 +123,6 @@ export function AgendaPage() {
               <WeekView from={from} agenda={agenda.data} today={today} now={now} onSelect={(a) => setSelectedId(a.id)} onOpenDay={(d) => void navigate({ search: { dia: d, vista: "dia" } })} />
             ))}
 
-          {/* Celular: botón flotante sobre las pestañas. */}
-          {can(shop, "appointments.create") && <div className="fixed right-4 bottom-20 z-30 lg:hidden">
-            <Button className="px-5 shadow-[var(--panel-shadow)]" onClick={() => setCreating(true)} disabled={!agenda.data}>
-              <Plus className="size-4" aria-hidden="true" />
-              Nueva cita
-            </Button>
-          </div>}
-
           {selected && <AppointmentSheet slug={slug} appointment={selected} shop={shop} onClose={close} />}
           {can(shop, "appointments.create") && creating && agenda.data && (
             <NewAppointmentSheet
@@ -144,6 +136,7 @@ export function AgendaPage() {
               }}
             />
           )}
+          {can(shop, "appointments.create") && <Fab label="Nueva cita" onClick={() => setCreating(true)} disabled={!agenda.data} />}
         </PageBody>
       )}
     </PanelFrame>

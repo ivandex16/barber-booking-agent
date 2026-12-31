@@ -9,7 +9,7 @@ import { manualResultLine, periodTotal, personLine, periods, resultLine, results
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { templates, type Template } from "./promotionForm";
 import { PromotionSheet } from "./PromotionSheet";
-import { Badge, Button, Card, Empty, FormError, Menu, Select, Sheet, Skeleton, Toggle } from "./ui";
+import { Badge, Button, Fab, Card, Empty, FormError, Menu, Select, Sheet, Skeleton, Toggle } from "./ui";
 
 export function PromotionsPage() {
   const { slug } = useParams({ from: "/panel/$slug/promociones" });
@@ -128,7 +128,7 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
   return (
     <>
       <PageHeader title="Promociones" actions={manage && (
-        <Button onClick={() => setSheet("choose")}><Plus className="size-4" aria-hidden="true" /> Nueva promoción</Button>
+        <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setSheet("choose")}><Plus className="size-4" aria-hidden="true" /> Nueva promoción</Button>
       )} />
       {showResults && (
         <Card className="flex flex-wrap items-center justify-between gap-4">
@@ -172,6 +172,7 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
           <p key={index} className="text-sm text-muted [overflow-wrap:anywhere]">{personLine(person)}</p>
         ))}
       </Card>}
+      {manage && <Fab label="Nueva promoción" onClick={() => setSheet("choose")} />}
       {manage && sheet === "choose" && (
         <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
       )}
@@ -200,9 +201,9 @@ function PromotionCard({ slug, promotion: p, edit, children }: {
         {edit && !confirm && (
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {off ? (
-              <Button variant="ghost" loading={change.isPending} onClick={() => setStatus("active")}>Reactivar</Button>
+              <Button variant="ghost" aria-label={`Reactivar ${p.name}`} loading={change.isPending} onClick={() => setStatus("active")}>Reactivar</Button>
             ) : (
-              <Toggle checked={active} label={labels[p.status]} disabled={change.isPending}
+              <Toggle checked={active} label={`Promoción ${p.name}`} disabled={change.isPending}
                 onChange={(checked) => setStatus(checked ? "active" : "paused")} />
             )}
             <Menu label={`Acciones de ${p.name}`} disabled={change.isPending} items={[
@@ -223,8 +224,8 @@ function PromotionCard({ slug, promotion: p, edit, children }: {
         <div className="border-t border-border pt-3">
           <p className="mb-3 text-sm">¿Apagar «{p.name}»? Deja de aplicarse y pasa a Apagadas. Puedes reactivarla después.</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="danger" loading={change.isPending} onClick={() => setStatus("off")}>Apagar</Button>
-            <Button autoFocus variant="ghost" disabled={change.isPending} onClick={() => setConfirm(false)}>Cancelar</Button>
+            <Button variant="danger" aria-label={`Apagar ${p.name}`} loading={change.isPending} onClick={() => setStatus("off")}>Apagar</Button>
+            <Button autoFocus variant="ghost" aria-label={`Cancelar apagado de ${p.name}`} disabled={change.isPending} onClick={() => setConfirm(false)}>Cancelar</Button>
           </div>
         </div>
       )}
