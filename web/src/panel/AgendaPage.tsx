@@ -13,7 +13,7 @@ import { errorText } from "./AuthPages";
 import { DayView } from "./DayView";
 import { useAgenda } from "./hooks";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
-import { PageBody, PanelFrame } from "./PanelFrame";
+import { DesktopNoticeBell, PageBody, PanelFrame } from "./PanelFrame";
 import { Button, FormError, Segmented, Skeleton } from "./ui";
 import { STATUS_LABEL, STATUS_STYLE, type VisualStatus } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
@@ -73,7 +73,8 @@ export function AgendaPage() {
                 />
               </label>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 xl:shrink-0 xl:flex-nowrap">
+              <DesktopNoticeBell />
               {agenda.data && (
                 <span className="rounded-[var(--radius-md)] border border-border bg-surface px-3.5 py-2 text-xs font-medium tabular-nums">
                   {active.length} {active.length === 1 ? "cita" : "citas"} · <strong className="text-accent">{cop(expected)}</strong>

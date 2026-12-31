@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { errorText } from "./AuthPages";
 import { DayOff, DataTab, HoursTab, TimeOffTab } from "./BarberTabs";
 import { useBarbers } from "./hooks";
-import { PageBody, PanelFrame } from "./PanelFrame";
+import { DesktopNoticeBell, PageBody, PanelFrame } from "./PanelFrame";
 import { Avatar, Badge, Empty, FormError, Segmented, Skeleton } from "./ui";
 
 type Tab = "horario" | "ausencias" | "datos";
@@ -51,18 +51,21 @@ export function BarberPage() {
                   barbers.isPending && <Skeleton className="h-14 w-64" />
                 )}
               </div>
-              {barber && (
-                <Segmented<Tab>
-                  label="Secciones del barbero"
-                  value={tab}
-                  onChange={(t) => void navigate({ search: { tab: t }, replace: true })}
-                  options={[
-                    { id: "horario", label: "Horario" },
-                    { id: "ausencias", label: "Ausencias" },
-                    { id: "datos", label: "Datos" },
-                  ]}
-                />
-              )}
+              <div className="contents lg:flex lg:items-center lg:gap-3">
+                <DesktopNoticeBell />
+                {barber && (
+                  <Segmented<Tab>
+                    label="Secciones del barbero"
+                    value={tab}
+                    onChange={(t) => void navigate({ search: { tab: t }, replace: true })}
+                    options={[
+                      { id: "horario", label: "Horario" },
+                      { id: "ausencias", label: "Ausencias" },
+                      { id: "datos", label: "Datos" },
+                    ]}
+                  />
+                )}
+              </div>
             </header>
 
             {barbers.error && <FormError message={errorText(barbers.error)} />}

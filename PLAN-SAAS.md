@@ -208,3 +208,5 @@ Limpieza de avisos · 31 dic 2026. Los avisos del panel se borran a los 90 días
 Tarjetas de avisos a la derecha · 31 dic 2026. Las tarjetas de avisos nuevos salen abajo a la derecha en computador y arriba en celular, en la misma columna que los demás mensajes. Como mucho 2: el aviso más nuevo y «Y N avisos más». Duran 6 s. Sin migración. Hecha por Codex y revisada por Claude.
 
 [R9, parte 3](docs/PLAN-R9.md) · 31 dic 2026. Promociones en una sola lista: activas y pausadas arriba, apagadas plegadas al final. Cada tarjeta tiene interruptor para pausar y un menú «…» con Editar y Apagar; al pausar, la tarjeta no se mueve. Resumen del periodo, descuentos puntuales aparte y 6 plantillas (Sellos, Cumpleaños, Primera visita, Te extrañamos, Horas flojas y En blanco). Sin migración. Hecha por Codex y revisada por Claude.
+
+Campana junto al título · 31 dic 2026. En computador la campana de avisos va en la fila del título de cada página, antes de los botones, como en Stitch Equipo; ya no está en la barra lateral. En celular sigue en la barra fija de arriba, con el estilo de Stitch. El barbero no la ve. Sin migración. Hecha por Codex y revisada por Claude.

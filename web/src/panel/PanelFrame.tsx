@@ -6,7 +6,7 @@
 import { can } from "./permissions";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { BadgePercent, CalendarDays, ChevronRight, ChevronsUpDown, Contact, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, UsersRound, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { ROLES, type OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useLogout, useMe, useNotifications, useProfile } from "./hooks";
@@ -42,6 +42,13 @@ function SectionLink({ slug, id, className, children, current }: { slug: string;
   if (id === "equipo") return <Link to="/panel/$slug/equipo" params={{ slug }} {...common}>{children}</Link>;
   if (id === "ajustes") return <Link to="/panel/$slug/ajustes" params={{ slug }} {...common}>{children}</Link>;
   return <Link to="/panel/$slug/barberos" params={{ slug }} {...common}>{children}</Link>;
+}
+
+const NoticeContext = createContext<{ unread: number; onOpen: () => void } | null>(null);
+
+export function DesktopNoticeBell() {
+  const bell = useContext(NoticeContext);
+  return bell && <div className="hidden shrink-0 lg:flex"><NoticeBell {...bell} /></div>;
 }
 
 export function PanelFrame({
@@ -124,15 +131,16 @@ export function PanelFrame({
     );
   }
 
+  const bell = { unread: notices.inbox.data?.unread ?? 0, onOpen: () => setNoticesOpen(true) };
+
   return (
     <div className="flex min-h-dvh">
       {noticesOpen && <NoticeSheet shop={shop} notices={notices} onClose={() => setNoticesOpen(false)} />}
       {/* ---------- Computador: menú lateral ---------- */}
       <aside className="sticky top-0 hidden h-dvh overflow-y-auto w-[248px] shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
         <div className="flex flex-col gap-6">
-          <div className="flex items-center justify-between pl-1">
+          <div className="pl-1">
             <Brand />
-            <NoticeBell unread={notices.inbox.data?.unread ?? 0} onOpen={() => setNoticesOpen(true)} />
           </div>
           {shopSwitcher}
           <nav aria-label="Navegación principal" className="flex flex-col gap-1">
@@ -181,13 +189,15 @@ export function PanelFrame({
             <span className="truncate text-sm font-semibold">{shop.name}</span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
-            <NoticeBell unread={notices.inbox.data?.unread ?? 0} onOpen={() => setNoticesOpen(true)} />
+            <NoticeBell {...bell} />
             <span className="text-xs text-muted">{ROLES[shop.role].label}</span>
             <Avatar name={me.data.name} size="sm" />
           </span>
         </header>
 
-        <div className="flex flex-1 flex-col pb-24 lg:pb-10">{children({ shop, me: me.data })}</div>
+        <NoticeContext.Provider value={bell}>
+          <div className="flex flex-1 flex-col pb-24 lg:pb-10">{children({ shop, me: me.data })}</div>
+        </NoticeContext.Provider>
 
         {/* ---------- Celular: pestañas de abajo ---------- */}
         <nav aria-label="Navegación" className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t border-border bg-surface px-2 lg:hidden">
@@ -253,7 +263,10 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; t
         {eyebrow && <p className="text-xs font-medium text-muted first-letter:uppercase">{eyebrow}</p>}
         <h1 className="mt-1 font-heading text-[32px] leading-9 tracking-[0.02em] uppercase lg:text-[40px] lg:leading-[44px]">{title}</h1>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      <div className={`flex-wrap items-center gap-3 ${actions ? "flex" : "hidden lg:flex"}`}>
+        <DesktopNoticeBell />
+        {actions}
+      </div>
     </header>
   );
 }
