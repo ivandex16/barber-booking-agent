@@ -1813,3 +1813,28 @@ Hecha por Codex y revisada por Claude. Lo pidió el dueño: las tarjetas de avis
 
 - **Sin hallazgos de seguridad.** Solo cambia dónde y cuántas tarjetas se muestran; el contenido y los destinos son los mismos.
 - Sigue aceptado el detalle de la parte 1: al cambiar de sección del panel, las tarjetas a la vista se cierran. Los avisos siguen en la campana.
+
+## 2026-12-31 · R9, parte 3: lista y plantillas de promociones (rama `feat/r9-promociones-lista`)
+
+Hecha por Codex y revisada por Claude. Tercera parte del rediseño del panel ([`PLAN-R9.md`](./PLAN-R9.md), decisiones D1, D3, D4 y D6). Solo web: sin cambios en la API ni migración. La hoja para crear y editar promociones no cambia (es la parte 4).
+
+- **Una sola lista, sin pestañas por estado (D3).** Primero las activas y las pausadas, y al final «Apagadas (N)», plegadas. Un enlace directo a una promoción apagada abre el grupo solo.
+- **Cada tarjeta (D1, D4):** nombre, etiqueta de estado («Activa» en verde, «Pausada» y «Apagada» en gris), resumen y, en texto pequeño, «Según el cliente», «Con ficha» o «Para todos».
+- **Interruptor** para activar o pausar. Las apagadas tienen «Reactivar». El menú «…» trae «Editar» y «Apagar», y apagar sigue pidiendo confirmación.
+- **Al pausar, la tarjeta se queda en su puesto.** La API devuelve la lista ordenada por estado en cada consulta; la página recuerda el orden mientras estás en ella (`usePromotionRows` en `PromotionsPage.tsx`). Al apagar, la tarjeta se desvanece y pasa a Apagadas.
+- **Animaciones cortas:** la etiqueta y el interruptor cambian en 150 ms, la tarjeta aparece y se desvanece, y el grupo de apagadas se abre y cierra con suavidad. Con «reducir movimiento» todo dura 1 ms.
+- **Mensajes claros** al cambiar el estado: «Se pausó «X». Puedes reactivarla con el interruptor.», «Se apagó «X». Quedó al final, en Apagadas.» y «Se activó «X».».
+- **Menú «…» nuevo en `ui.tsx`** (`Menu`): botón con `aria-haspopup`, flechas, Escape, clic afuera y foco de vuelta al botón. Lo reutiliza Equipo en la parte 2.
+- **Resumen del periodo** con selector y total («42 usos · $630.000 descontados»), sumado en la web con `periodTotal()`, una función pura con pruebas. «Descuentos puntuales» va en su propia tarjeta, con una línea por persona.
+- **6 plantillas (D6):** Sellos, Cumpleaños, Primera visita (15 %), Te extrañamos (45 días, 20 %), Horas flojas (lunes a jueves, de 2:00 a 5:00 p. m., 20 %) y En blanco, con borde punteado. Todas usan condiciones que ya existían.
+- **Sellos funciona igual que antes:** el premio sale en la visita siguiente a la sexta. Solo se corrigió su descripción, que ahora dice «Con 6 sellos, la siguiente visita sale al 50 %».
+- **Sin promociones:** tarjeta «Aún no tienes promociones» con las 6 plantillas.
+- **Simulaciones:** una promoción pausada y dos apagadas, y un historial para que el resumen muestre cifras.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **779 pruebas en 56 suites en una sola corrida** en la base de Claude (`revision_r9p3_test`), con 4 pruebas nuevas. El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios.
+- Claude revisó las 24 capturas de `.playwright-mcp/r9p3/` a 360 y 1280 px en oro y clásico: lista, menú, confirmación, apagadas, vista con menos permisos y lista vacía. También probó en el navegador que al pausar y reactivar ninguna tarjeta se mueve, y que al apagar la tarjeta se desvanece y pasa a «Apagadas».
+
+### Revisión (parte 3 de R9)
+
+- **Sin hallazgos de seguridad.** No hay cambios en la API. El interruptor, el menú y las plantillas solo salen con el permiso `promotions.manage`, y el resumen con `promotions.results`, igual que antes.
+- **Bajo (para la parte 4):** el interruptor de cada tarjeta se anuncia solo como «Activa» o «Pausada», sin el nombre de la promoción. Con varias tarjetas, un lector de pantalla oye varios interruptores iguales. Se corrige junto con la parte 4, poniendo el nombre en la etiqueta.
+- **Pruebas inestables (ya conocidas):** en la primera corrida de Claude fallaron por tiempo una prueba de WhatsApp (`whatsapp.shops`) y una de horarios (`schedules`) mientras el navegador de prueba cargaba el equipo. Pasan solas (24/24), y el cambio no toca el servidor ni esas pruebas.

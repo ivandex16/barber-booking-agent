@@ -465,7 +465,15 @@ export function useSetPromotionStatus(slug: string) {
       qc.invalidateQueries({ queryKey: ["promotions", slug] }),
       qc.invalidateQueries({ queryKey: ["client", slug] }),
     ]),
-    meta: { success: "Estado de la promoción actualizado", error: "No pudimos cambiar el estado" },
+    meta: {
+      success: (data) => {
+        const { name, status } = data as Promotion;
+        if (status === "paused") return `Se pausó «${name}». Puedes reactivarla con el interruptor.`;
+        if (status === "off") return `Se apagó «${name}». Quedó al final, en Apagadas.`;
+        return `Se activó «${name}».`;
+      },
+      error: "No pudimos cambiar el estado",
+    },
   });
 }
 

@@ -54,6 +54,15 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
   - Te extrañamos (`win_back`, 45 días): «Si lleva 45 o más días sin venir».
   - Horas flojas (`always` con días y horario): «Horarios de baja demanda».
 
+#### Avance de Codex
+
+- Lista única con interruptor, menú compartido con teclado, confirmación de apagado y grupo plegable. Al pausar o activar se conserva el puesto de la tarjeta. El resumen suma las promociones del periodo y los descuentos puntuales se muestran aparte.
+- Seis plantillas, simulaciones y pruebas de las reglas nuevas y del total. Por indicación del coordinador, Sellos conserva `stampsRewardOn: "next"` y dice «Con 6 sellos, la siguiente visita sale al 50 %». No cambié la hoja de edición, la API ni la base de la aplicación.
+- Guardé 24 capturas en `.playwright-mcp/r9p3/` a 360 y 1280 px en oro y clásico. El panel fija oro, así que apliqué clásico en el navegador de prueba. Comprobé con Playwright posición y tamaño al pausar, reactivación, movimiento reducido, flechas, Escape, foco, clic afuera, cambio de periodo y enlaces a apagadas con y sin permiso de edición.
+- Pasaron los tipos y la compilación de raíz y web. La raíz no incluye TSX de la web ni React. Vite advierte que el paquete principal supera 500 kB. Hubo fallos por tiempo en WhatsApp y promociones en las primeras corridas. Pasaron las cuatro suites al repetirlas (70/70) y luego toda la suite en `r9_promos_test` (779/779 en 56 suites). Queda la revisión de Claude.
+
+**Revisión de Claude · 31 dic 2026.** Aprobada sin correcciones. 779 pruebas en 56 suites en una sola corrida en `revision_r9p3_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px en oro y clásico, y prueba propia en el navegador de pausar, reactivar y apagar. Un detalle menor queda para la parte 4: el interruptor debe llevar el nombre de la promoción en su etiqueta. Sin migración.
+
 ### Crear promoción en 3 pasos
 
 Hoy es un formulario largo en una hoja. Stitch lo parte en tres pantallas con barra de progreso, «Paso N de 3», volver y un botón fijo abajo («Continuar» / «Guardar promoción»):
@@ -70,6 +79,8 @@ La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `cha
 - El redondeo es «Al peso», «A $100» o «A $1.000», y solo con % de descuento: va en el paso 2, no en las reglas de sellos.
 - Los textos de servicios usan los que se aprobaron en el PR #119.
 - Las fechas y horas usan los selectores que ya tiene el panel, no texto libre.
+
+- Pendiente de la parte 3: el interruptor de cada tarjeta debe anunciar el nombre de la promoción (hoy dice solo «Activa» o «Pausada»).
 
 ## Lo que Stitch muestra y no se hace en R9
 

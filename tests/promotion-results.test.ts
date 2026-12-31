@@ -1,4 +1,4 @@
-import { manualResultLine, resultLine, resultsRange } from "../web/src/panel/promotionResults";
+import { manualResultLine, periodTotal, resultLine, resultsRange } from "../web/src/panel/promotionResults";
 
 test("los periodos cambian a medianoche de Bogotá e incluyen hoy en los últimos 90 días", () => {
   const now = new Date("2027-01-01T05:00:00Z");
@@ -18,10 +18,18 @@ test("la línea de resultados distingue singular, plural y ausencia de clientes 
     .toBe("12 usos · $84.000 descontados · $216.000 cobrados · 3 clientes nuevos");
 });
 
+test("el resumen suma usos y descuentos de todas las promociones, sin incluir lo cobrado", () => {
+  const first = { promotionId: "a", uses: 1, discountCOP: 5000, totalCOP: 20000, newClients: 1 };
+  expect(periodTotal([])).toBe("Sin usos en este periodo");
+  expect(periodTotal([first])).toBe("1 uso · $5.000 descontados");
+  expect(periodTotal([first, { ...first, promotionId: "b", uses: 41, discountCOP: 625000 }]))
+    .toBe("42 usos · $630.000 descontados");
+});
+
 test("los descuentos puntuales solo aparecen si se usaron en el periodo", () => {
   expect(manualResultLine({ uses: 0, discountCOP: 0, totalCOP: 0 })).toBeNull();
   expect(manualResultLine({ uses: 1, discountCOP: 3750, totalCOP: 21250 }))
-    .toBe("Descuentos puntuales: 1 uso · $3.750 descontados · $21.250 cobrados");
+    .toBe("$3.750 descontados · 1 en total");
   expect(manualResultLine({ uses: 2, discountCOP: 7500, totalCOP: 42500 }))
-    .toBe("Descuentos puntuales: 2 usos · $7.500 descontados · $42.500 cobrados");
+    .toBe("$7.500 descontados · 2 en total");
 });

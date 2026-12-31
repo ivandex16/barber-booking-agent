@@ -158,6 +158,47 @@ body {
   to { transform: scaleX(0); }
 }
 
+.promotion-status > span {
+  border-width: 1px;
+  transition: color var(--duration-fast), background-color var(--duration-fast), border-color var(--duration-fast);
+}
+.promotion-status > .bg-success-container {
+  border-color: transparent;
+}
+.promotion-enter {
+  animation: promotion-fade 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.promotion-leave {
+  animation: promotion-out 160ms cubic-bezier(0.3, 0, 1, 1) both;
+}
+@keyframes promotion-out {
+  to { opacity: 0; }
+}
+@keyframes promotion-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.promotion-group {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms;
+}
+.promotion-group:not([inert]) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.promotion-group > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.promotion-group:not([inert]) > div {
+  animation: reveal-overflow 220ms step-end forwards;
+}
+@keyframes reveal-overflow {
+  to { overflow: visible; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast, .toast-progress {
     animation: none;

@@ -18,6 +18,16 @@ describe("Formulario de promociones", () => {
       : { conditionKind: key, conditionValue: 3, rewardValue: 20, stampsExpireMonths: null });
   });
 
+  test.each([
+    ["first_visit", { conditionKind: "first_visit", conditionValue: null, rewardValue: 15 }],
+    ["win_back", { conditionKind: "win_back", conditionValue: 45, rewardValue: 20 }],
+    ["slow_hours", { conditionKind: "always", weekdays: [1, 2, 3, 4], startMin: 840, endMin: 1020, rewardValue: 20 }],
+  ] as const)("la plantilla %s se puede guardar sin completar otros campos", (key, expected) => {
+    const { body, errors } = validateForm(newForm(key));
+    expect(errors).toEqual({});
+    expect(body).toMatchObject({ ...expected, rewardKind: "percent" });
+  });
+
   test.each([minimal, full])("ida y vuelta de $name", (form) => {
     const { body } = validateForm(form);
     if (!body) throw new Error("Formulario inválido");
