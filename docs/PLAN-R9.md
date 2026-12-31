@@ -31,6 +31,15 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
 
 **Ajuste pedido por el dueño · 31 dic 2026.** Las tarjetas flotantes pasan abajo a la derecha en computador y arriba en celular, en una sola columna con los demás mensajes; como mucho 2 por tanda (el más nuevo y «Y N avisos más»), y duran 6 s. Rama `fix/avisos-derecha`, hecha por Codex. Revisión de Claude: aprobada sin correcciones, 775 pruebas en 56 suites en `revision_avisos_der_test` y capturas revisadas a 360 y 1280 px.
 
+#### Avance de Codex · Campana junto al título
+
+- En computador la campana de 44 px va antes de las acciones en la fila del título, como en Equipo de Stitch. El contexto de `PanelFrame` comparte el contador y la apertura de la misma hoja con `PageHeader`, Agenda y las fichas de barbero y cliente. Promociones apagadas también usa `PageHeader`. Ajustes recuperó `lg:top-8`.
+- En celular la campana de 36 px sigue en la barra fija. Comprobé una sola campana visible, el «9+» con la cifra exacta en la etiqueta accesible, la apertura desde Equipo en ambos tamaños y la ausencia de campana en Mis citas.
+- Reemplacé las capturas anteriores por 14 en `.playwright-mcp/campana/` con simulaciones en oro y clásico a 360 × 800 y 1280 × 800. Apliqué clásico solo en el navegador de prueba porque el panel fija oro.
+- Pasaron TypeScript en la raíz (sin TSX de la web ni React en `--listFiles`), `typecheck` y `build` en la web. Vite advierte que el paquete principal supera 500 kB. Por indicación del coordinador no repetí `npm test` para este ajuste de la web. Queda la revisión de Claude.
+
+**Revisión de Claude · 31 dic 2026 (campana).** Aprobada. El dueño eligió el diseño de Stitch Equipo en lugar del de Avisos: en computador la campana va en la fila del título y no hay barra arriba. Claude encontró en el navegador que en Agenda, a 1280 px, «Nueva cita» se bajaba a otra línea, y Codex lo corrigió. Tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas. Sin migración.
+
 ### Equipo
 
 - **Lista más compacta:** una fila por persona. El dueño sin acciones. Administradores con etiquetas de los grupos de permisos que tienen («Agenda y caja», «Clientes», «Configuración (parcial)») y un menú «…» con «Cambiar permisos» y «Quitar acceso». Barberos con su foto y «Ficha: nombre».
@@ -41,6 +50,8 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
   - Barbero: selector de ficha (solo las libres, como hoy) y la nota «El barbero solo verá su propia agenda y podrá avisar si un cliente no vino.».
 - **Enlace creado:** tarjeta con «Invitación para Laura Martínez · Administrador · Vence en 48 horas» y un recuadro de aviso con «Este enlace solo se muestra una vez. Cópialo o envíalo ahora antes de cerrar.». Botones Copiar y Enviar por WhatsApp como hoy.
 - Se conserva la línea «Verificación en dos pasos», que Stitch no muestra.
+
+**Agregado por el dueño · 31 dic 2026.** En el celular, el botón principal de cada página (por ejemplo, «Agregar persona» o «Nueva cita») pasa a un botón flotante redondo, abajo a la derecha y encima de las pestañas, para no tener que volver arriba en listas largas. Se hace junto con Equipo, con un solo componente en `ui.tsx`. En computador no cambia.
 
 ### Promociones: lista y plantillas
 

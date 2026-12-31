@@ -10,7 +10,7 @@ import { errorText } from "./AuthPages";
 import { promotionLine } from "./clientPromotions";
 import { ClientSheet } from "./ClientSheet";
 import { useClient } from "./hooks";
-import { PageBody, PanelFrame } from "./PanelFrame";
+import { DesktopNoticeBell, PageBody, PanelFrame } from "./PanelFrame";
 import { estadoVisual, StatusBadge } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
 import { Avatar, Badge, Button, Card, ChargeMark, ContactActions, Empty, FormError, Skeleton } from "./ui";
@@ -120,6 +120,7 @@ function ClientProfile({ slug, id, enabled }: { slug: string; id: string; enable
             <p className="mt-1 text-sm text-muted tabular-nums">{client.phone && phoneLabel(client.phone) + " · "}{visitsLabel(client.visits)}</p>
           </div>
         </div>
+        <DesktopNoticeBell />
         {client.phone && <div className="col-span-2 shrink-0"><ContactActions phone={client.phone} /></div>}
       </header>
       {editing && <ClientSheet slug={slug} client={client} onClose={() => setEditing(false)} />}

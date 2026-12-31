@@ -1838,3 +1838,21 @@ Hecha por Codex y revisada por Claude. Tercera parte del rediseño del panel ([`
 - **Sin hallazgos de seguridad.** No hay cambios en la API. El interruptor, el menú y las plantillas solo salen con el permiso `promotions.manage`, y el resumen con `promotions.results`, igual que antes.
 - **Bajo (para la parte 4):** el interruptor de cada tarjeta se anuncia solo como «Activa» o «Pausada», sin el nombre de la promoción. Con varias tarjetas, un lector de pantalla oye varios interruptores iguales. Se corrige junto con la parte 4, poniendo el nombre en la etiqueta.
 - **Pruebas inestables (ya conocidas):** en la primera corrida de Claude fallaron por tiempo una prueba de WhatsApp (`whatsapp.shops`) y una de horarios (`schedules`) mientras el navegador de prueba cargaba el equipo. Pasan solas (24/24), y el cambio no toca el servidor ni esas pruebas.
+
+## 2026-12-31 · Campana de avisos junto al título, como en Stitch (rama `fix/campana-arriba`)
+
+Hecha por Codex y revisada por Claude. El dueño notó que la campana no estaba donde la pone Stitch. Solo web: sin cambios en la API ni migración.
+
+- **Primero se probó una barra fija arriba del contenido** en computador, como la pantalla «Avisos (Escritorio)» de Stitch. Al dueño no le gustó el fondo de esa barra. Stitch tiene dos diseños distintos (en «Equipo (Escritorio)» no hay barra), y el dueño eligió el de Equipo.
+- **En computador la campana va en la fila del título** de cada página, a la derecha y antes de los botones (por ejemplo, «Agregar persona» o «Nueva cita»). Si la página no tiene botones, va sola. Mide 44 px, con fondo `surface` y borde suave, como en Stitch Equipo. Salió de la barra lateral: hay una sola campana por página.
+- **Un contexto pequeño en `PanelFrame.tsx`** pasa el contador y la apertura del panel de avisos a `DesktopNoticeBell`. Lo usan `PageHeader` y los encabezados propios de Agenda y de las fichas del barbero y del cliente. Promociones apagadas ahora usa `PageHeader`. No se duplicó la consulta de avisos ni el panel.
+- **En el celular** la campana sigue en la barra fija de arriba, con el estilo de Stitch «Equipo (Móvil)»: 36 px, fondo `surface-raised`, borde suave y contador de 20 px en la esquina.
+- **«Mis citas», la vista del barbero, sigue sin campana.** El dueño lo confirmó: al barbero no le llegan avisos.
+- **Agenda a 1280 px:** con la campana, «Nueva cita» se bajaba a una segunda línea. Claude lo vio en su revisión en el navegador. Ahora el grupo de la derecha va en una sola fila desde `xl`, y es el bloque del título y la fecha el que pasa a dos líneas.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz (el compilador de la raíz no carga React ni TSX), y en `web/` el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios. Las pruebas del servidor se corrieron con la primera versión de esta rama en `revision_campana_test`: 778 de 779 en una corrida; la de inicio de sesión (`auth`) falló por tiempo mientras Codex compilaba y pasó sola (22/22). La versión final solo cambia archivos de la web.
+- Claude revisó las capturas de `.playwright-mcp/campana/` (Inicio, Equipo, Promociones y el panel de avisos a 360 y 1280 px en oro y clásico, y Agenda a 1280 y 1440 px) y probó en el navegador Agenda y las fichas del barbero y del cliente: una sola campana, junto al título.
+
+### Revisión (campana junto al título)
+
+- **Sin hallazgos de seguridad.** No hay cambios en la API ni en los permisos. La vista del barbero sale antes de crear el contexto, así que no puede mostrar la campana.
+- **Pendiente conocido:** en Ajustes, con simulaciones, falla una consulta de WhatsApp que las simulaciones no cubren. Ya pasaba antes y no viene de este cambio.

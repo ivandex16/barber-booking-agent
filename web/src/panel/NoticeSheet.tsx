@@ -20,10 +20,10 @@ export function NoticeBell({ unread, onOpen }: { unread: number; onOpen: () => v
   const label = badgeLabel(unread);
   return (
     <button type="button" aria-label={label ? `Avisos, ${unread} sin leer` : "Avisos"} onClick={onOpen}
-      className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] hover:bg-surface-raised">
-      <Bell className="size-5" aria-hidden="true" />
+      className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-border bg-surface-raised text-text lg:size-11 lg:bg-surface lg:hover:border-muted">
+      <Bell className="size-4 lg:size-5" aria-hidden="true" />
       {label && (
-        <span className="absolute top-0 right-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-bold text-on-danger">
+        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-semibold text-on-danger tabular-nums lg:-top-1.5 lg:-right-1.5 lg:px-1.5">
           {label}
         </span>
       )}

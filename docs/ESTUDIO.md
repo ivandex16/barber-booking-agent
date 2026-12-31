@@ -1698,3 +1698,15 @@ La solución separa dos órdenes:
 La excepción es apagar, porque ahí sí se quiere que se vaya: la tarjeta se desvanece y, cuando termina la animación, pasa al grupo «Apagadas». Al volver a entrar a la página, todo aparece en el orden de la base.
 
 La idea para recordar: cuando la persona cambia algo, lo que tocó no debe moverse de debajo de su dedo. Que el orden «correcto» espere a la próxima visita.
+
+## 88. Cuando el diseño se contradice
+
+Hecha por Codex y revisada por Claude.
+
+El dueño pidió poner la campana «como en Stitch». Pero Stitch tenía dos versiones: en la pantalla de Avisos iba en una barra con fondo arriba del contenido, y en la de Equipo iba en la fila del título, junto al botón principal. Primero se hizo la barra, y al verla el dueño dijo que no era lo que esperaba.
+
+Lo que destrabó la decisión fue mostrar las dos versiones lado a lado y dejar que el dueño eligiera. Eligió la de Equipo, que además coincidía con lo que había descrito al principio: la campana donde están los botones de agregar.
+
+Para ponerla en todas las páginas sin repetir código se usó un **contexto de React**: `PanelFrame`, que ya sabía cuántos avisos hay y cómo abrir el panel, se lo pasa a un componente pequeño (`DesktopNoticeBell`). Así, cada encabezado solo pone `<DesktopNoticeBell />`, y no hace falta pasar datos por cada página.
+
+La idea para recordar: si la referencia de diseño dice dos cosas distintas, no adivines cuál vale. Muestra las dos, con capturas, y pregunta.

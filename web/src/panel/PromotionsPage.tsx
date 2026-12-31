@@ -21,9 +21,12 @@ export function PromotionsPage() {
           {shop.promotionsEnabled ? (
             <PromotionList key={slug} slug={slug} manage={can(shop, "promotions.manage")} showResults={can(shop, "promotions.results")} />
           ) : (
-            <Empty title="Las promociones están apagadas" action={shop.role === "owner" && (
-              <Button onClick={() => void navigate({ to: "/panel/$slug/ajustes", params: { slug } })}>Ir a Ajustes</Button>
-            )} />
+            <>
+              <PageHeader title="Promociones" />
+              <Empty title="Las promociones están apagadas" action={shop.role === "owner" && (
+                <Button onClick={() => void navigate({ to: "/panel/$slug/ajustes", params: { slug } })}>Ir a Ajustes</Button>
+              )} />
+            </>
           )}
         </PageBody>
       )}
