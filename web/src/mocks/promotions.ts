@@ -17,9 +17,9 @@ const names = {
   barbers: Object.fromEntries(catalog.barbers.map((b) => [b.id, b.name])),
 };
 
-function make(body: PromotionBody, status: Promotion["status"], previous?: Promotion) {
+function make(body: PromotionBody, status: Promotion["status"], previous?: Promotion): Promotion {
   return Promotion.parse({
-    ...body, status, id: previous?.id ?? crypto.randomUUID(), createdAt: previous?.createdAt ?? new Date().toISOString(),
+    ...body, status, used: previous ? isUsed(previous) : false, id: previous?.id ?? crypto.randomUUID(), createdAt: previous?.createdAt ?? new Date().toISOString(),
     kind: promotionKind(body.conditionKind), summary: promotionSummary(body, names),
   });
 }
@@ -52,6 +52,12 @@ const samples = new Set(promotions.map((p) => p.id));
 const startsEmpty = () => currentAccount() === "vacia@example.invalid";
 export const redemptions = new Map(mockAppointments.flatMap((a) =>
   a.charge?.promotionSummary ? [[a.id, cutOffer.id] as const] : []));
+function isUsed(p: Promotion): boolean {
+  // Incluye el historial adicional de mockResults.
+  return p.id === cutOffer.id || p.id === samplePromotionIds.get("Sellos")
+    || [...redemptions.values(), ...offeredIds.values()].includes(p.id);
+}
+
 const order = { active: 0, paused: 1, off: 2 };
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });
 const invalid = () => error(400, "invalid_arguments", "Revisa los datos del formulario.");
@@ -229,7 +235,8 @@ export const promotionHandlers = [
   http.delete(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, true)),
   http.get(base, () => HttpResponse.json(PromotionsResponse.parse({
     enabled: promotionSettings.enabled,
-    promotions: promotions.filter((p) => !startsEmpty() || !samples.has(p.id)).sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),
+    promotions: promotions.filter((p) => !startsEmpty() || !samples.has(p.id)).map((p) => ({ ...p, used: isUsed(p) }))
+      .sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),
   }))),
   http.post(base, ({ request }) => save(request)),
   http.put(`${base}/enabled`, async ({ request }) => {
@@ -237,6 +244,17 @@ export const promotionHandlers = [
     if (!body.success) return invalid();
     promotionSettings.enabled = body.data.enabled;
     return HttpResponse.json(body.data);
+  }),
+  http.delete(`${base}/:id`, ({ params }) => {
+    if (!mockShopAccess(params.slug)?.permissions.includes("promotions.manage")) {
+      return error(403, "FORBIDDEN", "No tienes permiso para esta acción.");
+    }
+    const index = promotions.findIndex((p) => p.id === params.id);
+    const item = promotions[index];
+    if (!item) return missing();
+    if (isUsed(item)) return error(409, "CONFLICT", "Esta promoción ya se usó. Puedes apagarla.");
+    promotions.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
   }),
   http.put(`${base}/:id`, ({ request, params }) => {
     const previous = promotions.find((p) => p.id === params.id);
@@ -248,6 +266,6 @@ export const promotionHandlers = [
     const item = promotions.find((p) => p.id === params.id);
     if (!item) return missing();
     item.status = body.data.status;
-    return HttpResponse.json(Promotion.parse(item));
+    return HttpResponse.json(Promotion.parse({ ...item, used: isUsed(item) }));
   }),
 ];

@@ -70,7 +70,7 @@ test("promociones: excluye al actor, al barbero, la edición apagada y los estad
   const url = promotions + "/" + created.id;
   const status = (value: string) => ana.browser.patch(url + "/status").send({ status: value }).expect(200);
   await Promise.all([status("paused"), status("paused")]);
-  await ana.browser.put(url).send({ ...form, rewardValue: 4000 }).expect(200);
+  const edited = (await ana.browser.put(url).send({ ...form, rewardValue: 4000 }).expect(200)).body;
   await status("active");
   await status("off");
   await owner.browser.put(url).send(form).expect(200);
@@ -78,15 +78,40 @@ test("promociones: excluye al actor, al barbero, la edición apagada y los estad
   await deliveries(["promotion.activated", owner, [ana, other]], ["promotion.paused", ana, [owner, other]],
     ["promotion.updated", ana, [owner, other]], ["promotion.activated", ana, [owner, other]],
     ["promotion.off", ana, [owner, other]]);
+  expect((await owner.inbox()).notifications.map((n) => n.text)).toEqual([
+    "Ana apagó la promoción Martes de barba.",
+    `Ana activó la promoción Martes de barba · ${edited.summary}`,
+    `Ana cambió las condiciones de Martes de barba: ${edited.summary}`,
+    "Ana pausó la promoción Martes de barba.",
+  ]);
   expect((await ana.inbox()).notifications).toEqual([expect.objectContaining({
-    text: expect.stringContaining(created.summary), promotionId: created.id, readAt: null,
+    text: `Luis activó la promoción Martes de barba · ${created.summary}`, promotionId: created.id, readAt: null,
   })]);
+});
+
+test("solo quien administra promociones puede borrar y el aviso conserva el nombre sin enlazar la promoción", async () => {
+  const create = async () => promotions + "/" + (await owner.browser.post(promotions).send(form).expect(201)).body.id;
+  const url = await create();
+  await other.browser.delete(url).expect(403);
+  await barber.browser.delete(url).expect(403);
+  await ana.browser.delete(url).expect(204);
+  await owner.browser.delete(await create()).expect(204);
+  await deliveries(["promotion.activated", owner, [ana, other]], ["promotion.deleted", ana, [owner, other]],
+    ["promotion.activated", owner, [ana, other]], ["promotion.deleted", owner, [ana, other]]);
+  const notices = (await owner.inbox()).notifications;
+  expect(notices).toMatchObject([{ kind: "promotion.deleted", text: "Ana eliminó la promoción Martes de barba." }]);
+  expect(notices[0]).not.toHaveProperty("promotionId");
+  expect((await ana.inbox()).notifications[0]?.text).toBe("Luis eliminó la promoción Martes de barba.");
 });
 
 test("Usar promociones avisa una vez por cambio a los dos administradores", async () => {
   for (const enabled of [false, true, true, false]) {
     await owner.browser.put(promotions + "/enabled").send({ enabled }).expect(200);
   }
+  expect((await ana.inbox()).notifications.map((n) => n.text)).toEqual([
+    "Luis apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos.",
+    "Luis encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos.",
+  ]);
   await deliveries(["promotions.enabled", owner, [ana, other]], ["promotions.disabled", owner, [ana, other]]);
 });
 

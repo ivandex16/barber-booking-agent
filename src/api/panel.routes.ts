@@ -23,6 +23,7 @@
 //   POST  …/promotions             crear (201)
 //   PUT   …/promotions/enabled     encender o apagar el uso en la barbería
 //   PUT   …/promotions/:id         reemplazar el formulario
+//   DELETE …/promotions/:id        eliminar si nunca se usó (204)
 //   PATCH …/promotions/:id/status  activar, pausar o apagar
 //
 // Barberos (fase 4, barbers.manage para editar):
@@ -71,7 +72,7 @@ import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { listNotifications, readNotifications } from "./notifications.service";
 import { ReadNotificationsBody, ChargeBody, PromotionBody, PromotionResultsQuery, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
-import { cambiarEstadoPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita, resultadosPromociones } from "./promotions.service";
+import { cambiarEstadoPromocion, eliminarPromocion, guardarPromocion, habilitarPromociones, listarPromociones, promocionesDeCita, resultadosPromociones } from "./promotions.service";
 import { actualizarServicio, crearServicio, listarServiciosPanel } from "./services.service";
 import { actualizarPerfil, perfilPanel } from "./profile.service";
 import { quitarImagen, subirImagen, type MediaTarget } from "./media.service";
@@ -350,6 +351,12 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     const body = p && parse(PromotionBody, req.body, res);
     if (!p || !body) return;
     await done(req, res, await guardarPromocion(shopIdOf(res), body, p.id, noticeActor(res)), "promotion.update", p.id);
+  });
+
+  router.delete(`${promotions}/:id`, ...allowed("promotions.manage"), async (req, res) => {
+    const p = parse(PromotionParams, req.params, res);
+    if (!p) return;
+    await done(req, res, await eliminarPromocion(shopIdOf(res), p.id, noticeActor(res)), "promotion.delete", p.id, 204);
   });
 
   router.patch(`${promotions}/:id/status`, ...allowed("promotions.manage"), async (req, res) => {

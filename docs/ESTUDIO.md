@@ -1787,3 +1787,21 @@ Para que funcione hay dos trucos:
 - **Marcar al desmontar, no al tocar «Cerrar».** Hay muchas formas de cerrar: la X, tocar fuera, Escape o tocar un aviso que te lleva a otra pantalla. En esa última, el panel se vuelve a montar y el botón de cerrar nunca se llama. React avisa cuando un componente desaparece, sin importar la causa; ese es el lugar seguro para marcar.
 
 La idea para recordar: cuando algo debe pasar «al salir», engánchalo a que el componente desaparezca, no a un botón en particular.
+
+## 94. Dejar borrar sin perder la historia
+
+Hecha por Codex y revisada por Claude.
+
+Borrar parece lo más fácil del mundo, pero en una app con dinero es delicado. Si una promoción ya dio descuentos y la borras, los resultados del mes quedan con cobros que apuntan a «nada». Por eso, hasta ahora, la base simplemente no dejaba borrar promociones.
+
+La solución fue **dejar borrar solo lo que nunca se usó**, y protegerlo en dos capas:
+
+- **La app pregunta primero.** Antes de borrar, revisa si hay un cobro con esa promoción o una cita a la que se le ofreció. Si hay, responde «Esta promoción ya se usó. Puedes apagarla.» y no borra. La pantalla ni siquiera muestra «Eliminar» en esos casos.
+- **La base de datos tiene la última palabra.** Cada cobro y cada cita guardan la promoción con una **llave foránea**: una regla que dice «esto apunta a una promoción que existe». Si en el mismo segundo alguien cobra con la promoción y otro la borra, la base rechaza el borrado aunque la app no lo haya visto venir.
+
+Dos detalles más:
+
+- **Un índice para preguntar rápido.** Preguntar «¿esta promoción se usó?» es buscar en todas las citas. Sin índice, la base las revisa una por una; con índice, va directo, como el índice de un libro. Es **parcial**: solo guarda las citas que sí tienen promoción, que son pocas.
+- **El aviso guarda el nombre, no el enlace.** «Ana eliminó la promoción X.» no puede llevar a la promoción, porque ya no existe. Por eso guarda el nombre en el texto y, al tocarlo, abre la lista.
+
+La idea para recordar: cuando dejas borrar algo, pregúntate qué otras cosas lo nombran. Si algo lo nombra, la base debe impedir el borrado, no solo la pantalla.

@@ -1951,3 +1951,20 @@ Hecha por Codex y revisada por Claude. Solo web; la API y la base no cambian. Op
 - **Claude revisó las capturas** a 360 y 1280 px y **probó en el navegador** tocar «Cliente no vino»: lleva a la Agenda, la campana queda en cero y al reabrir solo están los anteriores.
 - **Ajuste pedido por el dueño:** sin avisos nuevos ya no sale «Más recientes arriba».
 - **Primera tarea en paralelo.** Codex trabajó en una carpeta aparte (`orca/workspaces/…/avisos-nuevos-anteriores`), con su base y su puerto, mientras otra tarea usaba la carpeta principal. La documentación se escribió después del merge de la otra, para que los dos PR no chocaran.
+
+## 2026-12-31 · Eliminar promociones sin uso y avisos con nombre (rama `feat/eliminar-promociones`)
+
+Hecha por Codex y revisada por Claude. Con migración: `db/31-promotion-delete.sql`.
+
+- **Qué pasaba.** Una promoción solo se podía apagar, así que las de prueba o las creadas por error se quedaban para siempre en «Apagadas». Además, los avisos de promociones no decían quién hizo el cambio («Se apagó la promoción X»), aunque la base ya guardaba al autor.
+- **Qué cambia.** En el menú «…» aparece «Eliminar» (rojo, con papelera) **solo si la promoción nunca se usó**, esté activa, pausada o apagada. Pide confirmar: «¿Eliminar «X»? Se borra para siempre y no se puede deshacer.» Las usadas no lo ofrecen y, al apagarlas, se explica: «No se puede eliminar porque ya se usó; sus usos siguen en los resultados.» Los avisos ahora dicen quién: «Ana activó…», «Ana pausó…», «Ana apagó…», «Ana cambió las condiciones de…», «Ana encendió/apagó «Usar promociones»…» y el nuevo «Ana eliminó la promoción X.», que lleva a la lista sin resaltar nada.
+- **«Ya se usó»** quiere decir que hay un cobro con esa promoción o una cita a la que se le ofreció, aunque la cita se haya cancelado.
+- **Dónde.** Migración 31: `GRANT DELETE ON promotions` a `app_user` y `api_user`, `promotion.deleted` en la lista de tipos de aviso y dos índices parciales (`appointment_charges (shop_id, promotion_id)` y `appointments (shop_id, offered_promotion_id)`). `eliminarPromocion` en `promotions.service.ts`; ruta `DELETE …/promotions/:id` (204) en `panel.routes.ts`; campo `used` en el contrato; `useDeletePromotion` en `hooks.ts`; simulaciones actualizadas.
+- **Comprobado:** tipos y compilación de raíz y `web/` (sigue el aviso de 500 kB), sin React en la raíz. **806 pruebas en 59 suites** en la base de Claude (`revision_eliminar_test`). CRLF y `git diff --check` limpios.
+
+### Revisión (eliminar promociones)
+
+- **Seguridad · informativo.** Hasta ahora la base de datos prohibía borrar promociones a los roles de la aplicación (`db/23` hacía `REVOKE DELETE`). La migración 31 lo permite. Lo que protege el historial ahora son tres cosas, todas con pruebas: la app revisa «ya se usó» con la fila bloqueada (`FOR UPDATE`); las llaves foráneas de cobros y citas hacen que la base rechace el borrado (error 23503, que la app responde como 409) aunque alguien cobre con la promoción en ese mismo instante; y RLS impide borrar las de otra barbería (404 por la API y 0 filas directo en la base). Solo borra quien tiene `promotions.manage`: el barbero y un administrador sin ese permiso reciben 403. **Para recordar:** si una tabla nueva guarda una promoción, debe llevar llave foránea a `promotions`, o se podría borrar una promoción que sí se usó.
+- **Rendimiento · ajuste aplicado.** Calcular «ya se usó» para cada promoción buscaba en todas las citas y cobros de la barbería sin índice. Con miles de citas, abrir Promociones se habría puesto lento. El dueño aprobó agregar dos índices parciales en la misma migración.
+- **Claude revisó las capturas** a 360 y 1280 px y **probó en el navegador**: borrar una pausada sin uso, que las usadas no ofrecen «Eliminar», los textos de los avisos con nombre y que el aviso de una promoción eliminada lleve a la lista.
+- **Nota:** al inicio Codex lanzó por error `npx vitest` (el proyecto usa Jest). Lo interrumpió; quedó una copia en la caché temporal de npx, sin cambios en `package.json` ni en `package-lock.json`.

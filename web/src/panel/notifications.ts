@@ -24,6 +24,7 @@ const titles: Record<Notice["kind"], string> = {
   "promotion.activated": "Promoción activada",
   "promotion.paused": "Promoción pausada",
   "promotion.off": "Promoción apagada",
+  "promotion.deleted": "Promoción eliminada",
   "promotion.updated": "Promoción editada",
   "promotions.enabled": "Promociones encendidas",
   "promotions.disabled": "Promociones apagadas",
@@ -58,12 +59,15 @@ export function noticeTime(createdAt: string, now: Date) {
   return `${day}, ${clockLabelWithPeriod(nowMinutesInBogota(instant))}`;
 }
 
-export function noticeTarget(notice: Pick<Notice, "appointmentId" | "appointmentDate" | "promotionId" | "barberId">, shop: Shop) {
+export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentId" | "appointmentDate" | "promotionId" | "barberId">>, shop: Shop) {
   if (shop.role === "barber") return;
   const params = { slug: shop.slug };
   if (notice.appointmentId) {
     const search = notice.appointmentDate ? { dia: notice.appointmentDate, cita: notice.appointmentId } : {};
     return { to: "/panel/$slug/agenda", params, search } as const;
+  }
+  if (notice.kind === "promotion.deleted" && shop.promotionsEnabled) {
+    return { to: "/panel/$slug/promociones", params, search: {} } as const;
   }
   if (notice.promotionId && shop.promotionsEnabled) {
     return { to: "/panel/$slug/promociones", params, search: { promo: notice.promotionId } } as const;

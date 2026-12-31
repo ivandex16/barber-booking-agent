@@ -114,6 +114,8 @@ export const panelApi = {
   createPromotion: (slug: string, body: PromotionBody) => request(Promotion, `${shop(slug)}/promotions`, post(body)),
   updatePromotion: (slug: string, id: string, body: PromotionBody) =>
     request(Promotion, `${shop(slug)}/promotions/${encodeURIComponent(id)}`, send("PUT", body)),
+  deletePromotion: (slug: string, id: string) =>
+    request(z.undefined(), `${shop(slug)}/promotions/${encodeURIComponent(id)}`, send("DELETE")),
   setPromotionStatus: (slug: string, id: string, status: Promotion["status"]) =>
     request(Promotion, `${shop(slug)}/promotions/${encodeURIComponent(id)}/status`, send("PATCH", { status })),
   setPromotionsEnabled: (slug: string, enabled: boolean) =>
