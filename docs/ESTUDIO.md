@@ -1577,3 +1577,19 @@ Tres detalles de la misma idea:
 - **Esconder no es proteger.** La pantalla oculta lo que la persona no puede hacer para no confundirla, pero quien decide es la API. Si alguien escribe la dirección de una sección sin permiso, la pantalla lo devuelve a Inicio, y aunque no lo hiciera, la API respondería que no.
 - **No pedir lo que no se va a mostrar.** Sin permiso para ver los resultados de promociones, la pantalla ni siquiera los pide. Así no viajan datos que nadie debía ver.
 - **Un secreto en la dirección se cuida de más.** El enlace de invitación va en la URL. Por eso la página de invitación resuelve todo sin salir de ella (crear cuenta, entrar, cambiar de cuenta, MFA), no lo guarda en el navegador y pide al navegador no mandarlo como «de dónde vienes» (`Referer`).
+
+## 80. Cerrado por defecto
+
+Hecha por Codex y revisada por Claude.
+
+Con el barbero aparece un rol que casi no puede hacer nada. Había dos maneras de protegerlo:
+
+- **Abierto por defecto:** cada ruta del panel revisa si quien llama es barbero y lo rechaza. Funciona hasta que alguien agrega una ruta nueva y se olvida de esa línea.
+- **Cerrado por defecto:** el control de entrada del panel rechaza al barbero en todas las rutas, y solo sus dos rutas usan un control distinto. Una ruta nueva nace cerrada para él sin que nadie lo piense.
+
+Se eligió la segunda. Y la prueba no revisa una lista escrita a mano: recorre todas las rutas que tiene el panel. Si mañana aparece una ruta que el barbero puede abrir, la prueba falla sola.
+
+Dos ideas que vienen con esta:
+
+- **La base también cuida.** Que un barbero no tenga permisos lo revisa la pantalla, lo revisa la API y además lo prohíbe una regla de la base de datos. Si algún día la API se equivoca, la base no deja guardar el error.
+- **Un rol fijo es un rol más seguro.** El dueño no configura al barbero, a pedido del dueño de la barbería: así nadie le da un permiso por error. Por eso su ficha tampoco se cambia; se quita el acceso y se invita de nuevo.

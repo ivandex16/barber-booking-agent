@@ -8,7 +8,7 @@
 //     equivoca se bloquea a sí mismo, no al dueño), y un techo más alto por correo (LOGIN_EMAIL_CEILING) para quien rota IP.
 //   - Restablecer la contraseña cierra TODAS las sesiones de ese dueño.
 
-import { ALL_PERMISSIONS, type Permission } from "./permissions";
+import { ALL_PERMISSIONS, type Role, type Permission } from "./permissions";
 import { clearFailures, KEY_SEP, lockedFor, recordFailure } from "./attempts";
 import { fail, tooManyAttempts, type AuthResult } from "./auth.errors";
 import { pool, rollbackFailed } from "./db";
@@ -28,7 +28,8 @@ export interface OwnerShop {
   id: string;
   slug: string;
   name: string;
-  role: "owner" | "staff";
+  role: Role;
+  barberId?: string;
   permissions: Permission[];
   discountCapPct: number | null;
   /** false = recién creada, falta el alta guiada (fase 7a, db/14-shop-setup.sql). */
@@ -109,6 +110,15 @@ export async function register(input: {
   }
 }
 
+/** Nombres de las cuentas de los avisos que ya filtró la agenda con RLS. */
+export async function accountNames(ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const { rows } = await pool.query<{ id: string; name: string }>(
+    "SELECT id, name FROM owners WHERE id = ANY($1::uuid[])", [ids],
+  );
+  return new Map(rows.map(({ id, name }) => [id, name]));
+}
+
 /**
  * Revisa correo y contraseña, con límite de intentos por pareja correo + IP y un techo por correo (attempts.ts).
  * `ip` es la IP del cliente (req.ip); sin ella todos cuentan como la misma.
@@ -155,13 +165,16 @@ export async function deleteSession(token: string): Promise<void> {
 /** Barberías que administra un dueño. */
 export async function shopsOf(ownerId: string): Promise<OwnerShop[]> {
   const { rows } = await pool.query<OwnerShop>(
-    `SELECT s.id, s.slug, s.name, m.role, m.permissions, m.discount_cap_pct AS "discountCapPct",
+    `SELECT s.id, s.slug, s.name, m.role, m.barber_id AS "barberId", m.permissions, m.discount_cap_pct AS "discountCapPct",
             s.setup_done_at IS NOT NULL AS "setupDone", s.promotions_enabled AS "promotionsEnabled"
      FROM shop_members m JOIN shops s ON s.id = m.shop_id
      WHERE m.owner_id = $1 ORDER BY s.name`,
     [ownerId],
   );
-  return rows.map((shop) => shop.role === "owner" ? { ...shop, permissions: ALL_PERMISSIONS } : shop);
+  return rows.map(({ barberId, ...shop }) => {
+    if (shop.role === "barber") return { ...shop, barberId: barberId!, permissions: [] };
+    return shop.role === "owner" ? { ...shop, permissions: ALL_PERMISSIONS } : shop;
+  });
 }
 
 /** El dueño de una sesión válida (no vencida), con sus barberías. undefined si no hay sesión. */

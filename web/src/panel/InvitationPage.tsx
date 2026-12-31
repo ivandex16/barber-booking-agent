@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { AcceptInvitationBody, type OwnerResponse } from "@contract";
+import { ROLES, AcceptInvitationBody, type OwnerResponse } from "@contract";
 import { ApiError } from "../api/client";
 import { errorText, LoginForm, MfaLoginStep } from "./AuthPages";
 import { isUnauthenticated, useInvitation, useLogout, useMe } from "./hooks";
@@ -90,7 +90,7 @@ function Invitation({ token, switchAccount }: { token: string; switchAccount: (e
   return (
     <AuthLayout title={
       <span className="block text-xl leading-tight [overflow-wrap:anywhere] sm:text-2xl">
-        {invitation.shopName} te invitó como Administrador
+        {invitation.shopName} te invitó como {ROLES[invitation.role].label}
       </span>
     }>
       <div className="text-sm [overflow-wrap:anywhere]">

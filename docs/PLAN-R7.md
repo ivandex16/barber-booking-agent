@@ -134,6 +134,14 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 - **Pruebas:** el barbero no ve citas de otros ni celulares (en la respuesta de la API); no puede avisar antes de tiempo, dos veces, en citas ajenas o en citas cobradas; solo quien tiene «Marcar No vino» confirma. Invitar o cambiar un barbero con algún permiso extra responde 400.
 - **Capturas** del barbero a 360 px (su uso real es el celular), con hoy y otro día; del formulario «Agregar persona» con cada rol; y de la agenda del administrador con un aviso.
 
+**Avance de Codex · 30 dic 2026.** Implementados la migración 28, el catálogo de roles, la invitación vinculada a una ficha y «Mis citas» para hoy y los siete días siguientes en Bogotá. El barbero solo puede consultar sus citas y enviar avisos. La caja revisa los avisos desde Inicio y Agenda. El cobro, la cancelación y la resolución cierran el aviso en la misma transacción que modifica la cita.
+
+**Comprobaciones.** Tipos y compilación de raíz y web correctos, sin React ni TSX de la web en la raíz. Con `barbero_test`, la última ejecución de `npm test` pasó 741 de 744 pruebas en 53 de 54 suites. Tres casos de `schedules.test.ts` superaron los cinco segundos. Al repetir esa suite sola pasaron sus 12 pruebas. En otros intentos hubo tiempos de espera en otras suites. Todas pasaron entre ejecuciones, pero falta una pasada completa en verde. El paso 27→28 conserva los permisos y el tope personalizados del administrador previo. Revisadas 36 capturas con MSW en `.playwright-mcp/r7p3/`, a 360 y 1280 px, en oro y clásico (claro forzado en el navegador). Se comprobó el cambio de rol con las flechas del teclado y la redirección desde Agenda a «Mis citas».
+
+**Pendiente.** Repetir Jest en una sola pasada, revisión de Claude y aplicar la migración en Neon con permiso. Vite avisa que el paquete principal supera 500 kB. En clásico sigue el bajo contraste de los botones principales y algunos bloques de agenda. El ajuste global de colores queda fuera de esta parte.
+
+**Revisión de Claude · 30 dic 2026.** Aprobada con tres detalles corregidos: un punto doble, invitar con una ficha desactivada (con prueba) y el orden de un `import`. 744 pruebas en 54 suites en una sola corrida en `revision_barbero_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios (detalle en la bitácora). Migración 28 aplicada en Neon `develop` el 30 dic 2026, con el respaldo `develop-respaldo-antes-28`. El contraste del tema clásico queda como deuda aparte.
+
 ### 4. Topes y control del dueño · migración 29
 
 - **Tope del descuento puntual:** al cobrar, la API compara el descuento (en % o pesos, llevado a porcentaje del precio) con el `discount_cap_pct` de quien cobra. Si lo supera: 403 con «Tu descuento máximo es 20 %. Pídele al dueño que lo autorice.». El formulario muestra el tope antes de enviar.

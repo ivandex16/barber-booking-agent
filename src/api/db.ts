@@ -738,10 +738,14 @@ export async function earlierAppointmentCharges(shopId: string, from: Date, to: 
 }
 
 /** Todas las citas (de cualquier estado) que empiezan en [from, to). La agenda del panel. */
-export async function appointmentsBetween(shopId: string, from: Date, to: Date): Promise<Appointment[]> {
+type AgendaRow = Appointment & { reportedBy: string | null; reportedAt: Date | null };
+export async function appointmentsBetween(shopId: string, from: Date, to: Date): Promise<AgendaRow[]> {
   return withShop(shopId, async (db) => {
-    const { rows } = await db.query<Appointment>(
-      `${fromAppointments} WHERE a.shop_id = $1 AND a.start_at >= $2 AND a.start_at < $3 ORDER BY a.start_at, b.name`,
+    const { rows } = await db.query<AgendaRow>(
+      `SELECT a.*, r.reported_by AS "reportedBy", r.reported_at AS "reportedAt"
+       FROM (${fromAppointments} WHERE a.shop_id = $1 AND a.start_at >= $2 AND a.start_at < $3) a
+       LEFT JOIN no_show_reports r ON r.shop_id=$1 AND r.appointment_id=a.id AND r.resolved_at IS NULL
+       ORDER BY a.start, a."barberName"`,
       [shopId, from, to],
     );
     return rows;
@@ -842,9 +846,10 @@ export async function resetDb(): Promise<void> {
 }
 
 async function seedDb(db: pg.Pool): Promise<void> {
-  // Las sesiones y los cobros apuntan a appointments. El TRUNCATE debe incluirlos.
-  await db.query(`TRUNCATE appointment_charges, promotions, appointments, clients, booking_sessions, whatsapp_inbound`);
-  await db.query(`TRUNCATE owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures, usage_counters, member_invitations, shop_members, owners, shop_whatsapp, audit_log`);
+  // Los avisos enlazan citas y cuentas. Todas las referencias se vacían juntas.
+  await db.query(`TRUNCATE no_show_reports, appointment_charges, promotions, appointments, clients, booking_sessions,
+    whatsapp_inbound, owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures,
+    usage_counters, member_invitations, shop_members, owners, shop_whatsapp, audit_log`);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM shops WHERE slug <> 'filo'`);

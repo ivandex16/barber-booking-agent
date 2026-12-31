@@ -11,7 +11,7 @@ import { cop, phoneLabel } from "../format";
 import { ApiError } from "../api/client";
 import { offeredNotice } from "../wizard/offer";
 import { chargeChoice, discountLine, manualCharge, type ManualForm } from "./charge";
-import { useAppointmentPromotions, useCancelAppointment, useCharge, useMe, useNoShow, useVoidCharge } from "./hooks";
+import { useAppointmentPromotions, useCancelAppointment, useCharge, useMe, useNoShow, useResolveReport, useVoidCharge } from "./hooks";
 import { estadoVisual, STATUS_LABEL, StatusBadge } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
 import { Avatar, Button, ChoiceChips, ContactActions, Field, FormError, Segmented, Sheet } from "./ui";
@@ -20,10 +20,11 @@ const emptyManual: ManualForm = { kind: "percent", value: "", reason: "" };
 
 export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug: string; shop: PanelShop; appointment: PanelAppointment; onClose: () => void }) {
   const cancel = useCancelAppointment(slug);
+  const resolve = useResolveReport(slug, a.id);
   const noShow = useNoShow(slug);
   const charge = useCharge(slug, a.id);
   const voidCharge = useVoidCharge(slug);
-  const busy = charge.isPending || voidCharge.isPending || cancel.isPending || noShow.isPending;
+  const busy = resolve.isPending || charge.isPending || voidCharge.isPending || cancel.isPending || noShow.isPending;
   const [confirm, setConfirm] = useState<"void" | "cancel">();
   const now = useMinuteClock();
   const started = Date.parse(a.start) <= now.getTime();
@@ -91,6 +92,13 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
       }
       onClose={onClose}
     >
+      {canMark && a.noShowReport && (
+        <div className="grid gap-3 rounded-[var(--radius-md)] border border-accent p-3">
+          <strong>{a.noShowReport.reportedBy} avisa que no vino</strong>
+          <Button disabled={busy} onClick={() => resolve.mutate("confirmed", { onSuccess: onClose })}>Confirmar No vino</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => resolve.mutate("dismissed", { onSuccess: onClose })}>Sí llegó</Button>
+        </div>
+      )}
       <ContactActions phone={phone} />
       {!a.clientPhone && !a.clientId && (
         <p className="text-sm text-muted">Cliente de paso, sin datos de contacto</p>
@@ -187,7 +195,7 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
             onClick={collect}>
             {checking ? "Consultando promociones…" : manual?.label ?? label}
           </Button>}
-          {canMark && <Button
+          {canMark && !a.noShowReport && <Button
             variant="ghost"
             disabled={!started || busy}
             loading={noShow.isPending}

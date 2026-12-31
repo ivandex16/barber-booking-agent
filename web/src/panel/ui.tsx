@@ -2,7 +2,7 @@
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
 import { Check, MessageCircle, Phone, Scissors, X } from "lucide-react";
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useId, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 /** El icono sigue el tamaño de la hora, incluso en las tarjetas de diez minutos. */
 export function ChargeMark() {
@@ -315,4 +315,26 @@ export function Empty({ title, children, action }: { title: string; children?: R
 /** Placa gris que late mientras carga (sin mover el diseño). */
 export function Skeleton({ className = "" }: { className?: string }) {
   return <div className={`animate-pulse rounded-[var(--radius-md)] bg-surface-raised ${className}`} aria-hidden="true" />;
+}
+
+/** Un mismo name deja al navegador la navegación con flechas y el foco del grupo. */
+export function RadioCards<T extends string>({ label, options, value, onChange, disabled }: {
+  label: string; options: Array<{ id: T; label: string; description: string }>;
+  value: T; onChange: (id: T) => void; disabled?: boolean;
+}) {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-2">
+      <span className="text-sm font-semibold">{label}</span>
+      {options.map((o) => (
+        <label key={o.id} className={`flex cursor-pointer items-start gap-3 rounded-[var(--radius-md)] border p-3 text-sm focus-within:ring-2 focus-within:ring-accent ${
+          value === o.id ? "border-accent bg-accent-soft" : "border-border bg-surface-raised"
+        }`}>
+          <input type="radio" name={name} checked={value === o.id} value={o.id} disabled={disabled}
+            className="mt-1 size-4 shrink-0 accent-[var(--accent)]" onChange={() => onChange(o.id)} />
+          <span><strong className="block">{o.label}</strong><span className="text-muted">{o.description}</span></span>
+        </label>
+      ))}
+    </div>
+  );
 }

@@ -232,6 +232,11 @@ export const useVoidCharge = (slug: string) =>
   useAgendaAction((id: string) => panelApi.voidCharge(slug, id), {
     success: "Cobro anulado", error: "No se pudo anular el cobro",
   }, slug);
+export const useResolveReport = (slug: string, id: string) =>
+  useAgendaAction((resolution: "confirmed" | "dismissed") => panelApi.resolveReport(slug, id, resolution), {
+    success: "Aviso revisado", error: "No se pudo revisar el aviso",
+  });
+
 export const useNoShow = (slug: string) =>
   useAgendaAction((id: string) => panelApi.noShow(slug, id), {
     success: (a) => ({ title: "Marcada como «No vino»", description: (a as Appt).clientName }),
@@ -240,8 +245,8 @@ export const useNoShow = (slug: string) =>
 
 // --- Barberos (fase 4) -----------------------------------------------------------------
 
-export function useBarbers(slug: string) {
-  return useQuery({ queryKey: ["barbers", slug], queryFn: () => panelApi.barbers(slug), retry });
+export function useBarbers(slug: string, enabled = true) {
+  return useQuery({ queryKey: ["barbers", slug], enabled, queryFn: () => panelApi.barbers(slug), retry });
 }
 
 /** Cambiar un barbero también cambia la agenda y las horas libres: se vuelven a pedir las tres cosas. */
@@ -312,8 +317,8 @@ export const useUpdateService = (slug: string, id: string) =>
 
 // --- Ajustes de la barbería (fase 5b) -----------------------------------------------------
 
-export function useProfile(slug: string) {
-  return useQuery({ queryKey: ["profile", slug], queryFn: () => panelApi.profile(slug), retry });
+export function useProfile(slug: string, enabled = true) {
+  return useQuery({ queryKey: ["profile", slug], enabled, queryFn: () => panelApi.profile(slug), retry });
 }
 
 /** Al guardar, también cambia el nombre que muestra el panel (viene de /auth/me). */

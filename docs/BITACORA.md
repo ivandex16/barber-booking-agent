@@ -1646,6 +1646,28 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - Si la persona entra con otra cuenta, la página pide cerrar sesión antes de aceptar; la API también lo rechaza.
 - **Bajo, aceptado.** El enlace queda en el historial del navegador de quien lo abre, como cualquier enlace de invitación. Lo limitan su uso único, las 48 horas y que solo sirve para el correo invitado.
 
+## 2026-12-30 · R7, parte 3. Rol Barbero y aviso de «No vino» (rama `feat/r7-barbero`)
+
+Hecha por Codex y revisada por Claude. Migración 28, ya aplicada en Neon `develop` (respaldo previo: `develop-respaldo-antes-28`).
+
+- **Migración 28** (`db/28-barber-role.sql`). `shop_members` y `member_invitations` aceptan el rol `barber`, unido a una ficha de barbero de la misma barbería. Un barbero siempre tiene ficha, nunca tiene permisos ni tope, y cada ficha tiene como máximo una cuenta. Tabla nueva `no_show_reports`, con aislamiento por barbería, permiso para `api_user`, sin permiso de borrar y con un solo aviso abierto por cita.
+- **Catálogo de roles** (`ROLES` en `src/api/permissions.ts`). El nombre, la frase, si se puede invitar, si tiene interruptores y si necesita ficha salen de un solo lugar. Equipo, el menú y la invitación leen de ahí.
+- **El barbero queda cerrado por defecto.** El control de entrada de todas las rutas del panel rechaza al barbero, y sus dos rutas usan otro control que solo deja pasar al barbero. Una prueba recorre todas las rutas del panel para comprobarlo.
+- **Mis citas** (`/panel/$slug/mis-citas`, sin menú). Hoy y los 7 días siguientes, con el selector de día que ahora comparte con la Agenda (`DaySelector`). Muestra hora, nombre del cliente y servicio, sin celular, sin precio y sin datos de la ficha del cliente. Las citas atendidas salen atenuadas y las canceladas no salen. La API rechaza fechas fuera de ese rango.
+- **Aviso de «No vino».** Solo para citas de hoy, desde 15 minutos después de la hora, si no se cobró ni se canceló. Queda en la auditoría como `no_show.report`. La Agenda marca la cita con «Andrés avisa que no vino» y la ficha de la cita ofrece «Confirmar No vino» o «Sí llegó», con el permiso de «No vino». Inicio muestra «N avisos de No vino por revisar». Cobrar, cancelar o confirmar cierra el aviso en la misma operación.
+- **Equipo.** El rol se elige con tarjetas (componente nuevo `RadioCards` en `ui.tsx`). Con Barbero aparece «Ficha del barbero», solo con fichas activas y libres. El barbero sale como «Barbero · Ficha de Andrés», solo con «Quitar acceso». Su ficha no se cambia: se quita el acceso y se invita de nuevo. Si se intenta editar sus permisos, la API responde 400.
+- Durante el trabajo, Codex agregó un ajuste a la fuerza de los colores del tema clásico en `router.tsx`. El dueño decidió quitarlo, porque los colores van solo en `themes.css` y el contraste del clásico es deuda aparte. Ya no está.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **744 pruebas en 54 suites en una sola corrida** en la base de Claude (`revision_barbero_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas de Mis citas, mañana, confirmación, Equipo, agregar persona, Agenda, ficha de la cita e Inicio a 360 y 1280 px. Codex tomó 36 en `.playwright-mcp/r7p3/`. Después de la revisión se corrigieron tres detalles: un punto doble, las fichas desactivadas (con prueba) y el orden de un `import`. Equipo pasó 18 de 18.
+
+### Revisión de seguridad (parte 3 de R7)
+
+- **Sin hallazgos altos ni medios.**
+- El barbero solo ve sus citas, de hoy a 7 días, y solo puede avisar sobre las de hoy. La API comprueba que la cita sea de su ficha.
+- La base garantiza que un barbero nunca tenga permisos ni tope, aunque la API fallara.
+- Los nombres de quienes avisaron se leen de `owners`, una tabla global sin aislamiento por barbería. Solo se buscan las cuentas que salen en avisos que la Agenda ya filtró con aislamiento.
+- **Corregido en la revisión (bajo).** La API aceptaba invitar a un barbero con la ficha desactivada.
+- **Bajo, aceptado.** Un administrador sin el permiso de «No vino» ve en la Agenda la marca «Andrés avisa que no vino», aunque no puede resolverla. No muestra datos del cliente.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1656,6 +1678,7 @@ Hecha por Codex y revisada por Claude. Sin migración.
 - `DATABASE_URL` de **la demo** con `sslmode=require` (el SaaS ya usa `verify-full`): `pg` avisa que en su próxima versión cambia de significado. Pasar a `sslmode=verify-full`.
 - La cuadrícula del paso 3 va cada 30 min: si las 10:00 están ocupadas pero las 10:10 libres, las 10:10 no se ofrecen. Mejora posible: mostrar la primera hora libre dentro de cada bloque de 30 min.
 - Si la reserva se crea pero falla el `UPDATE` de la sesión, quedaría una cita sin sesión marcada (caso muy raro; documentado, no resuelto).
+- Pruebas lentas con la computadora cargada: según la corrida fallan por tiempo `whatsapp.simulator`, `setup`, `schedules` o `services` (casi siempre en `resetDb()`); solas pasan. En R7, parte 3, pasaron las 744 juntas con la máquina tranquila.
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
 - ~~Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la ficha solo dice «lleva 5 de 6»~~ → resuelto en R4, parte 1.
 - `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.

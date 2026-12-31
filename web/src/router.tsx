@@ -16,6 +16,7 @@ import { BarbersPage } from "./panel/BarbersPage";
 import { ClientPage } from "./panel/ClientPage";
 import { ClientsPage } from "./panel/ClientsPage";
 import { InicioPage } from "./panel/InicioPage";
+import { MyAppointmentsPage } from "./panel/MyAppointmentsPage";
 import { PromotionsPage } from "./panel/PromotionsPage";
 import { ServicesPage } from "./panel/ServicesPage";
 import { SettingsPage } from "./panel/SettingsPage";
@@ -81,6 +82,7 @@ const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
 const promotionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/promociones", component: PromotionsPage });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
+const myRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/mis-citas", component: MyAppointmentsPage });
 const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/equipo", component: TeamPage });
 const invitationRoute = createRoute({ getParentRoute: () => rootRoute, path: "/invitacion/$token", component: InvitationPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });
@@ -111,6 +113,7 @@ const routeTree = rootRoute.addChildren([
   servicesRoute,
   promotionsRoute,
   settingsRoute,
+  myRoute,
   teamRoute,
   invitationRoute,
   setupRoute,

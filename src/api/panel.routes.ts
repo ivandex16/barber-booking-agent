@@ -58,14 +58,14 @@
 
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
-import { requireOwner, requireShop } from "./auth.routes";
+import { requireBarber, requireOwner, requireShop } from "./auth.routes";
 import type { OwnerShop, OwnerView } from "./auth.service";
 import { audit } from "./audit";
 import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
-import { agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
+import { barberAppointments, reportNoShow, dismissReport, agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { changeMember, invite, revoke, team } from "./team.service";
-import { NewInvitationBody, UpdateMemberBody, type Permission } from "./contract";
+import { MyAppointmentsQuery, ResolveReportBody, NewInvitationBody, UpdateMemberBody, type Permission } from "./contract";
 import { ClientSearchBody, NewClientBody, UpdateClientBody } from "./contract";
 import { AgendaQuery, HoursBody, NewBarberBody, NewServiceBody, PanelBookingBody, WALK_IN_NAME, TimeOffBody, UpdateBarberBody, UpdateServiceBody } from "./contract";
 import { ChargeBody, PromotionBody, PromotionResultsQuery, PromotionsEnabledBody, PromotionStatusBody } from "./contract";
@@ -147,6 +147,31 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   const allowed = (...keys: Permission[]) => [...guard, requirePermission(...keys)];
   const customer = (...keys: Permission[]) => [...allowed(...keys), protectPhone];
 
+  const barberOnly = [requireOwner, requireBarber];
+  router.get(`${base}/my/appointments`, ...barberOnly, async (req, res) => {
+    const q = parse(MyAppointmentsQuery, req.query, res);
+    if (q) send(res, await barberAppointments(shopIdOf(res), res.locals.shop.barberId, q.date));
+  });
+
+  router.post(`${base}/my/appointments/:appointmentId/no-show-report`, ...barberOnly, async (req, res) => {
+    const args = parse(CancelarCitaArgs, req.params, res);
+    if (!args) return;
+    const result = await reportNoShow(shopIdOf(res), args.appointmentId, res.locals.shop.barberId, res.locals.owner.id);
+    await done(req, res, result, "no_show.report", args.appointmentId);
+  });
+
+  router.post(`${base}/appointments/:appointmentId/no-show-report/resolve`, ...customer("appointments.no_show"), async (req, res) => {
+    const args = parse(CancelarCitaArgs, req.params, res);
+    if (!args) return;
+    const body = parse(ResolveReportBody, req.body, res);
+    if (!body) return;
+    const confirm = body.resolution === "confirmed";
+    const result = confirm
+      ? await marcarNoVino(shopIdOf(res), args.appointmentId, new Date(), res.locals.owner.id, true)
+      : await dismissReport(shopIdOf(res), args.appointmentId, res.locals.owner.id);
+    await done(req, res, result, confirm ? "no_show.confirm" : "no_show.dismiss", args.appointmentId);
+  });
+
   // Equipo: el enlace solo sale al crear, nunca al listar.
   const baseTeam = `${base}/team`;
   const TeamParams = z.object({ id: z.uuid() });
@@ -217,13 +242,13 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   router.post(`${base}/appointments/:appointmentId/cancel`, ...customer("appointments.cancel"), async (req, res) => {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
-    await done(req, res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId), "appointment.cancel", args.appointmentId);
+    await done(req, res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId, res.locals.owner.id), "appointment.cancel", args.appointmentId);
   });
 
   router.post(`${base}/appointments/:appointmentId/no-show`, ...customer("appointments.no_show"), async (req, res) => {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
-    await done(req, res, await marcarNoVino(shopIdOf(res), args.appointmentId), "appointment.no_show", args.appointmentId);
+    await done(req, res, await marcarNoVino(shopIdOf(res), args.appointmentId, new Date(), res.locals.owner.id), "appointment.no_show", args.appointmentId);
   });
 
   router.get(`${base}/appointments/:appointmentId/promotions`, ...customer("appointments.charge"), async (req, res) => {

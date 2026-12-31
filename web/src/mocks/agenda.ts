@@ -1,27 +1,85 @@
 // Los cobros y las fichas comparten las mismas citas en memoria.
 import { http, HttpResponse } from "msw";
-import { AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
+import { inBarberRange, reportState } from "../panel/myAppointments";
+import { type MyAppointment, ResolveReportBody, AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
 import { mockOffers, offeredIds, redemptions } from "./promotions";
-import { bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
+import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 import { catalog, mockAppointments, promotionSettings } from "./fixtures";
-import { hidePhone, mockOwner } from "./mfa";
+import { hidePhone, mockOwner, mockShopAccess } from "./mfa";
 
 const shop = "/api/panel/api/shops/:slug";
 const charge = `${shop}/appointments/:appointmentId/charge`;
 const error = (status: number, code: string, message: string) => HttpResponse.json({ error: code, message }, { status });
 
+const today = todayInBogota();
+const minute = Math.min(1350, Math.max(90, nowMinutesInBogota()));
+function slot(id: string, date: string, start: number, clientName: string, serviceName: string, attended = false): MyAppointment {
+  return { id, start: bogotaDateTime(date, start), end: bogotaDateTime(date, start + 30), clientName, serviceName,
+    status: attended ? "attended" : "pending", report: null };
+}
+const schedule = [
+  slot("A031", today, minute - 90, "Daniel Pérez", "Corte clásico", true),
+  slot("A032", today, minute - 45, "Juan David", "Corte y barba"),
+  slot("A033", today, minute + 45, "Santiago", "Perfilado de barba"),
+  slot("A034", addDays(today, 1), 600, "Mateo", "Corte clásico"),
+];
+
+function personalAgenda(slug: unknown): MyAppointment[] {
+  const barberId = mockShopAccess(slug)?.barberId;
+  if (slug === "sur" && barberId === "andres") return schedule;
+  return mockAppointments.filter((a) => a.barberId === barberId && a.status === "booked")
+    .map(({ id, start, end, clientName, serviceName, charge, noShowReport }) => ({
+      id, start, end, clientName, serviceName, status: charge ? "attended" : "pending",
+      report: noShowReport ? { reportedAt: noShowReport.reportedAt } : null,
+    }));
+}
+
 export const agendaHandlers = [
+  http.get(`${shop}/my/appointments`, ({ request, params }) => {
+    const date = new URL(request.url).searchParams.get("date");
+    if (!date || !inBarberRange(date, today)) return error(400, "INVALID_INPUT", "Revisa la fecha.");
+    const appointments = personalAgenda(params.slug);
+    return HttpResponse.json({ appointments: appointments.filter((a) => a.start.startsWith(date)) });
+  }),
+  http.post(`${shop}/my/appointments/:appointmentId/no-show-report`, ({ params }) => {
+    const a = personalAgenda(params.slug).find((item) => item.id === params.appointmentId);
+    if (!a || reportState(a, new Date()) !== "ready") return error(409, "CONFLICT", "No puedes avisar sobre esta cita.");
+    a.report = { reportedAt: bogotaDateTime(today, nowMinutesInBogota()) };
+    if (params.slug !== "sur") {
+      const original = mockAppointments.find((item) => item.id === a.id)!;
+      original.noShowReport = { reportedBy: original.barberName, ...a.report };
+    }
+    return HttpResponse.json(a.report);
+  }),
+  http.post(`${shop}/appointments/:appointmentId/no-show-report/resolve`, async ({ request, params }) => {
+    const a = mockAppointments.find((item) => item.id === params.appointmentId);
+    if (!a?.noShowReport) return error(409, "CONFLICT", "El aviso ya no está abierto.");
+    if (ResolveReportBody.parse(await request.json()).resolution === "confirmed") a.status = "no_show";
+    a.noShowReport = null;
+    return HttpResponse.json(PanelAppointment.parse(hidePhone(params.slug) ? { ...a, clientPhone: null } : a));
+  }),
   http.get(`${shop}/agenda`, ({ request, params }) => {
     const { from, to } = AgendaQuery.parse(Object.fromEntries(new URL(request.url).searchParams));
     const inRange = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
+    const open = mockAppointments.filter((a) => a.noShowReport);
     return HttpResponse.json(AgendaResponse.parse({
+      openReports: open[0] && { count: open.length, firstDay: open[0].start.slice(0, 10) },
       ...catalog, from, to, timeOff: [],
       barbers: catalog.barbers.map((b) => ({
         ...b, active: true, hours: b.workDays.map((weekday) => ({ weekday, start: "09:00", end: "19:00" })),
       })),
-      appointments: mockAppointments.filter((a) => inRange(a.start)).map((a) => hidePhone(params.slug) ? { ...a, clientPhone: null } : a),
+      appointments: mockAppointments.filter((a) => inRange(a.start)).map((a) => ({
+        ...a, noShowReport: a.noShowReport ?? null, clientPhone: hidePhone(params.slug) ? null : a.clientPhone,
+      })),
       earlierCharges: mockAppointments.flatMap((a) => a.start < from && a.charge && inRange(a.charge.chargedAt) ? [a.charge] : []),
     }));
+  }),
+  http.post(`${shop}/appointments/:appointmentId/cancel`, ({ params }) => {
+    const a = mockAppointments.find((item) => item.id === params.appointmentId);
+    if (!a || a.status !== "booked" || a.charge) return error(409, "CONFLICT", "No se puede cancelar la cita.");
+    a.noShowReport = null;
+    a.status = "cancelled";
+    return HttpResponse.json(PanelAppointment.parse(hidePhone(params.slug) ? { ...a, clientPhone: null } : a));
   }),
   http.post(charge, async ({ params, request }) => {
     const text = await request.text();
@@ -45,6 +103,7 @@ export const agendaHandlers = [
     if (promotionId && !offer) return error(409, "PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
     if (offer) redemptions.set(a.id, offer.promotionId);
     const discountCOP = manual?.amount ?? offer?.discountCOP ?? 0;
+    a.noShowReport = null;
     a.charge = {
       ...(a.offered && { usedOfferedPromotion: offeredIds.get(a.id) === promotionId }),
       listPriceCOP: a.priceCOP, discountCOP, promotionSummary: offer?.summary ?? null,

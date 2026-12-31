@@ -99,15 +99,24 @@ export async function requireOwner(req: Request, res: Response, next: NextFuncti
  * Middleware (después de requireOwner): la barbería :slug debe ser del dueño. Deja res.locals.shop.
  * Si no es suya responde 404, igual que si no existiera: no revela qué barberías existen.
  */
-export function requireShop(req: Request, res: Response, next: NextFunction) {
-  const owner = res.locals.owner as OwnerView;
-  const shop = owner.shops.find((s) => s.slug === req.params.slug);
-  if (!shop) {
-    res.status(404).json({ error: "SHOP_NOT_FOUND", message: "No encontramos esa barbería en tu cuenta." });
-    return;
-  }
-  res.locals.shop = shop;
-  next();
+export const requireShop = shopGuard(false);
+export const requireBarber = shopGuard(true);
+
+function shopGuard(barber: boolean) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const owner = res.locals.owner as OwnerView;
+    const shop = owner.shops.find((s) => s.slug === req.params.slug);
+    if (!shop) {
+      res.status(404).json({ error: "SHOP_NOT_FOUND", message: "No encontramos esa barbería en tu cuenta." });
+      return;
+    }
+    if ((shop.role === "barber") !== barber) {
+      res.status(403).json({ error: "FORBIDDEN", message: "No tienes acceso a esta sección." });
+      return;
+    }
+    res.locals.shop = shop;
+    next();
+  };
 }
 
 export function createAuthRouter(options: AuthRouterOptions = {}): Router {
