@@ -1920,3 +1920,18 @@ Hecha por Codex y revisada por Claude. Solo web, más un ajuste interno del cál
 - **Claude comparó las capturas con las 6 pantallas de Stitch** en celular y computador, y probó en el navegador los errores por paso, el guardado, el botón atrás después de guardar y el aviso que resalta una promoción apagada.
 - **Diferencias aceptadas:** dorado en la opción elegida y radios del panel. En celular se agregó «Otro» para el porcentaje, que Stitch no trae.
 - **Nota:** en la corrida de Codex una prueba del simulador de WhatsApp falló una vez y pasó al repetir; en la de Claude pasó a la primera. Es de las que fallan a veces con carga y no tiene relación con este cambio.
+
+## 2026-12-31 · El nombre de la promoción sigue a la condición (rama `fix/promocion-nombre-plantilla`)
+
+Hecha por Codex y revisada por Claude. Solo web; la API y la base no cambian.
+
+- **Qué pasaba.** Al crear desde la plantilla Sellos y elegir Cumpleaños en el paso 1, el nombre se quedaba en «Sellos». La promoción quedaba bien armada pero mal nombrada en la lista y en los avisos.
+- **Qué cambia.** Al crear, si el nombre (sin espacios a los lados) es uno automático, cambiar de condición lo reemplaza por el de la nueva: Sellos, Cumpleaños, Primera visita, Te extrañamos, Reserva anticipada o Descuento. «Horas flojas» también cuenta como automático. Un nombre escrito por el dueño se respeta, uno vacío sigue vacío y al editar nunca se toca. Se sigue pudiendo cambiar de condición.
+- **Dónde.** `changeCondition(form, kind, { rename })` en `web/src/panel/promotionForm.ts`; `PromotionFields.tsx` pide `rename` solo cuando no hay promoción original. 6 pruebas nuevas en `tests/promotion-form.test.ts`.
+- **Comprobado:** tipos y compilación de raíz y `web/` (sigue el aviso de 500 kB), sin React en la raíz, CRLF y `git diff --check` limpios. 800 pruebas en 59 suites en la corrida de Codex. En la de Claude fallaron 6 de 4 suites que ya se sabe que fallan con carga, porque corría a la vez la suite de otra tarea; al repetirlas pasaron las 71.
+
+### Revisión (nombre automático)
+
+- **Sin hallazgos de seguridad.** Solo cambia el nombre que se propone en el formulario; el servidor sigue validando igual.
+- **Claude probó en el navegador** el panel completo: Sellos → Cumpleaños → Siempre, un nombre propio, un nombre vacío y la edición de una promoción guardada.
+- **Lección:** dos suites completas a la vez en la misma máquina vuelven a sacar las pruebas sensibles a la carga. Si una tarea corre en paralelo, se repiten solo las suites que fallan antes de concluir.

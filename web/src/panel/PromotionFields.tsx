@@ -91,7 +91,7 @@ export function ConditionStep(fields: Fields) {
                 <div className="min-w-0">
                   <button type="button" role="radio" aria-checked={checked}
                     className={`block cursor-pointer text-left font-semibold after:absolute after:inset-0 focus-visible:outline-accent ${checked ? "" : "text-text"}`}
-                    onClick={() => patch(changeCondition(form, kind))}>{conditions[kind]}</button>
+                    onClick={() => patch(changeCondition(form, kind, { rename: !fields.original }))}>{conditions[kind]}</button>
                   <p className="mt-1 text-sm font-normal">{description}</p>
                 </div>
                 {checked && quantity && (
