@@ -142,6 +142,12 @@ La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `cha
 
 **Revisión de Claude · 31 dic 2026 (crear promoción en 3 pasos).** Aprobada sin correcciones. 794 pruebas en 59 suites en una sola corrida en `revision_r9p4_test`; tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude comparó las capturas de los 3 pasos (Sellos, En blanco y Editar) con las 6 pantallas de Stitch, en celular y computador, y probó en el navegador: errores al continuar, la vista previa con precio real, guardar y volver atrás sin regresar al asistente, y el aviso que resalta una promoción apagada. Diferencias aceptadas: la opción elegida en dorado (decisión del dueño) y los radios del panel. Sin migración.
 
+### Después de la parte 4: el nombre sigue a la condición
+
+Aprobada por el dueño el 31 dic 2026. Al crear desde la plantilla Sellos y cambiar a Cumpleaños, la promoción se guardaba como «Sellos» aunque fuera de cumpleaños. Se sigue pudiendo cambiar de condición, pero al **crear**, si el nombre todavía es uno automático, cambia con ella: Sellos, Cumpleaños, Primera visita, Te extrañamos, Reserva anticipada o Descuento. «Horas flojas» también cuenta como automático. Un nombre propio se respeta, uno vacío sigue vacío y al **editar** nunca se cambia. Sin migración.
+
+**Revisión de Claude · 31 dic 2026 (nombre automático).** Aprobada sin correcciones. Hecha por Codex en `promotionForm.ts` (`changeCondition` con `rename`) y `PromotionFields.tsx` (solo al crear), con 6 pruebas nuevas en `tests/promotion-form.test.ts`. En `revision_nombre_test` fallaron 6 pruebas de 4 suites (promociones, límite de intentos y dos de WhatsApp) mientras corría al mismo tiempo la suite de otra tarea; al repetirlas pasaron las 71, y en la corrida de Codex pasaron las 800 de 59 suites. Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude probó en el navegador: Sellos → Cumpleaños → Siempre da «Cumpleaños» y «Descuento»; «Martes de barba» y un nombre vacío no cambian; al editar «Corte especial» el nombre se queda.
+
 ### Después de la parte 4: avisos nuevos y anteriores
 
 Aprobada por el dueño el 31 dic 2026 (opción A2). Hoy la campana muestra todos los avisos de 30 días y solo se marcan leídos al tocarlos o con «Marcar todo como leído». Cambia así:

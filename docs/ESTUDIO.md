@@ -1754,3 +1754,19 @@ Crear una promoción pasó de una hoja larga a una página de 3 pasos, como en S
 Hubo otra idea útil: la vista previa «Así se verá» muestra un precio real tachado y el precio final. Para que ese número no mienta, usa **la misma función** que el motor usa al cobrar (`promotionDiscount`, ahora en el contrato). Si la vista previa tuviera su propia cuenta, algún día las dos dirían cosas distintas.
 
 La idea para recordar: un asistente por pasos tiene que respetar el botón atrás y calcular con las mismas reglas que el resto del sistema.
+
+## 92. Un nombre que cambia solo, pero solo si no es tuyo
+
+Hecha por Codex y revisada por Claude.
+
+Las plantillas llenan el nombre de la promoción para ahorrar trabajo. El problema aparece cuando el dueño cambia de idea a mitad de camino: empieza con «Sellos», elige Cumpleaños, y la promoción se guarda con un nombre que ya no dice lo que hace.
+
+Había tres salidas:
+
+- **No dejar cambiar la condición.** Es lo más simple, pero obliga a volver atrás y empezar de nuevo por un clic.
+- **Cambiar siempre el nombre.** Borraría lo que el dueño escribió a mano, y eso molesta más que el error original.
+- **Cambiarlo solo si todavía es automático.** Es la que se eligió. El sistema sabe qué nombres puso él (los de las plantillas y los de cada condición); si el nombre sigue siendo uno de esos, lo actualiza; si el dueño escribió otro, no lo toca.
+
+Dos detalles completan la regla. Al **editar** nunca se cambia el nombre, porque ahí la promoción ya existe y su nombre es una decisión tomada. Y la comparación ignora espacios a los lados, para que « Sellos » cuente como automático.
+
+La idea para recordar: cuando el sistema llena algo por ti, puede corregirlo mientras siga siendo suyo; en cuanto lo escribes tú, pasa a ser tuyo.

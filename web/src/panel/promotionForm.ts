@@ -118,9 +118,25 @@ export function patchForm(form: PromotionForm, change: Partial<PromotionForm>): 
   return next;
 }
 
-export function changeCondition(form: PromotionForm, conditionKind: PromotionBody["conditionKind"]): PromotionForm {
+const conditionNames: Record<PromotionBody["conditionKind"], string> = {
+  visits: templates.visits.label,
+  birthday: templates.birthday.label,
+  first_visit: templates.first_visit.label,
+  win_back: templates.win_back.label,
+  advance: "Reserva anticipada",
+  always: "Descuento",
+};
+const automaticNames = new Set([
+  ...Object.values(conditionNames),
+  ...Object.values(templates).map((template) => template.label),
+]);
+
+export function changeCondition(
+  form: PromotionForm, conditionKind: PromotionBody["conditionKind"], { rename = false } = {},
+): PromotionForm {
   if (conditionKind === form.conditionKind) return form;
-  return patchForm(form, { conditionKind, conditionValue: "" });
+  const name = rename && automaticNames.has(form.name.trim()) ? conditionNames[conditionKind] : form.name;
+  return patchForm(form, { name, conditionKind, conditionValue: "" });
 }
 
 export const needsServices = (reward: PromotionBody["rewardKind"]) => reward === "fixed_price" || reward === "free";

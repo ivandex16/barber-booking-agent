@@ -44,6 +44,32 @@ describe("Formulario de promociones", () => {
     expect(Object.keys(errors).sort()).toEqual(["conditionValue", "endMin", "serviceIds", "validTo"]);
   });
 
+  test("al crear, el nombre automático sigue los cambios de condición", () => {
+    const birthday = changeCondition(newForm("visits"), "birthday", { rename: true });
+    expect(birthday).toMatchObject({ name: "Cumpleaños", conditionValue: "", stampsExpireMonths: "" });
+    const discount = changeCondition(birthday, "always", { rename: true });
+    expect(discount.name).toBe("Descuento");
+    const advance = changeCondition(discount, "advance", { rename: true });
+    expect(advance.name).toBe("Reserva anticipada");
+    expect(changeCondition(advance, "win_back", { rename: true }).name).toBe("Te extrañamos");
+  });
+
+  test("Horas flojas también es un nombre automático", () => {
+    expect(changeCondition(newForm("slow_hours"), "first_visit", { rename: true }).name).toBe("Primera visita");
+  });
+
+  test.each([
+    [" Sellos ", "Cumpleaños"],
+    ["Martes de barba", "Martes de barba"],
+    ["", ""],
+  ])("al crear con el nombre «%s», solo se reemplaza un nombre automático", (name, expected) => {
+    expect(changeCondition({ ...newForm("blank"), name }, "birthday", { rename: true }).name).toBe(expected);
+  });
+
+  test("al editar se conserva incluso un nombre de plantilla", () => {
+    expect(changeCondition(newForm("visits"), "birthday", { rename: false }).name).toBe("Sellos");
+  });
+
   test("dejar las visitas limpia las opciones de sellos", () => {
     const stamps: PromotionForm = { ...full, stampsRewardOn: "completing", redeemVisitEarnsStamp: true, stampsExpiryMode: "card" };
     expect(patchForm(stamps, { stampsExpireMonths: "" })).toEqual({ ...stamps, stampsExpireMonths: "", stampsExpiryMode: "each" });
