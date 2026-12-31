@@ -10,7 +10,7 @@ import { clockLabelWithPeriod, longDateLabel, minutesOf } from "../dates";
 import { cop, phoneLabel } from "../format";
 import { ApiError } from "../api/client";
 import { offeredNotice } from "../wizard/offer";
-import { chargeChoice, discountLine, manualCharge, type ManualForm } from "./charge";
+import { canVoid, chargeChoice, discountLine, manualCharge, type ManualForm } from "./charge";
 import { useAppointmentPromotions, useCancelAppointment, useCharge, useMe, useNoShow, useResolveReport, useVoidCharge } from "./hooks";
 import { estadoVisual, STATUS_LABEL, StatusBadge } from "./status";
 import { useMinuteClock } from "./useMinuteClock";
@@ -30,7 +30,7 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
   const started = Date.parse(a.start) <= now.getTime();
   const me = useMe();
   const enabled = shop.promotionsEnabled;
-  const owner = shop.role === "owner";
+  const cap = shop.role === "owner" ? null : shop.discountCapPct ?? 0;
   const canCharge = can(shop, "appointments.charge");
   const canMark = can(shop, "appointments.no_show");
   const canCancel = can(shop, "appointments.cancel");
@@ -39,8 +39,8 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
   const promotions = useAppointmentPromotions(slug, a.id, suggest);
   const [selected, setSelected] = useState<string | null>();
   const [form, setForm] = useState(emptyManual);
-  const canGiveManual = owner && enabled && suggest;
-  const manual = canGiveManual && selected === "manual" ? manualCharge(a.priceCOP, form) : undefined;
+  const canGiveManual = can(shop, "discounts.manual") && enabled && suggest;
+  const manual = canGiveManual && selected === "manual" ? manualCharge(a.priceCOP, form, cap) : undefined;
   const offers = suggest && promotions.isSuccess ? promotions.data : [];
   const { offer, label } = chargeChoice(a.priceCOP, offers, selected);
   const checking = suggest && promotions.isFetching;
@@ -133,7 +133,7 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
         </div>
       )}
 
-      {a.charge && owner && (
+      {a.charge && canVoid(shop, a.charge.chargedAt, now) && (
         confirm === "void" ? (
           <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-danger/50 p-3">
             <p className="text-sm">¿Anular el cobro? La cita vuelve a quedar sin cobrar.</p>
@@ -181,6 +181,7 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
                     onChange={(e) => updateForm({ value: e.target.value })} />
                 </div>
               </div>
+              {cap !== null && <p className="text-sm text-muted">Tu máximo: {cap} %</p>}
               <FormError message={manual.valueError} />
               <Field label="Motivo" required hint="No escribas datos personales del cliente."
                 value={form.reason} disabled={busy} aria-invalid={!!manual.reasonError}
@@ -188,7 +189,7 @@ export function AppointmentSheet({ slug, appointment: a, shop, onClose }: { slug
               <FormError message={manual.reasonError} />
             </div>
           )}
-          {charge.error instanceof ApiError && ["FORBIDDEN", "DISCOUNTS_OFF", "INVALID_DISCOUNT"].includes(charge.error.code) && (
+          {charge.error instanceof ApiError && ["FORBIDDEN", "DISCOUNT_CAP", "DISCOUNTS_OFF", "INVALID_DISCOUNT"].includes(charge.error.code) && (
             <FormError message={charge.error.message} />
           )}
           {canCharge && <Button variant="primary" disabled={!started || busy || checking || (!!manual && !manual.body)} loading={charge.isPending} loadingText="Cobrando…"

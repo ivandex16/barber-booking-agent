@@ -1,4 +1,6 @@
-// La sesión simulada es de dueño. La agenda y las promociones usan el catálogo de la misma barbería.
+import { DAY_OFF_REASON, type TimeOffResponse } from "@contract";
+import { mockOwner, mockShopAccess } from "./mfa";
+import { addDays, bogotaDateTime, todayInBogota } from "../dates";
 import { http, HttpResponse } from "msw";
 import {
   MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
@@ -110,8 +112,11 @@ export function mockOffers(a: PanelAppointment) {
       ? a.offered.summary : rules.find((p) => p.id === offer.promotionId)!.summary }));
 }
 
-function mockResults({ from, to }: PromotionResultsQuery) {
+export const manualActors = new Map([["A011", "Ana"]]);
+
+function mockResults({ from, to }: PromotionResultsQuery, owner: boolean) {
   const seen = new Set<string>();
+  const people = new Map<string, { name: string; uses: number; discountCOP: number }>();
   const manual = { uses: 0, discountCOP: 0, totalCOP: 0 };
   const results = new Map<string, PromotionResultsResponse["results"][number]>();
   const charges = mockAppointments.flatMap(({ id, clientId, charge }) => charge ? [{ id, clientId, ...charge }] : []);
@@ -124,6 +129,11 @@ function mockResults({ from, to }: PromotionResultsQuery) {
     const day = charge.chargedAt.slice(0, 10);
     if (day < from || day > to) continue;
     if (charge.manualReason) {
+      const name = manualActors.get(charge.id) ?? "Cuenta eliminada";
+      const person = people.get(name) ?? { name, uses: 0, discountCOP: 0 };
+      person.uses++;
+      person.discountCOP += charge.discountCOP;
+      people.set(name, person);
       manual.uses++;
       manual.discountCOP += charge.discountCOP;
       manual.totalCOP += charge.totalCOP;
@@ -136,13 +146,48 @@ function mockResults({ from, to }: PromotionResultsQuery) {
     if (isNew) result.newClients++;
     results.set(promotionId, result);
   }
-  return PromotionResultsResponse.parse({ from, to, manual, results: [...results.values()] });
+  const byPerson = [...people.values()].sort((a, b) => b.discountCOP - a.discountCOP);
+  return PromotionResultsResponse.parse({ from, to, manual: owner ? { ...manual, byPerson } : manual, results: [...results.values()] });
+}
+
+const absences = new Map<unknown, TimeOffResponse[]>();
+export const mockAbsences = (slug: unknown) => absences.get(slug) ?? [];
+function mockBarbers(slug: unknown) {
+  return catalog.barbers.map((b) => PanelBarber.parse({
+    ...b, active: true, upcomingAppointments: mockAppointments.filter((a) => a.barberId === b.id && a.status === "booked" && Date.parse(a.start) >= Date.now()).length,
+    hours: b.workDays.map((weekday) => ({ weekday, start: "09:00", end: "19:00" })),
+    timeOff: mockAbsences(slug).filter((t) => t.barberId === b.id),
+  }));
+}
+
+function dayOff(slug: unknown, id: unknown, remove: boolean) {
+  const access = mockShopAccess(slug);
+  if (!access?.permissions.some((p) => p === "barbers.manage" || p === "barbers.day_off")) {
+    return error(403, "FORBIDDEN", "No tienes permiso para esta acción.");
+  }
+  const barber = mockBarbers(slug).find((b) => b.id === id && b.active);
+  if (!barber) return error(404, "NOT_FOUND", "No existe el barbero.");
+  const today = todayInBogota();
+  const start = bogotaDateTime(today, 0);
+  const end = bogotaDateTime(addDays(today, 1), 0);
+  const mark = barber.timeOff.find((t) => t.start === start && t.end === end && t.reason === DAY_OFF_REASON);
+  if (remove) {
+    if (!mark) return error(404, "NOT_FOUND", "Esa ausencia no existe.");
+    absences.set(slug, mockAbsences(slug).filter((t) => t.id !== mark.id));
+    return HttpResponse.json({ ...barber, timeOff: barber.timeOff.filter((t) => t.id !== mark.id) });
+  }
+  if (mark) return error(409, "CONFLICT", "Ya está marcado que faltó hoy.");
+  const absence = { id: crypto.randomUUID(), barberId: barber.id, start, end, reason: DAY_OFF_REASON };
+  absences.set(slug, [...mockAbsences(slug), absence]);
+  const conflicts = mockAppointments.filter((a) => a.barberId === id && a.status === "booked" && a.start >= start && a.start < end)
+    .map((a) => access.permissions.includes("clients.view_phone") ? a : { ...a, clientPhone: null });
+  return HttpResponse.json({ barber: { ...barber, timeOff: [...barber.timeOff, absence] }, conflicts }, { status: 201 });
 }
 
 export const promotionHandlers = [
-  http.get(`${base}/results`, ({ request }) => {
+  http.get(`${base}/results`, ({ request, params }) => {
     const query = PromotionResultsQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    return query.success ? HttpResponse.json(mockResults(query.data)) : invalid();
+    return query.success ? HttpResponse.json(mockResults(query.data, mockOwner(params.slug))) : invalid();
   }),
   http.get(`${shop}/appointments/:appointmentId/promotions`, ({ params }) => {
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
@@ -154,9 +199,9 @@ export const promotionHandlers = [
     ...s, active: true, upcomingAppointments: 0, includes: s.id === "corte-barba" ? ["corte", "barba"] : [],
     barberIds: catalog.barbers.filter((b) => b.serviceIds.includes(s.id)).map((b) => b.id),
   })))),
-  http.get(`${shop}/barbers`, () => HttpResponse.json(catalog.barbers.map((b) => PanelBarber.parse({
-    ...b, active: true, upcomingAppointments: 0, hours: [], timeOff: [],
-  })))),
+  http.get(`${shop}/barbers`, ({ params }) => HttpResponse.json(mockBarbers(params.slug))),
+  http.post(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, false)),
+  http.delete(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, true)),
   http.get(base, () => HttpResponse.json(PromotionsResponse.parse({
     enabled: promotionSettings.enabled,
     promotions: [...promotions].sort((a, b) => order[a.status] - order[b.status] || b.createdAt.localeCompare(a.createdAt)),

@@ -1,3 +1,4 @@
+import { todayInBogota } from "../src/api/time";
 import { STAFF_PERMISSIONS } from "../src/api/permissions";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -138,7 +139,7 @@ describe("promociones para una cita", () => {
     });
   });
 
-  const emptyManual = { uses: 0, discountCOP: 0, totalCOP: 0 };
+  const emptyManual = { byPerson: [], uses: 0, discountCOP: 0, totalCOP: 0 };
 
   describe("descuento puntual", () => {
     const percent = { kind: "percent", value: 15, reason: "  Cliente frecuente  " };
@@ -205,12 +206,45 @@ describe("promociones para una cita", () => {
       });
       await enable();
       const staff = await member(shopId, "staff");
+      await pool.query("UPDATE shop_members SET permissions='{appointments.charge}', discount_cap_pct=20 WHERE role='staff' AND shop_id=$1", [shopId]);
       await staff.post(payment(id)).send({ role: "owner", manualDiscount: amount }).expect(400);
       expect((await post(id, amount, staff).expect(403)).body.error).toBe("FORBIDDEN");
       const other = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
       await (await member(other, "owner")).post(payment(id).replace("/filo/", "/norte/")).send({ manualDiscount: amount }).expect(404);
       expect((await saved()).rows).toEqual([]);
       await staff.post(payment(id)).expect(201);
+    });
+
+    test("el tope cambia en la misma sesión y los resultados por persona son privados", async () => {
+      await enable();
+      const staff = await member(shopId, "staff");
+      const { rows } = await pool.query("SELECT owner_id FROM shop_members WHERE shop_id=$1 AND role='staff'", [shopId]);
+      const id = rows[0].owner_id;
+      await pool.query("UPDATE owners SET name='Ana' WHERE id=$1", [id]);
+      const setCap = (discountCapPct: number) => owner.patch("/panel/api/shops/filo/team/" + id)
+        .send({ permissions: ["appointments.charge", "discounts.manual", "promotions.results"], discountCapPct }).expect(204);
+      const first = await priced(10, 25000);
+      // El miembro de prueba tiene el permiso inicial pero su tope aún es nulo.
+      expect((await post(first, amount, staff).expect(403)).body.error).toBe("FORBIDDEN");
+      await setCap(20);
+      const second = await priced(11, 25000);
+      for (const [kind, value] of [["percent", 21], ["amount", 5001]]) {
+        expect((await post(first, { kind, value, reason: "Prueba" }, staff).expect(403)).body)
+          .toEqual({ error: "DISCOUNT_CAP", message: "Tu descuento máximo es 20 %. Pídele al dueño que lo autorice." });
+      }
+      await post(first, { ...percent, value: 20 }, staff).expect(201);
+      await post(second, amount, staff).expect(201);
+      await setCap(10);
+      const third = await priced(12, 25000);
+      expect((await post(third, percent, staff).expect(403)).body.message).toContain("10 %");
+      expect((await post(await priced(13, 0), amount, staff).expect(403)).body.error).toBe("DISCOUNT_CAP");
+      await post(third, { ...percent, value: 100 }).expect(201);
+      const today = todayInBogota();
+      const path = base + "/results?from=" + today + "&to=" + today;
+      expect((await owner.get(path).expect(200)).body.manual.byPerson).toEqual([
+        { name: "Prueba", uses: 1, discountCOP: 25000 }, { name: "Ana", uses: 2, discountCOP: 10000 },
+      ]);
+      expect((await staff.get(path).expect(200)).body.manual).toEqual({ uses: 3, discountCOP: 35000, totalCOP: 40000 });
     });
 
     test("suma una visita y un sello sin reiniciar la tarjeta", async () => {
@@ -241,7 +275,7 @@ describe("promociones para una cita", () => {
           "UPDATE appointment_charges SET charged_at = $3 WHERE shop_id = $1 AND appointment_id = $2", [shopId, id, time],
         ));
       }
-      expect(await results()).toEqual({ ...range, results: [], manual: { uses: 2, discountCOP: 8750, totalCOP: 41250 } });
+      expect(await results()).toEqual({ ...range, results: [], manual: { byPerson: [{ name: "Prueba", uses: 2, discountCOP: 8750 }], uses: 2, discountCOP: 8750, totalCOP: 41250 } });
       const other = (await pool.query("INSERT INTO shops (slug, name) VALUES ('norte', 'Norte') RETURNING id")).rows[0].id;
       await (await member(other, "owner")).get(otherBase + "/results").query(range).expect(200, { ...range, results: [], manual: emptyManual });
       for (const id of ids.slice(1, 3)) {

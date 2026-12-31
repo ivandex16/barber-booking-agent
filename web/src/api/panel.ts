@@ -128,6 +128,10 @@ export const panelApi = {
     request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}`, send("PATCH", body)),
   setHours: (slug: string, id: string, hours: HoursRange[]) =>
     request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/hours`, send("PUT", { hours })),
+  markDayOff: (slug: string, id: string) =>
+    request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/day-off`, post()),
+  undoDayOff: (slug: string, id: string) =>
+    request(PanelBarber, `${shop(slug)}/barbers/${encodeURIComponent(id)}/day-off`, send("DELETE")),
   addTimeOff: (slug: string, id: string, body: TimeOffBody) =>
     request(ScheduleChangeResponse, `${shop(slug)}/barbers/${encodeURIComponent(id)}/time-off`, post(body)),
   removeTimeOff: (slug: string, id: string, timeOffId: string) =>

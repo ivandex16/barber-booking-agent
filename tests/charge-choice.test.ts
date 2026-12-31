@@ -1,4 +1,4 @@
-import { chargeChoice, discountLine, manualCharge } from "../web/src/panel/charge";
+import { canVoid, chargeChoice, discountLine, manualCharge } from "../web/src/panel/charge";
 
 const best = { name: "Corte", promotionId: "a", kind: "calendar" as const, reason: "Siempre", discountCOP: 5000, totalCOP: 20000 };
 const other = { ...best, promotionId: "b", discountCOP: 1000, totalCOP: 24000 };
@@ -48,4 +48,19 @@ test("la cita cobrada identifica el descuento puntual o la promoción", () => {
     .toBe("Antes $25.000 · Descuento puntual: Cliente frecuente");
   expect(discountLine({ listPriceCOP: 25000, manualReason: null, promotionSummary: "20 % en Corte" }))
     .toBe("Antes $25.000 · 20 % en Corte");
+});
+
+test("límite en el formulario y anulación según Bogotá", () => {
+  for (const kind of ["percent", "amount"] as const) {
+    const value = kind === "percent" ? 20 : 5000;
+    const form = { kind, value: String(value), reason: "Prueba" };
+    expect(manualCharge(25000, form, 20).body).toBeDefined();
+    expect(manualCharge(25000, { ...form, value: String(value + 1) }, 20).body).toBeUndefined();
+  }
+  const now = new Date("2026-01-21T05:00:00Z");
+  const yesterday = "2026-01-21T04:59:59Z";
+  expect(canVoid({ role: "staff", permissions: ["charges.void"] }, yesterday, now)).toBe(false);
+  expect(canVoid({ role: "staff", permissions: ["charges.void"] }, now.toISOString(), now)).toBe(true);
+  expect(canVoid({ role: "staff", permissions: [] }, now.toISOString(), now)).toBe(false);
+  expect(canVoid({ role: "owner", permissions: [] }, yesterday, now)).toBe(true);
 });

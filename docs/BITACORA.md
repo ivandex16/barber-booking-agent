@@ -1668,6 +1668,26 @@ Hecha por Codex y revisada por Claude. Migración 28, ya aplicada en Neon `devel
 - **Corregido en la revisión (bajo).** La API aceptaba invitar a un barbero con la ficha desactivada.
 - **Bajo, aceptado.** Un administrador sin el permiso de «No vino» ve en la Agenda la marca «Andrés avisa que no vino», aunque no puede resolverla. No muestra datos del cliente.
 
+## 2026-12-30 · R7, parte 4. Topes y control del dueño (rama `feat/r7-topes`)
+
+Hecha por Codex y revisada por Claude. Sin migración: el índice `appointment_charges (shop_id, charged_at)` ya cubre las consultas por fechas.
+
+- **Los tres permisos que faltaban se encienden:** «Descuento puntual», «Anular un cobro» y «Marcar que un barbero faltó hoy». Aparecen como interruptores en Equipo.
+- **Tope del descuento.** Con «Descuento puntual» encendido, Equipo muestra «Descuento máximo (%)», de 0 a 100, que empieza en 20. Al cobrar, la API compara el descuento con el tope de quien cobra. Los pesos se convierten a porcentaje del precio y la cuenta se hace con enteros; justo en el límite se permite. Si se pasa: 403 `DISCOUNT_CAP`, «Tu descuento máximo es 20 %. Pídele al dueño que lo autorice.». La hoja de cobro muestra «Tu máximo: 20 %» y desactiva Cobrar antes de enviar. El dueño no tiene tope.
+- **Anular un cobro.** Con el permiso, el administrador solo anula cobros de hoy, en hora de Bogotá (403 `VOID_OLD` si no). El dueño puede siempre. El botón solo aparece cuando se puede.
+- **Faltó hoy.** Botón en la ficha del barbero, con confirmación. Crea la ausencia de hoy completo (`barber_time_off`, motivo «Faltó hoy») y muestra las citas de hoy para avisarles. «Quitar» borra solo esa ausencia exacta. Las rutas son `POST` y `DELETE …/barbers/:id/day-off`. Con solo este permiso no se toca otro día ni el horario fijo.
+- **Descuentos por persona.** En los resultados de promociones, el dueño ve una línea por persona debajo de los descuentos puntuales («Ana: 4 descuentos · $18.000»). La API solo arma ese detalle para el dueño.
+- **Corregido en la revisión.** Codex había cambiado `withShop` (la pieza que activa el aislamiento por barbería) para leer el tope antes de activar ese aislamiento. Se deshizo a pedido del dueño: `src/api/db.ts` quedó igual que en `develop`. El cobro usa el tope y los permisos que la sesión ya vuelve a leer de la base en cada petición, y rechaza si falta el permiso o el tope.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **752 pruebas en 54 suites en una sola corrida** en la base de Claude (`revision_topes_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas de tope, tope superado, anular hoy y ayer, Faltó hoy (confirmación y citas afectadas), Equipo y resultados a 360 y 1280 px. Codex tomó 40 en `.playwright-mcp/r7p4/`.
+
+### Revisión de seguridad (parte 4 de R7)
+
+- **Sin hallazgos altos ni medios** después de la corrección de `withShop`.
+- **Corregido en la revisión (medio).** La lectura del tope antes de activar el aislamiento no filtraba datos (consulta con parámetros, por barbería y cuenta), pero cambiaba la pieza central de seguridad sin necesidad. Además, si el tope salía vacío, podía confundirse con «sin límite». Ahora un tope vacío se rechaza.
+- El tope y el día del cobro se comprueban en la API; la pantalla solo avisa antes.
+- La ausencia de «Faltó hoy» bloquea la ficha del barbero mientras se crea, para que dos clics no la dupliquen, y solo puede borrar la ausencia exacta de hoy.
+- Los nombres por persona se leen de `owners` (global), solo para las cuentas que aparecen en cobros ya filtrados por barbería, y solo para el dueño.
+
 ## Pendientes técnicos (deuda)
 
 
@@ -1682,4 +1702,8 @@ Hecha por Codex y revisada por Claude. Migración 28, ya aplicada en Neon `devel
 - Tema `clasico`: el botón "Cambiar" sobre la foto del barbero (paso 4) tiene poco contraste, texto blanco sobre fondo claro translúcido.
 - ~~Promoción de sellos con premio «al completar»: con 5 de 6 sellos, la ficha solo dice «lleva 5 de 6»~~ → resuelto en R4, parte 1.
 - `tests/whatsapp.shops.test.ts` falla por tiempo cuando la suite corre con la máquina cargada (por ejemplo, justo después de compilar la web). Sola o con la suite completa sin carga, pasa. Revisar sus tiempos de espera.
+- Diseño (comparado con Stitch en R7, parte 3; opcional): la línea de avisos de Inicio como tarjeta con icono; la barra de arriba de «Mis citas» más alta (Stitch usa 56 px en móvil); borde rojo punteado para la cita con aviso pendiente.
+- `npm audit` con las dependencias de desarrollo: 19 avisos, uno alto en `js-yaml`. Las de producción quedaron sin avisos altos con `ws` 8.23.4.
+- Simulaciones: la ficha del barbero dice «0 citas próximas» aunque «Faltó hoy» muestra citas de hoy. Solo pasa en los datos de prueba.
+- Equipo: «Marcar que un barbero faltó hoy» sale bajo «Configuración»; quedaría mejor en «Agenda y caja».
 - El archivo principal de la web pesa 701 kB y Vite avisa al compilar. Mejora posible: cargar el panel aparte de la web de reservas (`import()` por ruta).

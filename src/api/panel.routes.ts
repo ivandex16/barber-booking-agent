@@ -8,7 +8,7 @@
 //   POST /panel/api/shops/:slug/appointments/:id/cancel     cancelar
 //   POST /panel/api/shops/:slug/appointments/:id/charge     cobrar (dueño o empleado)
 //   GET  /panel/api/shops/:slug/appointments/:id/promotions descuentos disponibles
-//   DELETE /panel/api/shops/:slug/appointments/:id/charge   anular cobro (solo dueño)
+//   DELETE /panel/api/shops/:slug/appointments/:id/charge   anular cobro (charges.void, solo hoy salvo el dueño)
 //   POST /panel/api/shops/:slug/appointments/:id/no-show    "no vino"
 //
 // Clientes (R1, clients.manage o búsqueda desde Nueva cita):
@@ -30,6 +30,7 @@
 //   POST   …/barbers                               nuevo (id generado del nombre)
 //   PATCH  …/barbers/:barberId                     nombre, especialidad, activo
 //   PUT    …/barbers/:barberId/hours               horario completo de la semana
+//   POST y DELETE …/barbers/:barberId/day-off     marcar o quitar «Faltó hoy»
 //   POST   …/barbers/:barberId/time-off            nueva ausencia
 //   DELETE …/barbers/:barberId/time-off/:timeOffId quitar una ausencia
 //
@@ -61,7 +62,7 @@ import { z } from "zod";
 import { requireBarber, requireOwner, requireShop } from "./auth.routes";
 import type { OwnerShop, OwnerView } from "./auth.service";
 import { audit } from "./audit";
-import { actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
+import { marcarFalta, quitarFalta, actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
 import { barberAppointments, reportNoShow, dismissReport, agenda, anularCobro, cancelarDesdePanel, cobrarCita, listarHorarios, marcarNoVino, reservarDesdePanel, type Result } from "./booking.service";
 import { actualizarCliente, buscarClientes, crearCliente, detalleCliente } from "./clients.service";
 import { changeMember, invite, revoke, team } from "./team.service";
@@ -109,8 +110,6 @@ async function done<T>(req: Request, res: Response, result: Result<T>, action: s
   send(res, result, okStatus);
 }
 
-// Hasta R7.4 discounts.manual, charges.void y barbers.day_off no habilitan acciones.
-// El descuento se verifica también en booking.service y el horario completo usa barbers.manage.
 function requirePermission(...keys: Permission[]) {
   return (_req: Request, res: Response, next: NextFunction) => {
     const shop = res.locals.shop as OwnerShop;
@@ -263,14 +262,15 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     const body = parse(ChargeBody, req.body, res);
     if (!body) return;
     const shop = res.locals.shop as OwnerShop;
-    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop.role, body);
+    // ownerFromSession vuelve a cargar los permisos y el tope en cada petición.
+    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop, body);
     await done(req, res, result, "appointment.charge", args.appointmentId, 201);
   });
 
-  router.delete(`${base}/appointments/:appointmentId/charge`, ...ownerOnly, protectPhone, async (req, res) => {
+  router.delete(`${base}/appointments/:appointmentId/charge`, ...allowed("charges.void"), protectPhone, async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
-    const result = await anularCobro(shopIdOf(res), args.appointmentId);
+    const result = await anularCobro(shopIdOf(res), args.appointmentId, (res.locals.shop as OwnerShop).role);
     await done(req, res, result, "appointment.charge_void", args.appointmentId);
   });
 
@@ -314,7 +314,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   router.get(`${promotions}/results`, ...allowed("promotions.results"), async (req, res) => {
     const query = parse(PromotionResultsQuery, req.query, res);
     if (!query) return;
-    res.json(await resultadosPromociones(shopIdOf(res), query));
+    res.json(await resultadosPromociones(shopIdOf(res), query, (res.locals.shop as OwnerShop).role === "owner"));
   });
 
   router.post(promotions, ...allowed("promotions.manage"), async (req, res) => {
@@ -369,6 +369,16 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     const body = p && parse(HoursBody, req.body, res);
     if (!p || !body) return;
     await done(req, res, await cambiarHorario(shopIdOf(res), p.barberId, body.hours), "barber.hours", p.barberId);
+  });
+
+  const dayOff = `${base}/barbers/:barberId/day-off`;
+  router.post(dayOff, ...allowed("barbers.manage", "barbers.day_off"), protectPhone, async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    if (p) await done(req, res, await marcarFalta(shopIdOf(res), p.barberId), "time_off.add", p.barberId, 201);
+  });
+  router.delete(dayOff, ...allowed("barbers.manage", "barbers.day_off"), async (req, res) => {
+    const p = parse(BarberParams, req.params, res);
+    if (p) await done(req, res, await quitarFalta(shopIdOf(res), p.barberId), "time_off.remove", p.barberId);
   });
 
   router.post(`${base}/barbers/:barberId/time-off`, ...customer("barbers.manage"), async (req, res) => {

@@ -9,7 +9,8 @@
 //     esas citas (conflicts) para que el dueño avise a los clientes. Bloquearlo dejaría al dueño sin salida.
 
 import { slugify } from "./auth.service";
-import { formatBogota, toBogotaParts, weekdayOf } from "./time";
+import { DAY_OFF_REASON } from "./contract";
+import { todayInBogota, bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
 import type { HoursRange, NewBarberBody, PanelAppointment, PanelBarber, TimeOffBody, UpdateBarberBody } from "./contract";
 import {
   assignAllServices,
@@ -32,7 +33,7 @@ import {
 } from "./db";
 import { toPanel, type Result } from "./booking.service";
 
-const fail = (code: "NOT_FOUND" | "HAS_UPCOMING", message: string) => ({ ok: false as const, code, message });
+const fail = (code: "NOT_FOUND" | "CONFLICT" | "HAS_UPCOMING", message: string) => ({ ok: false as const, code, message });
 
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -167,6 +168,41 @@ export async function agregarAusencia(
   if (!(await findBarber(shopId, id))) return fail("NOT_FOUND", `No existe el barbero '${id}'.`);
   await insertTimeOff(shopId, { barberId: id, start: new Date(input.start), end: new Date(input.end), reason: input.reason || null });
   return { ok: true, data: { barber: (await panelBarber(shopId, id, now))!, conflicts: await conflictsFor(shopId, id, now) } };
+}
+
+// Serializar las marcas sobre la ficha para que dos peticiones simultáneas no dupliquen la ausencia.
+async function cambiarFalta(shopId: string, id: string, now: Date, add: boolean) {
+  const start = bogotaDateTime(todayInBogota(now), 0);
+  const end = new Date(start.getTime() + 86_400_000);
+  return withShop(shopId, async (db) => {
+    const active = await db.query("SELECT 1 FROM barbers WHERE shop_id=$1 AND id=$2 AND active FOR UPDATE", [shopId, id]);
+    if (!active.rowCount) return fail("NOT_FOUND", "No se encontró el barbero activo.");
+    const args = [shopId, id, start, end, DAY_OFF_REASON];
+    const exact = "shop_id=$1 AND barber_id=$2 AND start_at=$3 AND end_at=$4 AND reason=$5";
+    if (add) {
+      const existing = await db.query(`SELECT 1 FROM barber_time_off WHERE ${exact}`, args);
+      if (existing.rowCount) return fail("CONFLICT", "Ya está marcado que faltó hoy.");
+      await db.query("INSERT INTO barber_time_off (shop_id, barber_id, start_at, end_at, reason) VALUES ($1,$2,$3,$4,$5)", args);
+    } else {
+      const removed = await db.query(`DELETE FROM barber_time_off WHERE ${exact}`, args);
+      if (!removed.rowCount) return fail("NOT_FOUND", "Esa ausencia no existe.");
+    }
+    return { ok: true as const, start, end };
+  });
+}
+
+export async function marcarFalta(shopId: string, id: string, now = new Date()) {
+  const result = await cambiarFalta(shopId, id, now, true);
+  if (!result.ok) return result;
+  const appointments = await upcomingForBarber(shopId, id, result.start);
+  const conflicts = appointments.filter((a) => a.start < result.end).map(toPanel);
+  return { ok: true as const, data: { barber: (await panelBarber(shopId, id, now))!, conflicts } };
+}
+
+export async function quitarFalta(shopId: string, id: string, now = new Date()) {
+  const result = await cambiarFalta(shopId, id, now, false);
+  if (!result.ok) return result;
+  return { ok: true as const, data: (await panelBarber(shopId, id, now))! };
 }
 
 export async function borrarAusencia(shopId: string, id: string, timeOffId: string, now: Date = new Date()): Promise<Result<PanelBarber>> {

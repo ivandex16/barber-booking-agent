@@ -287,6 +287,10 @@ export const useSetHours = (slug: string, id: string) =>
     success: withConflicts("Horario guardado", "por fuera del horario"),
     error: "No se pudo guardar el horario",
   });
+export const useDayOff = (slug: string, id: string) =>
+  useBarberAction(async (remove: boolean) => remove
+    ? { barber: await panelApi.undoDayOff(slug, id), conflicts: [] }
+    : panelApi.markDayOff(slug, id));
 export const useAddTimeOff = (slug: string, id: string) =>
   useBarberAction((body: TimeOffBody) => panelApi.addTimeOff(slug, id, body), {
     success: withConflicts("Ausencia agregada", "dentro de la ausencia"),

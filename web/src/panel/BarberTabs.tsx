@@ -6,13 +6,15 @@ import { CalendarOff, Copy, Phone, Plus, Trash2, TriangleAlert } from "lucide-re
 import { imagePath } from "../api/panel";
 import { ImagePicker } from "./ImagePicker";
 import { useState, type FormEvent } from "react";
+import { useMinuteClock } from "./useMinuteClock";
+import { DAY_OFF_REASON } from "@contract";
 import type { PanelAppointment, PanelBarber, PanelService } from "@contract";
 import { addDays, bogotaDateTime, clockLabelWithPeriod, minutesOf, toMinutes, todayInBogota } from "../dates";
 import { cop, duration } from "../format";
 import { errorText } from "./AuthPages";
-import { useAddTimeOff, useRemoveTimeOff, useServices, useSetHours, useUpdateBarber } from "./hooks";
+import { useDayOff, useAddTimeOff, useRemoveTimeOff, useServices, useSetHours, useUpdateBarber } from "./hooks";
 import { DAY_NAMES, fromWeek, timeOffLabel, toWeek, WEEK, weekProblem, type Week } from "./schedule";
-import { Button, Card, Field, FormError, Toggle } from "./ui";
+import { Badge, Button, Card, Field, FormError, Toggle } from "./ui";
 
 /** Citas que quedaron por fuera de un cambio: el dueño decide qué hacer con cada una. */
 function Conflicts({ list, what }: { list: PanelAppointment[]; what: string }) {
@@ -219,6 +221,38 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
 // ---------------------------------------------------------------------------
 // Ausencias
 // ---------------------------------------------------------------------------
+
+export function DayOff({ slug, barber }: { slug: string; barber: PanelBarber }) {
+  const today = todayInBogota(useMinuteClock());
+  const marked = barber.timeOff.some((t) => t.reason === DAY_OFF_REASON &&
+    t.start === bogotaDateTime(today, 0) && t.end === bogotaDateTime(addDays(today, 1), 0));
+  const [confirm, setConfirm] = useState(false);
+  const change = useDayOff(slug, barber.id);
+  return (
+    <div className="flex flex-col gap-3">
+      {marked ? (
+        <div className="flex items-center gap-3">
+          <Badge tone="neutral">{DAY_OFF_REASON}</Badge>
+          <Button variant="ghost" loading={change.isPending} onClick={() => change.mutate(true)}>Quitar</Button>
+        </div>
+      ) : confirm ? (
+        <Card className="space-y-3">
+          <p className="text-sm">Se bloquea su agenda de hoy. Las citas de hoy quedan en la lista para avisarles.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button loading={change.isPending} onClick={() => change.mutate(false, { onSuccess: () => setConfirm(false) })}>Confirmar falta</Button>
+            <Button variant="ghost" disabled={change.isPending} onClick={() => setConfirm(false)}>Cancelar</Button>
+          </div>
+        </Card>
+      ) : (
+        <Button className="self-start" variant="ghost" onClick={() => setConfirm(true)}>
+          <CalendarOff className="size-4" aria-hidden="true" /> {DAY_OFF_REASON}
+        </Button>
+      )}
+      <FormError message={errorText(change.error)} />
+      {marked && <Conflicts list={change.data?.conflicts ?? []} what="dentro de la ausencia" />}
+    </div>
+  );
+}
 
 export function TimeOffTab({ slug, barber, canEdit }: { slug: string; barber: PanelBarber; canEdit: boolean }) {
   const today = todayInBogota();
