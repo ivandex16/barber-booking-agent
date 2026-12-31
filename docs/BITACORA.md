@@ -1968,3 +1968,19 @@ Hecha por Codex y revisada por Claude. Con migración: `db/31-promotion-delete.s
 - **Rendimiento · ajuste aplicado.** Calcular «ya se usó» para cada promoción buscaba en todas las citas y cobros de la barbería sin índice. Con miles de citas, abrir Promociones se habría puesto lento. El dueño aprobó agregar dos índices parciales en la misma migración.
 - **Claude revisó las capturas** a 360 y 1280 px y **probó en el navegador**: borrar una pausada sin uso, que las usadas no ofrecen «Eliminar», los textos de los avisos con nombre y que el aviso de una promoción eliminada lleve a la lista.
 - **Nota:** al inicio Codex lanzó por error `npx vitest` (el proyecto usa Jest). Lo interrumpió; quedó una copia en la caché temporal de npx, sin cambios en `package.json` ni en `package-lock.json`.
+
+## 2026-12-31 · Horario del barbero sin desborde en celular (rama `fix/horario-barbero-movil`)
+
+Hecha por Codex y revisada por Claude. Solo web: `web/src/panel/BarberTabs.tsx`. Sin migración.
+
+- **Qué pasaba.** En la ficha de un barbero, la pestaña Horario se salía de la pantalla por debajo de unos 398 px: cada bloque tenía dos campos de hora de ancho fijo (136 px), el guion y la papelera, y la fila no se encogía. Se había anotado como pendiente en la revisión de la parte 2 de R9.
+- **Causa de fondo.** La pestaña es una cuadrícula sin columnas definidas en celular. Una columna así no se encoge por debajo del ancho de su contenido, así que aunque los campos pudieran achicarse, la tarjeta no los dejaba.
+- **Qué cambia.** La cuadrícula usa `grid-cols-1` en celular. Los campos de hora se encogen (`min-w-0 flex-1`) con 136 px como máximo; el guion y la papelera no se encogen (la papelera conserva 36 px de toque). En celular, los campos usan 4 px de relleno y letra de 12 px, y la separación baja a 4 px, para que «09:00 AM» quepa entero a 320 px. Desde 640 px todo queda como antes.
+- **Comprobado:** tipos y compilación de raíz y `web/` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios. No se corrió la suite de Jest: el cambio es solo de estilos de la web.
+
+### Revisión (Horario en celular)
+
+- **Sin hallazgos de seguridad.** Solo cambian clases de estilo.
+- **Claude revisó las capturas** a 320, 360 y 1280 px, en el tema oscuro y en `clasico`, y **probó en el navegador** a 320 px con tres bloques en un día: la página no se desplaza de lado y los campos miden 87 px. Ausencias y Datos tampoco desbordan. En computador se ve igual que antes.
+- **Letra de 12 px en celular.** Se lee bien en las capturas. Si en un teléfono real se ve pequeña, la alternativa es dejar 14 px y pasar la papelera a otra línea en pantallas muy angostas.
+- Codex llegó a su límite de uso a mitad de la tarea y Orca lo reanudó solo cuando se restableció, sin perder trabajo.

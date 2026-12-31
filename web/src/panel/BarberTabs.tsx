@@ -49,7 +49,7 @@ function Conflicts({ list, what }: { list: PanelAppointment[]; what: string }) {
 // ---------------------------------------------------------------------------
 
 const timeInput =
-  "min-h-10 w-[8.5rem] rounded-[var(--radius-md)] border border-border bg-surface-raised px-3 text-sm text-text tabular-nums focus:border-accent focus:outline-none disabled:opacity-60";
+  "min-h-10 w-full min-w-0 max-w-[8.5rem] flex-1 rounded-[var(--radius-md)] border border-border bg-surface-raised px-1 text-xs sm:px-3 sm:text-sm text-text tabular-nums focus:border-accent focus:outline-none disabled:opacity-60";
 
 /** Vista rápida de la semana: una barra por día, de 6:00 a. m. a 10:00 p. m., con las horas en que atiende. */
 export function WeekPreview({ week }: { week: Week }) {
@@ -121,7 +121,7 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
   };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-12">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       <Card className="flex flex-col gap-4 lg:col-span-8">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -148,9 +148,9 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
                   {!on ? (
                     <span className="text-sm text-muted sm:pt-2.5">No trabaja</span>
                   ) : (
-                    <div className="flex flex-1 flex-col gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
                       {ranges.map((r, i) => (
-                        <div key={i} className="flex items-center gap-2">
+                        <div key={i} className="flex min-w-0 items-center gap-1 sm:gap-2">
                           <input
                             type="time"
                             step={300}
@@ -160,7 +160,7 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
                             disabled={!canEdit}
                             onChange={(e) => update((w) => (w[d]![i]!.start = e.target.value))}
                           />
-                          <span className="text-muted">–</span>
+                          <span className="shrink-0 text-muted">–</span>
                           <input
                             type="time"
                             step={300}
@@ -175,7 +175,7 @@ export function HoursTab({ slug, barber, canEdit }: { slug: string; barber: Pane
                               type="button"
                               aria-label={`Quitar bloque ${i + 1} del ${DAY_NAMES[d]}`}
                               onClick={() => update((w) => w[d]!.splice(i, 1))}
-                              className="flex size-9 cursor-pointer items-center justify-center rounded-[var(--radius-md)] text-muted hover:bg-surface-raised hover:text-danger"
+                              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] text-muted hover:bg-surface-raised hover:text-danger"
                             >
                               <Trash2 className="size-4" aria-hidden="true" />
                             </button>
