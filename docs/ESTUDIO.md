@@ -1740,3 +1740,17 @@ Al rehacerla salieron tres ideas útiles:
 - **Un componente compartido cambia en todas partes.** Pasar el interruptor de dorado a verde se hizo en `Toggle`, una sola vez, y por eso cambió en Equipo, Ajustes, Servicios y Barberos. Fue una decisión del dueño, y luego se revisó cada lugar.
 
 La idea para recordar: cuando hay un diseño de referencia, el plan debe decir dónde va cada cosa, y la revisión debe poner las capturas al lado del diseño.
+
+## 91. Una página con pasos y el botón atrás
+
+Hecha por Codex y revisada por Claude.
+
+Crear una promoción pasó de una hoja larga a una página de 3 pasos, como en Stitch. Partir un formulario en pasos parece solo un cambio de diseño, pero trae tres preguntas:
+
+- **¿Dónde vive el paso?** Si el paso fuera solo un estado de la pantalla, el botón atrás del teléfono te sacaría del asistente y perderías lo escrito. Por eso el paso va en la dirección (`?paso=2`): atrás vuelve al paso anterior, como espera la gente.
+- **¿Qué pasa después de guardar?** Si después de guardar tocas atrás, no deberías volver al paso 3 de algo que ya existe. La página retrocede en el historial hasta donde empezó y luego reemplaza esa entrada por la lista.
+- **¿Cuándo mostrar errores?** «Continuar» revisa solo los campos de ese paso, para no regañar por cosas que el dueño todavía no ha visto. Al guardar se revisa todo, y si algo falla te lleva al paso donde está el error.
+
+Hubo otra idea útil: la vista previa «Así se verá» muestra un precio real tachado y el precio final. Para que ese número no mienta, usa **la misma función** que el motor usa al cobrar (`promotionDiscount`, ahora en el contrato). Si la vista previa tuviera su propia cuenta, algún día las dos dirían cosas distintas.
+
+La idea para recordar: un asistente por pasos tiene que respetar el botón atrás y calcular con las mismas reglas que el resto del sistema.

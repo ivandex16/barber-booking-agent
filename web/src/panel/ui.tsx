@@ -71,7 +71,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: React
 export const controlClass =
   "min-h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface-raised px-3.5 py-2.5 text-sm text-text placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60";
 
-export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+export function Field({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: ReactNode; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted">{label}</span>
@@ -306,7 +306,7 @@ export function Segmented<T extends string>({
 /** Selección múltiple para servicios, barberos y días. */
 export function ChoiceChips<T extends string | number>({ label, options, value, onChange, compact }: {
   label: string;
-  options: Array<{ id: T; label: string; name?: string; disabled?: boolean }>;
+  options: Array<{ id: T; label: ReactNode; name?: string; disabled?: boolean }>;
   value: T[];
   onChange: (next: T[]) => void;
   compact?: boolean;

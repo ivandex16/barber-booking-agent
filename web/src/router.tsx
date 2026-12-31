@@ -17,6 +17,8 @@ import { ClientPage } from "./panel/ClientPage";
 import { ClientsPage } from "./panel/ClientsPage";
 import { InicioPage } from "./panel/InicioPage";
 import { MyAppointmentsPage } from "./panel/MyAppointmentsPage";
+import { NewPromotionPage, EditPromotionPage } from "./panel/PromotionEditor";
+import { templates, type Template } from "./panel/promotionForm";
 import { PromotionsPage } from "./panel/PromotionsPage";
 import { ServicesPage } from "./panel/ServicesPage";
 import { SettingsPage } from "./panel/SettingsPage";
@@ -87,6 +89,19 @@ const promotionsRoute = createRoute({
   validateSearch: z.object({ promo: z.uuid().optional() }),
   component: PromotionsPage,
 });
+const paso = z.union([z.literal(1), z.literal(2), z.literal(3)]).catch(1);
+const newPromotionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/panel/$slug/promociones/nueva",
+  validateSearch: z.object({ paso, plantilla: z.enum(Object.keys(templates) as Template[]).catch("blank") }),
+  component: NewPromotionPage,
+});
+const editPromotionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/panel/$slug/promociones/$promotionId/editar",
+  validateSearch: z.object({ paso }),
+  component: EditPromotionPage,
+});
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
 const myRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/mis-citas", component: MyAppointmentsPage });
 const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/equipo", component: TeamPage });
@@ -118,6 +133,8 @@ const routeTree = rootRoute.addChildren([
   barberRoute,
   servicesRoute,
   promotionsRoute,
+  newPromotionRoute,
+  editPromotionRoute,
   settingsRoute,
   myRoute,
   teamRoute,

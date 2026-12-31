@@ -54,10 +54,12 @@ export function DesktopNoticeBell() {
 export function PanelFrame({
   slug,
   section,
+  focus = false,
   children,
 }: {
   slug: string;
   section: Section | "mis-citas";
+  focus?: boolean;
   children: (ctx: { shop: PanelShop; me: OwnerResponse }) => ReactNode;
 }) {
   const me = useMe();
@@ -183,7 +185,7 @@ export function PanelFrame({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ---------- Celular: barra de arriba ---------- */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
+        {!focus && <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
           <span className="flex min-w-0 items-center gap-2.5">
             {logoUrl ? <img src={logoUrl} alt="" className="size-8 shrink-0 rounded-[var(--radius-sm)] object-contain" /> : <Brand compact />}
             <span className="truncate text-sm font-semibold">{shop.name}</span>
@@ -193,14 +195,14 @@ export function PanelFrame({
             <span className="text-xs text-muted">{ROLES[shop.role].label}</span>
             <Avatar name={me.data.name} size="sm" />
           </span>
-        </header>
+        </header>}
 
         <NoticeContext.Provider value={bell}>
-          <div className="flex flex-1 flex-col pb-24 lg:pb-10">{children({ shop, me: me.data })}</div>
+          <div className={`flex flex-1 flex-col lg:pb-10 ${focus ? "" : "pb-24"}`}>{children({ shop, me: me.data })}</div>
         </NoticeContext.Provider>
 
         {/* ---------- Celular: pestañas de abajo ---------- */}
-        <nav aria-label="Navegación" className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t border-border bg-surface px-2 lg:hidden">
+        {!focus && <nav aria-label="Navegación" className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-4 border-t border-border bg-surface px-2 lg:hidden">
           {sections.filter((s) => MOBILE_TABS.includes(s.id)).map(({ id, label, icon: Icon }) => (
             <SectionLink
               key={id}
@@ -221,7 +223,7 @@ export function PanelFrame({
             <Ellipsis className="size-5" aria-hidden="true" />
             Más
           </button>
-        </nav>
+        </nav>}
       </div>
 
       {more && (

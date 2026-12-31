@@ -13,7 +13,7 @@ function schedule({ weekdays, startMin, endMin }: PromotionBody) {
   return parts;
 }
 
-export function promotionPhrase(p: PromotionBody, services: Record<string, string>) {
+export function promotionPhrase(p: PromotionBody, services: Record<string, string>, includeSchedule = false) {
   const reward = promotionRewardSummary(p, services, true);
   const n = p.conditionValue;
   let phrase: string;
@@ -27,7 +27,8 @@ export function promotionPhrase(p: PromotionBody, services: Record<string, strin
     case "first_visit": phrase = `${reward} en su primera visita`; break;
     case "win_back": phrase = `${reward} si no viene hace ${n} días`; break;
     case "advance": phrase = `${reward} si reserva con ${n} ${n === 1 ? "hora" : "horas"} de anticipación`; break;
-    case "always": phrase = [reward, ...schedule(p)].join(", "); break;
+    case "always": phrase = reward; break;
   }
+  if (includeSchedule || p.conditionKind === "always") phrase = [phrase, ...schedule(p)].join(", ");
   return phrase.charAt(0).toUpperCase() + phrase.slice(1).replace(/\.?$/, ".");
 }

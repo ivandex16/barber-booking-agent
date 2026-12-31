@@ -119,7 +119,41 @@ La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `cha
 - Los textos de servicios usan los que se aprobaron en el PR #119.
 - Las fechas y horas usan los selectores que ya tiene el panel, no texto libre.
 
+**Acomodo (de las 6 pantallas de Stitch).** Es una página del panel, no una hoja: `/panel/$slug/promociones/nueva` y `…/$id/editar`, con el paso en la dirección para que «atrás» funcione.
+
+- **Computador:** columna centrada; arriba «Volver a…», «Nueva promoción · Paso N de 3», el título grande y, a la derecha, tres rayas de progreso. Abajo, sin fijar, «Cancelar» o «Atrás» a la izquierda y «Continuar» o «Guardar promoción» a la derecha.
+- **Celular:** sin la barra ni las pestañas del panel. Arriba, flecha con «Paso N de 3» y las rayas. Abajo, un botón fijo a todo el ancho.
+- **Paso 1:** nombre; 6 tarjetas de condición (2 columnas en computador, 1 en celular) con icono, título y descripción, y la cantidad dentro de la elegida («Cada [6] visitas»). Las reglas de sellos van debajo de la cuadrícula en computador y justo debajo de «Al completar visitas» en celular.
+- **Paso 2:** 4 botones de tipo de premio, valores rápidos con «Otro» (también en celular, que Stitch no lo trae), redondeo si es %, servicios y barberos en dos tarjetas (una con dos filas en celular) y «Así se verá» con un precio real tachado y el precio final en verde.
+- **Paso 3:** fechas, días (Lun…Dom en computador, L…D en celular), horario y máximos, todos marcados como opcionales, y la misma vista previa.
+
+**Decisiones del dueño (31 dic 2026):**
+
+- La opción elegida (tarjetas, tipo de premio, valores, Todos/Elegir, días) va en **dorado, como el resto del panel**, no con el borde blanco de Stitch.
+- **Tocar un aviso de una promoción ya no abre el editor.** Lleva a la lista y resalta esa promoción un momento. Si está apagada, abre «Apagadas». El aviso solo informa; para editar está el menú «…». Va en esta parte porque toca los mismos archivos.
+
 - Resuelto en la parte 2: el interruptor de cada tarjeta ya anuncia el nombre de la promoción.
+
+#### Avance de Codex
+
+- Reemplacé la hoja por las páginas de creación y edición con tres pasos, validación por paso y precio calculado con la misma función del motor. Los avisos resaltan la tarjeta sin abrir el editor. Sin migraciones ni cambios en la API.
+- Comparé Sellos, En blanco y Editar en Chromium a 360 y 1280 px con el recorte de las seis pantallas de Stitch. Capturas en `.playwright-mcp/r9p4/`. Verifiqué el icono y la cantidad en los cinco temas, el historial al guardar, los errores y los avisos con y sin permiso de gestión. Se mantienen el dorado y los radios del panel, los textos aprobados y los controles reales de sellos, porcentaje y límites.
+- Pasaron tipos y compilaciones de raíz y web, sin React ni TSX de la web en la raíz. Vite advierte que el paquete principal supera 500 kB. En `codex_r9p4_test` falló primero un caso de sellos del simulador de WhatsApp y al repetir pasaron las 794 pruebas de las 59 suites. Falta la revisión de Claude.
+
+**Revisión de Claude · 31 dic 2026 (crear promoción en 3 pasos).** Aprobada sin correcciones. 794 pruebas en 59 suites en una sola corrida en `revision_r9p4_test`; tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude comparó las capturas de los 3 pasos (Sellos, En blanco y Editar) con las 6 pantallas de Stitch, en celular y computador, y probó en el navegador: errores al continuar, la vista previa con precio real, guardar y volver atrás sin regresar al asistente, y el aviso que resalta una promoción apagada. Diferencias aceptadas: la opción elegida en dorado (decisión del dueño) y los radios del panel. Sin migración.
+
+### Después de la parte 4: avisos nuevos y anteriores
+
+Aprobada por el dueño el 31 dic 2026 (opción A2). Hoy la campana muestra todos los avisos de 30 días y solo se marcan leídos al tocarlos o con «Marcar todo como leído». Cambia así:
+
+- Al abrir la campana se ven solo los avisos sin leer. Abajo, «Ver anteriores» muestra el historial (30 días, como hoy).
+- Mientras la lista está abierta nada se mueve. **Al cerrarla, los avisos que se vieron quedan leídos**: el contador vuelve a cero y la próxima vez esos avisos están en «Ver anteriores».
+- Tocar un aviso y «Marcar todo como leído» siguen igual.
+- Sin migración: usa el «leído» que ya existe.
+
+### Después de la parte 4: eliminar promociones sin uso
+
+Aprobada por el dueño el 31 dic 2026. Hoy una promoción solo se puede apagar. Se agrega «Eliminar» en el menú «…», solo para las que nunca se usaron, con confirmación. Las que ya se usaron conservan «Apagar», con una línea que explique por qué no se pueden borrar (sus usos quedan en los resultados). Toca la API y quizá los permisos de `api_user`: si hace falta migración, se pregunta antes.
 
 ## Lo que Stitch muestra y no se hace en R9
 
@@ -134,7 +168,7 @@ La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `cha
 | 1 | Avisos | `feat/r9-avisos` | — | Codex | — |
 | 2 | Equipo | `feat/r9-equipo` | — | Codex | — |
 | 3 | Promociones: lista y plantillas | `feat/r9-promociones-lista` | — | Codex | — |
-| 4 | Crear promoción en 3 pasos | `feat/r9-promociones-pasos` | — | Codex | 3 |
+| 4 | Crear promoción en 3 pasos | `feat/r9-crear-promocion` | — | Codex | 3 |
 
 Claude revisa cada parte con capturas en celular y computador, en al menos dos temas (uno oscuro y `clasico`). Las partes 1 a 3 no se tocan entre sí, pero van una a la vez para no pelear por el mismo árbol de trabajo.
 

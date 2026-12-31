@@ -214,3 +214,5 @@ Campana junto al título · 31 dic 2026. En computador la campana de avisos va e
 [R9, parte 2](docs/PLAN-R9.md) · 31 dic 2026. Equipo rediseñado: una sola lista con cuentas e invitaciones, permisos por grupo, menú «…» por persona y el aviso «N barberos sin acceso · Invitar». Al agregar, el rol va primero y los permisos recomendados vienen cerrados. En el celular, el botón principal de siete páginas pasa a un botón flotante abajo a la derecha. Sin migración. Hecha por Codex y revisada por Claude.
 
 Promociones como Stitch · 31 dic 2026. La lista y las plantillas de Promociones se ven como el diseño de Stitch: una promoción por fila, con icono, frase corta y cifras a la derecha, y las plantillas como tarjetas. El interruptor es verde cuando está activo, en todo el panel. Sin migración. Hecha por Codex y revisada por Claude.
+
+Crear promoción en 3 pasos · 31 dic 2026. Crear y editar una promoción es una página de 3 pasos como en Stitch: cuándo aplica, qué gana el cliente y límites, con una vista previa que muestra un precio real. Tocar un aviso de promoción lleva a la lista y la resalta, sin abrir el editor. Sin migración. Hecha por Codex y revisada por Claude.
