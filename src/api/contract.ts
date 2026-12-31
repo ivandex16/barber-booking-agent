@@ -310,6 +310,15 @@ export const ChargeBody = z.strictObject({
 }).refine((b) => !b.promotionId || !b.manualDiscount, "Elige un solo descuento.").default({ promotionId: null });
 export type ChargeBody = z.infer<typeof ChargeBody>;
 
+export function discountCapError(price: number, discount: Pick<z.infer<typeof ManualDiscount>, "kind" | "value">, cap: number) {
+  const exceeds = discount.kind === "percent" ? discount.value > cap : discount.value * 100 > cap * price;
+  return exceeds ? `Tu descuento máximo es ${cap} %. Pídele al dueño que lo autorice.` : undefined;
+}
+
+export const DAY_OFF_REASON = "Faltó hoy";
+export const VOID_OLD_MESSAGE = "Solo puedes anular cobros de hoy. Pídeselo al dueño.";
+export const MANUAL_FORBIDDEN = "No tienes permiso para dar descuentos. Pídeselo al dueño.";
+
 /** La API y MSW calculan el descuento con el precio guardado en la cita. */
 export function manualDiscountCOP(priceCOP: number, discount: z.infer<typeof ManualDiscount>) {
   const amount = discount.kind === "percent" ? Math.floor(priceCOP * discount.value / 100) : discount.value;
@@ -333,7 +342,7 @@ export const MyAppointmentsResponse = z.object({ appointments: z.array(MyAppoint
 
 /** POST …/appointments/:id/charge (ChargeBody opcional) → 201 PanelAppointment. DELETE en la misma ruta → 200.
  * Sin descuento cobra el precio completo. 400 si mezcla promoción y descuento puntual. 403 FORBIDDEN si
- * un empleado intenta darlo o anular el cobro. 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED,
+ * falta permiso, DISCOUNT_CAP si supera el tope o VOID_OLD si anula fuera de hoy. 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED,
  * ALREADY_CANCELLED, PROMOTION_UNAVAILABLE o DISCOUNTS_OFF, 422 NOT_STARTED o INVALID_DISCOUNT.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
@@ -518,6 +527,8 @@ export const UpdateBarberBody = z
   .refine((b) => Object.keys(b).length > 0, "Nada que cambiar.");
 export type UpdateBarberBody = z.infer<typeof UpdateBarberBody>;
 
+/** POST …/barbers/:id/day-off sin cuerpo → ScheduleChangeResponse (409 si ya existe).
+ * DELETE en la misma ruta → PanelBarber (404 si no existe). Solo hoy en Bogotá. */
 /** Respuesta al cambiar horario o agregar una ausencia: citas activas que quedan por fuera (para avisarles). */
 export const ScheduleChangeResponse = z.object({
   barber: PanelBarber,
@@ -854,6 +865,7 @@ export const PromotionResultsQuery = z
 export type PromotionResultsQuery = z.infer<typeof PromotionResultsQuery>;
 export const PromotionResultsResponse = PromotionResultsQuery.safeExtend({
   manual: z.object({
+    byPerson: z.array(z.object({ name: z.string(), uses: z.int().positive(), discountCOP: z.int().nonnegative() })).optional(),
     uses: z.int().nonnegative(),
     discountCOP: z.int().nonnegative(),
     totalCOP: z.int().nonnegative(),

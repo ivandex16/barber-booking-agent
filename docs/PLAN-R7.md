@@ -142,7 +142,7 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 
 **Revisión de Claude · 30 dic 2026.** Aprobada con tres detalles corregidos: un punto doble, invitar con una ficha desactivada (con prueba) y el orden de un `import`. 744 pruebas en 54 suites en una sola corrida en `revision_barbero_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios (detalle en la bitácora). Migración 28 aplicada en Neon `develop` el 30 dic 2026, con el respaldo `develop-respaldo-antes-28`. El contraste del tema clásico queda como deuda aparte.
 
-### 4. Topes y control del dueño · migración 29
+### 4. Topes y control del dueño · sin migración
 
 - **Tope del descuento puntual:** al cobrar, la API compara el descuento (en % o pesos, llevado a porcentaje del precio) con el `discount_cap_pct` de quien cobra. Si lo supera: 403 con «Tu descuento máximo es 20 %. Pídele al dueño que lo autorice.». El formulario muestra el tope antes de enviar.
 - **Anular un cobro:** si el administrador tiene el permiso, solo puede anular cobros del mismo día (hora de Bogotá). El dueño, siempre.
@@ -150,6 +150,12 @@ Claude revisa cada parte antes de pasar a la siguiente. Cada migración se aplic
 - **Descuentos por persona en los resultados** (solo el dueño): la línea de descuentos puntuales se separa por persona («Ana: 4 descuentos · $18.000»), con `charged_by`.
 - **Migración `db/29-...`**, solo si hace falta (por ejemplo, un índice por `charged_by`). Si no hace falta, esta parte queda sin migración.
 - **Pruebas:** tope en % y en pesos, justo en el límite y por encima; anular de ayer como administrador (403) y como dueño (OK); ausencia de hoy sí y de mañana no.
+
+**Avance de Codex · 30 dic 2026.** Implementados los tres permisos en API, panel y MSW, con tope editable, anulación según el día de Bogotá, marca y corrección de «Faltó hoy» y resultados por persona solo para el dueño. Según la revisión de Claude, el cobro usa los permisos y el tope que `ownerFromSession` vuelve a leer mediante `shopsOf` en cada petición. Sin permiso o con tope nulo devuelve 403. Se comprobó que bajar el tope tiene efecto en el siguiente cobro sin iniciar sesión otra vez. `src/api/db.ts` coincide con `develop`. El índice por barbería y fecha cubre la consulta sin migración.
+
+**Comprobaciones.** Pasaron las 752 pruebas de 54 suites en `topes_test`, tipos y compilación de raíz y web. La raíz no incluye React ni TSX. Se revisaron 40 capturas MSW en `.playwright-mcp/r7p4/` a 360 y 1280 px, en Oro y Clásico. El tema claro se aplicó en el navegador de prueba porque el panel fija Oro. Persiste el contraste bajo de algunos controles en Clásico y Vite avisa del tamaño del paquete. Queda la revisión de Claude.
+
+**Revisión de Claude · 30 dic 2026.** Aprobada con una corrección: `withShop` vuelve a quedar igual que en `develop` y el cobro usa el tope de la sesión, cerrado por defecto si falta el permiso o el tope. 752 pruebas en 54 suites en una sola corrida en `revision_topes_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios después de la corrección (detalle en la bitácora). Sin migración.
 
 ## Decisiones (aprobadas el 29 dic 2026)
 

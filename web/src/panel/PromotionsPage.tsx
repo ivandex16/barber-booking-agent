@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Promotion } from "@contract";
 import { errorText } from "./AuthPages";
 import { usePromotionResults, usePromotions, useSetPromotionStatus } from "./hooks";
-import { manualResultLine, periods, resultLine, resultsRange, type Period } from "./promotionResults";
+import { personLine, manualResultLine, periods, resultLine, resultsRange, type Period } from "./promotionResults";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { templates, type Template } from "./promotionForm";
 import { PromotionSheet } from "./PromotionSheet";
@@ -115,7 +115,12 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
             </div>
           </>
         )}
-      {manual && <p className="text-sm text-muted">{manual}</p>}
+      {manual && <div className="space-y-1 text-sm">
+        <p className="text-muted">{manual}</p>
+        {results.data?.manual.byPerson?.map((person, index) => (
+          <p key={index} className="[overflow-wrap:anywhere]">{personLine(person)}</p>
+        ))}
+      </div>}
       {manage && sheet === "choose" && (
         <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
       )}

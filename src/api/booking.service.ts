@@ -3,10 +3,10 @@
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 // Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
-import { accountNames } from "./auth.service";
+import { accountNames, type OwnerShop } from "./auth.service";
 import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
-import { DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, type ChargeBody } from "./contract";
+import { discountCapError, MANUAL_FORBIDDEN, VOID_OLD_MESSAGE, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, type ChargeBody } from "./contract";
 import type { MyAppointment, Role, AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
@@ -45,6 +45,8 @@ export type ErrorCode =
   | "ALREADY_CANCELLED"
   | "ALREADY_CHARGED"
   | "FORBIDDEN"
+  | "VOID_OLD"
+  | "DISCOUNT_CAP"
   | "INVALID_DISCOUNT"
   | "DISCOUNTS_OFF"
   | "PROMOTION_UNAVAILABLE"
@@ -449,19 +451,23 @@ async function closeReport(db: Db, shopId: string, id: string, resolution: "conf
   return !!result.rowCount;
 }
 
+type ChargeAccess = Pick<OwnerShop, "role" | "permissions" | "discountCapPct">;
+
 type AppointmentAction =
   | { type: "cancel"; actor?: string }
   | { type: "dismiss"; actor: string }
   | { type: "no_show"; now: Date; actor?: string; requireReport: boolean }
-  | { type: "charge"; now: Date; chargedBy: string; role: Role; body: ChargeBody }
-  | { type: "void" };
+  | { type: "charge"; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody }
+  | { type: "void"; role: Role; now: Date };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
 async function changeAppointment(shopId: string, id: string, action: AppointmentAction): Promise<Result<Appointment>> {
+  let cap: number | null = null;
+  if (action.type === "charge" && action.body.manualDiscount && action.access.role !== "owner") {
+    cap = action.access.discountCapPct;
+    if (!action.access.permissions.includes("discounts.manual") || cap == null) return fail("FORBIDDEN", MANUAL_FORBIDDEN);
+  }
   return withShop<Result<Appointment>>(shopId, async (db) => {
-    if (action.type === "charge" && action.body.manualDiscount && action.role !== "owner") {
-      return fail("FORBIDDEN", "Solo el dueño puede dar un descuento puntual.");
-    }
     const a = await lockAppointment(db, shopId, id);
     if (!a) return fail("NOT_FOUND", `No existe la cita '${id}'.`);
     if (action.type === "dismiss") {
@@ -470,6 +476,9 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     }
     if (action.type === "void") {
       if (!a.chargedAt) return fail("NOT_CHARGED", "Esta cita no tiene un cobro.");
+      if (action.role !== "owner" && todayInBogota(a.chargedAt) !== todayInBogota(action.now)) {
+        return fail("VOID_OLD", VOID_OLD_MESSAGE);
+      }
       await deleteCharge(db, shopId, id);
       return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null, manualReason: null } };
     }
@@ -487,6 +496,10 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       if (manualDiscount) {
         const { rows } = await db.query("SELECT 1 FROM shops WHERE id = $1 AND promotions_enabled", [shopId]);
         if (!rows.length) return fail("DISCOUNTS_OFF", DISCOUNTS_OFF_MESSAGE);
+        if (cap !== null) {
+          const message = discountCapError(a.priceCOP, manualDiscount, cap);
+          if (message) return fail("DISCOUNT_CAP", message);
+        }
         const discount = manualDiscountCOP(a.priceCOP, manualDiscount);
         if (!discount.ok) return fail("INVALID_DISCOUNT", discount.message);
         manual = { discountCOP: discount.amount, reason: manualDiscount.reason };
@@ -632,13 +645,13 @@ export function dismissReport(shopId: string, id: string, actor: string) {
 }
 
 export function cobrarCita(
-  shopId: string, appointmentId: string, chargedBy: string, role: Role, body: ChargeBody, now = new Date(),
+  shopId: string, appointmentId: string, chargedBy: string, access: ChargeAccess, body: ChargeBody, now = new Date(),
 ) {
-  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, role, body, now });
+  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, access, body, now });
 }
 
-export function anularCobro(shopId: string, appointmentId: string) {
-  return changeFromPanel(shopId, appointmentId, { type: "void" });
+export function anularCobro(shopId: string, appointmentId: string, role: Role, now = new Date()) {
+  return changeFromPanel(shopId, appointmentId, { type: "void", role, now });
 }
 
 /** 540 -> "09:00" */

@@ -30,6 +30,10 @@ export function manualResultLine(manual: PromotionResultsResponse["manual"]) {
   return manual.uses > 0 ? `Descuentos puntuales: ${totalsLine(manual)}` : null;
 }
 
+export function personLine({ name, uses, discountCOP }: NonNullable<PromotionResultsResponse["manual"]["byPerson"]>[number]) {
+  return `${name}: ${uses} ${uses === 1 ? "descuento" : "descuentos"} · ${cop(discountCOP)}`;
+}
+
 function totalsLine({ uses, discountCOP, totalCOP }: PromotionResultsResponse["manual"]) {
   return `${uses} ${uses === 1 ? "uso" : "usos"} · ${cop(discountCOP)} descontados · ${cop(totalCOP)} cobrados`;
 }

@@ -8,7 +8,7 @@
 //   cualquier código FAKE-CODE-AAAA … FAKE-CODE-AAAJ = de recuperación
 
 import { delay, http, HttpResponse } from "msw";
-import { ALL_PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type TeamMember } from "@contract";
+import { ALL_PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type OwnerResponse, type TeamMember } from "@contract";
 import { promotionSettings } from "./fixtures";
 
 const FAKE_PASSWORD = "clave-de-prueba";
@@ -26,12 +26,12 @@ export const mockOwner = (slug: unknown) => slug === "filo" && !!session && !joi
 function me(email: string) {
   const member = joined.get(email);
   const isBarber = email === "andres@example.invalid";
-  const shops = [
+  const shops: OwnerResponse["shops"] = [
     { id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: member?.role ?? "owner",
       barberId: member?.barberId ?? undefined, permissions: member?.permissions ?? ALL_PERMISSIONS, discountCapPct: member?.discountCapPct ?? null,
       setupDone: true, promotionsEnabled: promotionSettings.enabled },
     { id: "00000000-0000-4000-8000-0000000000bb", slug: "norte", name: "Barbería Norte", role: "staff",
-      permissions: hidePhone("norte") ? STAFF_PERMISSIONS.filter((p) => p !== "clients.view_phone") : STAFF_PERMISSIONS,
+      permissions: [...STAFF_PERMISSIONS.filter((p) => !hidePhone("norte") || p !== "clients.view_phone"), "charges.void" as const],
       discountCapPct: STAFF_CAP, setupDone: true, promotionsEnabled: promotionSettings.enabled },
     { id: "00000000-0000-4000-8000-0000000000cc", slug: "sur", name: "Barbería Sur", role: "barber",
       barberId: "andres", permissions: [], discountCapPct: null, setupDone: true, promotionsEnabled: false },

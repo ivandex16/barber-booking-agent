@@ -1593,3 +1593,18 @@ Dos ideas que vienen con esta:
 
 - **La base también cuida.** Que un barbero no tenga permisos lo revisa la pantalla, lo revisa la API y además lo prohíbe una regla de la base de datos. Si algún día la API se equivoca, la base no deja guardar el error.
 - **Un rol fijo es un rol más seguro.** El dueño no configura al barbero, a pedido del dueño de la barbería: así nadie le da un permiso por error. Por eso su ficha tampoco se cambia; se quita el acceso y se invita de nuevo.
+
+## 81. No tocar la pieza de seguridad si no hace falta
+
+Hecha por Codex y revisada por Claude.
+
+Para el tope del descuento hacía falta saber, al cobrar, cuánto puede descontar quien cobra. Codex primero lo resolvió cambiando `withShop`, la función que activa el aislamiento entre barberías, para leer el tope justo antes de activarlo.
+
+Funcionaba, pero tenía dos problemas:
+
+- **Tocaba la pieza más delicada para algo que no la necesitaba.** La sesión ya vuelve a leer de la base los permisos y el tope en cada petición. Si el dueño baja el tope, el siguiente cobro ya lo ve.
+- **Un vacío podía leerse como «sin límite».** Si la consulta no encontraba tope, devolvía nulo, y en el resto del código nulo significa «el dueño, sin tope».
+
+La corrección fue dejar `withShop` como estaba, usar lo que ya trae la sesión y **cerrar por defecto**: si quien cobra no es el dueño y le falta el permiso o el tope, se rechaza.
+
+La idea para recordar: antes de cambiar una pieza de seguridad, buscar si el dato ya está a mano. Y cuando falta un dato que limita algo, la respuesta segura es «no», no «sin límite».

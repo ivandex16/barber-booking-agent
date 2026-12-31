@@ -34,7 +34,7 @@ const slots = async (fields: object = {}) =>
   SlotsResponse.parse((await request(app).get("/slots").query({ ...service, date, ...fields }).expect(200)).body);
 const suggestions = async (id: string) => data(await promocionesDeCita(shop, id));
 const charge = async (id: string, promotionId: string | null) =>
-  data(await cobrarCita(shop, id, randomUUID(), "owner", { promotionId }, new Date(start("19:00"))));
+  data(await cobrarCita(shop, id, randomUUID(), { role: "owner", permissions: [], discountCapPct: null }, { promotionId }, new Date(start("19:00"))));
 const panel = async (time: string) => data(await reservarDesdePanel(shop, {
   ...service, start: start(time), clientName: "Prueba", clientPhone: phone,
 }));

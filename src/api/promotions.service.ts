@@ -1,3 +1,4 @@
+import { accountNames } from "./auth.service";
 // R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
 import { todayInBogota } from "./time";
 import type { Result } from "./booking.service";
@@ -235,11 +236,12 @@ export function promocionesDeCliente(shopId: string, clientId: string, client: P
   });
 }
 
-export function resultadosPromociones(shopId: string, range: PromotionResultsQuery): Promise<PromotionResultsResponse> {
-  return withShop(shopId, async (db) => {
+export async function resultadosPromociones(shopId: string, range: PromotionResultsQuery, owner = false): Promise<PromotionResultsResponse> {
+  const summary = await withShop(shopId, async (db) => {
     // Buscar cobros anteriores incluso sin promoción o fuera del periodo. El id desempata horas idénticas.
-    const { rows } = await db.query<PromotionResultsResponse["manual"] & { promotionId: string | null; newClients: number }>(
-      `SELECT ch.promotion_id AS "promotionId", count(*)::int AS uses,
+    const { rows } = await db.query<PromotionResultsResponse["manual"] & { promotionId: string | null; newClients: number; actor: string | null }>(
+      `SELECT CASE WHEN $4::boolean AND ch.promotion_id IS NULL THEN ch.charged_by END AS actor,
+              ch.promotion_id AS "promotionId", count(*)::int AS uses,
               sum(ch.discount_cop)::float8 AS "discountCOP", sum(ch.total_cop)::float8 AS "totalCOP",
               count(*) FILTER (WHERE ch.promotion_id IS NOT NULL AND a.client_id IS NOT NULL AND NOT EXISTS (
                 SELECT 1 FROM appointments prev
@@ -252,17 +254,31 @@ export function resultadosPromociones(shopId: string, range: PromotionResultsQue
        WHERE ch.shop_id = $1 AND (ch.promotion_id IS NOT NULL OR ch.manual_reason IS NOT NULL)
          AND ch.charged_at >= $2::date::timestamp AT TIME ZONE 'America/Bogota'
          AND ch.charged_at < ($3::date + 1)::timestamp AT TIME ZONE 'America/Bogota'
-       GROUP BY ch.promotion_id`,
-      [shopId, range.from, range.to],
+       GROUP BY ch.promotion_id, actor`,
+      [shopId, range.from, range.to, owner],
     );
     const results: PromotionResultsResponse["results"] = [];
-    let manual = { uses: 0, discountCOP: 0, totalCOP: 0 };
-    for (const { promotionId, newClients, ...amounts } of rows) {
-      if (promotionId === null) manual = amounts;
-      else results.push({ promotionId, newClients, ...amounts });
+    const manual: PromotionResultsResponse["manual"] = { uses: 0, discountCOP: 0, totalCOP: 0 };
+    const people = [];
+    for (const { promotionId, newClients, actor, ...amounts } of rows) {
+      if (promotionId !== null) {
+        results.push({ promotionId, newClients, ...amounts });
+        continue;
+      }
+      manual.uses += amounts.uses;
+      manual.discountCOP += amounts.discountCOP;
+      manual.totalCOP += amounts.totalCOP;
+      if (actor) people.push({ actor, uses: amounts.uses, discountCOP: amounts.discountCOP });
     }
-    return { ...range, results, manual };
+    return { manual, results, people };
   });
+  const { manual, results, people } = summary;
+  if (owner) {
+    const names = await accountNames(people.map((person) => person.actor));
+    manual.byPerson = people.map(({ actor, ...amounts }) => ({ name: names.get(actor) ?? "Cuenta eliminada", ...amounts }))
+      .sort((a, b) => b.discountCOP - a.discountCOP);
+  }
+  return { ...range, results, manual };
 }
 
 export function listarPromociones(shopId: string): Promise<Promotion[]> {

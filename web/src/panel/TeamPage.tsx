@@ -13,14 +13,14 @@ type Action = { kind: "add" } | { kind: "edit"; member: TeamMember }
 const expiry = new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeStyle: "short", timeZone: "America/Bogota" });
 const groups = ["Agenda y caja", "Clientes", "Configuración"];
 function group(key: Permission) {
-  if (key.startsWith("appointments.")) return 0;
+  if (key.startsWith("appointments.") || key === "discounts.manual" || key === "charges.void") return 0;
   return key.startsWith("clients.") ? 1 : 2;
 }
 
 function summary(member: TeamMember) {
-  const labels = PERMISSIONS.filter((p) => p.active && member.permissions.includes(p.key)).map((p) => p.label.toLowerCase());
-  if (!labels.length) return "Solo consulta la agenda y la información del negocio.";
-  return "Puede " + labels.slice(0, 3).join(", ") + (labels.length > 3 ? ` y ${labels.length - 3} más` : "");
+  const labels = PERMISSIONS.filter((p) => p.active && member.permissions.includes(p.key))
+    .map((p) => p.key === "discounts.manual" ? `Descuento puntual hasta ${member.discountCapPct} %` : p.label);
+  return labels.join(" · ") || "Solo consulta la agenda y la información del negocio.";
 }
 
 export function TeamPage() {
@@ -106,6 +106,7 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
   const [email, setEmail] = useState(member?.email ?? "");
   const [permissions, setPermissions] = useState<Permission[]>(member?.permissions ?? STAFF_PERMISSIONS);
   const [error, setError] = useState<string>();
+  const [cap, setCap] = useState(String(member?.discountCapPct ?? STAFF_CAP));
   const [copied, setCopied] = useState(false);
 
   if (action.kind === "revoke" || action.kind === "remove") {
@@ -152,10 +153,14 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(undefined);
-    // PATCH solo envía permisos. El tope guardado y las claves inactivas se conservan.
-    if (member) return update.mutate({ id: member.id, body: { permissions } }, { onSuccess: close });
+    const discountCapPct = permissions.includes("discounts.manual") ? Number(cap) : member?.discountCapPct ?? STAFF_CAP;
+    if (config.editable && ((!cap.trim() && permissions.includes("discounts.manual")) ||
+        !Number.isInteger(discountCapPct) || discountCapPct < 0 || discountCapPct > 100)) {
+      return setError("Escribe un descuento máximo entero entre 0 y 100 %.");
+    }
+    if (member) return update.mutate({ id: member.id, body: { permissions, discountCapPct } }, { onSuccess: close });
     const body = NewInvitationBody.safeParse({ name, email, role,
-      ...(config.editable && { permissions, discountCapPct: STAFF_CAP }),
+      ...(config.editable && { permissions, discountCapPct }),
       ...(config.needsBarber && { barberId: selected?.id }), });
     if (!body.success) return setError(body.error.issues[0]?.path[0] === "email" ? "Escribe un correo válido." : "Escribe un nombre de 2 a 80 caracteres.");
     invite.mutate(body.data);
@@ -186,10 +191,16 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
           <fieldset key={title} disabled={busy}>
             <legend className="mb-1 font-semibold">{title}</legend>
             {PERMISSIONS.filter((p) => p.active && group(p.key) === index).map(({ label, key }) => (
-              <div className="flex min-h-11 items-center justify-between gap-3 border-b border-border py-2 text-sm" key={key}>
-                {label}
-                <Toggle label={label} checked={permissions.includes(key)}
-                  onChange={(on) => setPermissions(on ? [...permissions, key] : permissions.filter((k) => k !== key))} />
+              <div key={key} className="border-b border-border py-2 text-sm">
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  {label}
+                  <Toggle label={label} checked={permissions.includes(key)}
+                    onChange={(on) => setPermissions(on ? [...permissions, key] : permissions.filter((k) => k !== key))} />
+                </div>
+                {key === "discounts.manual" && permissions.includes(key) && (
+                  <Field label="Descuento máximo (%)" type="number" inputMode="numeric" min={0} max={100}
+                    value={cap} onChange={(e) => setCap(e.target.value)} required />
+                )}
               </div>
             ))}
           </fieldset>

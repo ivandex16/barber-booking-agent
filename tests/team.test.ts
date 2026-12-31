@@ -1,3 +1,4 @@
+import { listarHorarios, anularCobro } from "../src/api/booking.service";
 import { createPanelRouter } from "../src/api/panel.routes";
 import { createAuthRouter } from "../src/api/auth.routes";
 import { INVITABLE, ROLES, MyAppointmentsResponse } from "../src/api/contract";
@@ -284,7 +285,16 @@ test.each(["staff", "owner"])("rutas por permiso con %s, sin la clave y desde ot
   }
 });
 
-test("ni todas las claves permiten D2, anular o dar descuentos, ni day_off permite modificar el horario", async () => {
+test.each([0, 20, 100])("invitar y editar con tope %i", async (discountCapPct) => {
+  const access = { permissions: ["discounts.manual", "charges.void", "barbers.day_off"], discountCapPct };
+  expect((await owner.browser.post(invitations).send({ ...form, ...access }).expect(201)).body.invitation).toMatchObject(access);
+  const { browser, id } = await account(shop, "staff");
+  await owner.browser.patch(team + "/" + id).send(access).expect(204);
+  expect((await browser.get(base).expect(200)).body).toMatchObject(access);
+  for (const invalid of [-1, 101]) await owner.browser.patch(team + "/" + id).send({ discountCapPct: invalid }).expect(400);
+});
+
+test("ni todas las claves permiten D2, ni day_off permite modificar el horario", async () => {
   const { browser, id } = await account(shop, "staff");
   await owner.browser.patch(team + "/" + id).send({ permissions: ALL_PERMISSIONS }).expect(204);
   await browser.get(team).expect(403);
@@ -297,6 +307,7 @@ test("ni todas las claves permiten D2, anular o dar descuentos, ni day_off permi
   await browser.delete(base + "/whatsapp").expect(403);
   await browser.post(base + "/setup").expect(403);
   await browser.post(base + "/setup/skip").expect(403);
+  await owner.browser.patch(team + "/" + id).send({ permissions: ["appointments.charge"] }).expect(204);
   const charge = base + "/appointments/A001/charge";
   await browser.post(charge).send({ manualDiscount: { kind: "percent", value: 5, reason: "Prueba" } }).expect(403);
   await browser.delete(charge).expect(403);
@@ -334,6 +345,55 @@ describe("El barbero y los avisos", () => {
     return (await insertAppointment({ shopId: shop, barberId, serviceId: "corte", clientName: "Pedro",
       clientPhone: "3001112222", start, end: new Date(start.getTime() + 600000) })).id;
   }
+
+  test("anular depende del día de cobro en Bogotá, incluso a medianoche", async () => {
+    const { browser, id } = await account(shop, "staff");
+    const aid = await appointment("10:00", "andres", -1);
+    const path = action(aid) + "/charge";
+    await owner.browser.post(path).expect(201);
+    await browser.delete(path).expect(403);
+    await owner.browser.patch(team + "/" + id).send({ permissions: ["charges.void"] }).expect(204);
+    const at = (iso: string) => pool.query("UPDATE appointment_charges SET charged_at=$1 WHERE shop_id=$2", [iso, shop]);
+    await at("2026-01-21T04:59:59Z");
+    expect(await anularCobro(shop, aid, "staff", new Date("2026-01-21T05:00:00Z"))).toMatchObject({ code: "VOID_OLD" });
+    await at(day + "T04:59:59Z");
+    expect((await browser.delete(path).expect(403)).body.error).toBe("VOID_OLD");
+    await owner.browser.delete(path).expect(200);
+    await owner.browser.post(path).expect(201);
+    await at(day + "T05:00:00Z");
+    expect((await browser.delete(path).expect(200)).body.clientPhone).toBeNull();
+  });
+
+  test("Faltó hoy bloquea el día y solo permite quitar la marca exacta", async () => {
+    const { browser, id } = await account(shop, "staff");
+    const bar = base + "/barbers/andres";
+    const path = bar + "/day-off";
+    await browser.post(path).expect(403);
+    await owner.browser.patch(team + "/" + id).send({ permissions: ["barbers.day_off"] }).expect(204);
+    const hours = [{ weekday: weekdayOf(day), start: "09:00", end: "17:00" }];
+    await owner.browser.put(bar + "/hours").send({ hours }).expect(200);
+    await browser.put(bar + "/hours").send({ hours }).expect(403);
+    const tomorrow = addDays(day, 1);
+    const absence = { start: tomorrow + "T09:00:00-05:00", end: tomorrow + "T17:00:00-05:00", reason: "Viaje" };
+    await browser.post(bar + "/time-off").send(absence).expect(403);
+    await owner.browser.post(bar + "/time-off").send(absence).expect(201);
+    const aid = await appointment("13:00");
+    await appointment("13:00", "andres", 1);
+    const slots = () => listarHorarios(shop, { barberId: "andres", serviceId: "corte", date: day }, date("08:00"));
+    const before = await slots();
+    expect(before.ok && before.data.slots.length).toBeGreaterThan(0);
+    const result = (await browser.post(path).expect(201)).body;
+    expect(result.conflicts).toMatchObject([{ id: aid, clientPhone: null }]);
+    expect(result.barber.timeOff).toContainEqual(expect.objectContaining({
+      reason: "Faltó hoy", start: day + "T00:00:00-05:00", end: tomorrow + "T00:00:00-05:00",
+    }));
+    expect(await slots()).toMatchObject({ data: { slots: [] } });
+    expect((await browser.post(path).expect(409)).body.message).toBe("Ya está marcado que faltó hoy.");
+    expect((await browser.delete(path).expect(200)).body.timeOff).toMatchObject([absence]);
+    await browser.delete(path).expect(404);
+    await pool.query("UPDATE barbers SET active=false WHERE shop_id=$1 AND id='andres'", [shop]);
+    await browser.post(path).expect(404);
+  });
 
   test("todas las rutas registradas del panel salvo las dos propias dan 403", async () => {
     const browser = await barber();

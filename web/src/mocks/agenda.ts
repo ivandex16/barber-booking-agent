@@ -1,8 +1,8 @@
 // Los cobros y las fichas comparten las mismas citas en memoria.
 import { http, HttpResponse } from "msw";
 import { inBarberRange, reportState } from "../panel/myAppointments";
-import { type MyAppointment, ResolveReportBody, AgendaQuery, AgendaResponse, ChargeBody, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
-import { mockOffers, offeredIds, redemptions } from "./promotions";
+import { type MyAppointment, ResolveReportBody, AgendaQuery, AgendaResponse, ChargeBody, MANUAL_FORBIDDEN, VOID_OLD_MESSAGE, discountCapError, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, PanelAppointment } from "@contract";
+import { manualActors, mockAbsences, mockOffers, offeredIds, redemptions } from "./promotions";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 import { catalog, mockAppointments, promotionSettings } from "./fixtures";
 import { hidePhone, mockOwner, mockShopAccess } from "./mfa";
@@ -64,7 +64,7 @@ export const agendaHandlers = [
     const open = mockAppointments.filter((a) => a.noShowReport);
     return HttpResponse.json(AgendaResponse.parse({
       openReports: open[0] && { count: open.length, firstDay: open[0].start.slice(0, 10) },
-      ...catalog, from, to, timeOff: [],
+      ...catalog, from, to, timeOff: mockAbsences(params.slug),
       barbers: catalog.barbers.map((b) => ({
         ...b, active: true, hours: b.workDays.map((weekday) => ({ weekday, start: "09:00", end: "19:00" })),
       })),
@@ -88,8 +88,10 @@ export const agendaHandlers = [
     const parsed = ChargeBody.safeParse(body);
     if (!parsed.success) return error(400, "invalid_arguments", "Revisa el cobro.");
     const { promotionId, manualDiscount } = parsed.data;
-    if (manualDiscount && !mockOwner(params.slug)) {
-      return error(403, "FORBIDDEN", "Solo el dueño puede dar un descuento puntual.");
+    const access = mockShopAccess(params.slug);
+    if (!access?.permissions.includes("appointments.charge")) return error(403, "FORBIDDEN", "No tienes permiso para cobrar.");
+    if (manualDiscount && !mockOwner(params.slug) && (!access.permissions.includes("discounts.manual") || access.discountCapPct == null)) {
+      return error(403, "FORBIDDEN", MANUAL_FORBIDDEN);
     }
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
@@ -97,10 +99,15 @@ export const agendaHandlers = [
     if (a.charge) return error(409, "ALREADY_CHARGED", "Esta cita ya está cobrada.");
     if (new Date(a.start) > new Date()) return error(422, "NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     if (manualDiscount && !promotionSettings.enabled) return error(409, "DISCOUNTS_OFF", DISCOUNTS_OFF_MESSAGE);
+    if (manualDiscount && !mockOwner(params.slug)) {
+      const message = discountCapError(a.priceCOP, manualDiscount, access?.discountCapPct ?? 0);
+      if (message) return error(403, "DISCOUNT_CAP", message);
+    }
     const manual = manualDiscount && manualDiscountCOP(a.priceCOP, manualDiscount);
     if (manual && !manual.ok) return error(422, "INVALID_DISCOUNT", manual.message);
     const offer = promotionId ? mockOffers(a).find((p) => p.promotionId === promotionId) : undefined;
     if (promotionId && !offer) return error(409, "PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
+    if (manual) manualActors.set(a.id, mockOwner(params.slug) ? "Dueño de prueba" : "Ana");
     if (offer) redemptions.set(a.id, offer.promotionId);
     const discountCOP = manual?.amount ?? offer?.discountCOP ?? 0;
     a.noShowReport = null;
@@ -110,15 +117,20 @@ export const agendaHandlers = [
       manualReason: manualDiscount?.reason ?? null,
       totalCOP: a.priceCOP - discountCOP, chargedAt: bogotaDateTime(todayInBogota(), nowMinutesInBogota()),
     };
-    return HttpResponse.json(PanelAppointment.parse(hidePhone(params.slug) ? { ...a, clientPhone: null } : a), { status: 201 });
+    return HttpResponse.json(PanelAppointment.parse(access.permissions.includes("clients.view_phone") ? a : { ...a, clientPhone: null }), { status: 201 });
   }),
   http.delete(charge, ({ params }) => {
-    if (!mockOwner(params.slug)) return error(403, "FORBIDDEN", "Solo el dueño puede anular el cobro.");
+    const access = mockShopAccess(params.slug);
+    if (!access?.permissions.includes("charges.void")) return error(403, "FORBIDDEN", "No tienes permiso para anular cobros.");
     const a = mockAppointments.find((item) => item.id === params.appointmentId);
     if (!a) return error(404, "NOT_FOUND", "No existe la cita.");
     if (!a.charge) return error(404, "NOT_CHARGED", "Esta cita no tiene un cobro.");
+    if (!mockOwner(params.slug) && a.charge.chargedAt.slice(0, 10) !== todayInBogota()) {
+      return error(403, "VOID_OLD", VOID_OLD_MESSAGE);
+    }
     a.charge = null;
+    manualActors.delete(a.id);
     redemptions.delete(a.id);
-    return HttpResponse.json(PanelAppointment.parse(a));
+    return HttpResponse.json(PanelAppointment.parse(access.permissions.includes("clients.view_phone") ? a : { ...a, clientPhone: null }));
   }),
 ];

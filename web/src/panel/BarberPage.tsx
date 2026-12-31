@@ -4,7 +4,7 @@ import { can } from "./permissions";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { errorText } from "./AuthPages";
-import { DataTab, HoursTab, TimeOffTab } from "./BarberTabs";
+import { DayOff, DataTab, HoursTab, TimeOffTab } from "./BarberTabs";
 import { useBarbers } from "./hooks";
 import { PageBody, PanelFrame } from "./PanelFrame";
 import { Avatar, Badge, Empty, FormError, Segmented, Skeleton } from "./ui";
@@ -67,7 +67,10 @@ export function BarberPage() {
 
             {barbers.error && <FormError message={errorText(barbers.error)} />}
             {barbers.data && !barber && <Empty title="Ese barbero no existe">Puede que lo hayan renombrado o que el enlace esté mal.</Empty>}
-            {!canEdit && barber && <p className="text-sm text-muted">No tienes permiso para cambiar esto. Pídeselo al dueño.</p>}
+            {barber?.active && (canEdit || can(shop, "barbers.day_off")) && (
+              <DayOff key={`day-off-${barber.id}`} slug={slug} barber={barber} />
+            )}
+            {!canEdit && barber && <p className="text-sm text-muted">Para cambiar el horario, otras ausencias o los datos, pídele permiso al dueño.</p>}
             {/* key: si cambia el barbero, los formularios empiezan de cero con sus datos. */}
             {barber && tab === "horario" && <HoursTab key={barber.id} slug={slug} barber={barber} canEdit={canEdit} />}
             {barber && tab === "ausencias" && <TimeOffTab key={barber.id} slug={slug} barber={barber} canEdit={canEdit} />}

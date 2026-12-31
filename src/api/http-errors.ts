@@ -20,6 +20,8 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
       return 404;
     case "INVALID_INPUT":
       return 400;
+    case "DISCOUNT_CAP":
+    case "VOID_OLD":
     case "FORBIDDEN":
       return 403;
     case "INVALID_DISCOUNT":
