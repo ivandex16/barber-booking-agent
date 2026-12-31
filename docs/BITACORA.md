@@ -1836,7 +1836,7 @@ Hecha por Codex y revisada por Claude. Tercera parte del rediseño del panel ([`
 ### Revisión (parte 3 de R9)
 
 - **Sin hallazgos de seguridad.** No hay cambios en la API. El interruptor, el menú y las plantillas solo salen con el permiso `promotions.manage`, y el resumen con `promotions.results`, igual que antes.
-- **Bajo (para la parte 4):** el interruptor de cada tarjeta se anuncia solo como «Activa» o «Pausada», sin el nombre de la promoción. Con varias tarjetas, un lector de pantalla oye varios interruptores iguales. Se corrige junto con la parte 4, poniendo el nombre en la etiqueta.
+- **Bajo (para la parte 4):** el interruptor de cada tarjeta se anuncia solo como «Activa» o «Pausada», sin el nombre de la promoción. Con varias tarjetas, un lector de pantalla oye varios interruptores iguales. Se corrige junto con la parte 4, poniendo el nombre en la etiqueta. *(Resuelto en la parte 2: el interruptor dice «Promoción nombre».)*
 - **Pruebas inestables (ya conocidas):** en la primera corrida de Claude fallaron por tiempo una prueba de WhatsApp (`whatsapp.shops`) y una de horarios (`schedules`) mientras el navegador de prueba cargaba el equipo. Pasan solas (24/24), y el cambio no toca el servidor ni esas pruebas.
 
 ## 2026-12-31 · Campana de avisos junto al título, como en Stitch (rama `fix/campana-arriba`)
@@ -1856,3 +1856,25 @@ Hecha por Codex y revisada por Claude. El dueño notó que la campana no estaba 
 
 - **Sin hallazgos de seguridad.** No hay cambios en la API ni en los permisos. La vista del barbero sale antes de crear el contexto, así que no puede mostrar la campana.
 - **Pendiente conocido:** en Ajustes, con simulaciones, falla una consulta de WhatsApp que las simulaciones no cubren. Ya pasaba antes y no viene de este cambio.
+
+## 2026-12-31 · Equipo rediseñado y botón flotante en el celular (R9, parte 2, rama `feat/r9-equipo`)
+
+Hecha por Codex y revisada por Claude. Solo web: sin cambios en la API ni migración.
+
+- **Lista de Equipo en una sola tarjeta:** una fila por persona. El dueño sin acciones; administradores con etiquetas por grupo de permisos («Agenda y caja», «Clientes», «Configuración (parcial)»), tope de descuento y verificación en dos pasos; barberos con su foto y «Ficha: nombre». Las acciones van en un menú «…» que dice a quién afecta («Acciones de Ana»).
+- **Invitaciones pendientes en la misma lista:** «Pendiente · vence el 02/01/2027» y «Revocar», con etiqueta accesible «Revocar invitación de Luis».
+- **Aviso «N barberos sin acceso · Invitar»:** cuenta las fichas activas sin cuenta ni invitación pendiente. «Invitar» abre «Agregar persona» con Barbero ya elegido. La regla vive en `web/src/panel/teamRules.ts` (`freeBarbers`), la usan el aviso y el selector de ficha, y tiene 5 pruebas en `tests/team-rules.test.ts`.
+- **Agregar persona:** el rol va primero (Administrador / Barbero). El administrador ve «Permisos recomendados» con un resumen y «Personalizar» para abrir la lista. El barbero ve solo fichas libres y la nota de que solo verá su agenda.
+- **Enlace creado:** tarjeta con el nombre, el rol y el vencimiento, y un recuadro que avisa que el enlace solo se muestra una vez.
+- **«Marcar que un barbero faltó hoy»** se agrupa con «Agenda y caja» en la web.
+- **Botón flotante (pedido por el dueño):** en el celular, el botón principal de Equipo, Agenda, Inicio, Clientes, Barberos, Servicios y Promociones es un botón redondo de 56 px abajo a la derecha, encima de las pestañas. El del título se oculta en el celular, así que hay un solo botón de agregar. En computador no cambia. Es un solo componente (`Fab` en `ui.tsx`), sale solo con el mismo permiso que el botón del título y deja espacio al final para que la última fila no quede tapada. Reemplaza el botón flotante que ya tenía Agenda.
+- **Promociones:** el interruptor y los botones Reactivar, Apagar y Cancelar dicen el nombre de la promoción. Cierra el detalle menor de la parte 3.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz (el compilador de la raíz no carga React ni TSX), y en `web/` el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios. En la base de Claude (`revision_r9p2_test`) pasaron 783 de 784 pruebas en 57 suites; la de promociones falló por tiempo al prepararse y pasó sola junto con las de `teamRules` (46/46).
+- Claude revisó en el navegador a 360 px: Equipo con el aviso, la hoja de agregar (tapa el botón flotante), la última fila sin quedar tapada al bajar del todo, y un solo botón de agregar en las siete páginas. A 1280 px: sin botón flotante, un botón en el título y la campana en cada página.
+
+### Revisión (parte 2 de R9)
+
+- **Sin hallazgos de seguridad.** No hay cambios en la API ni en los permisos. Equipo solo lo ve el dueño, y el botón flotante de cada página usa el mismo permiso que el botón del título.
+- **Corregido en la revisión:** la regla de fichas libres estaba dentro de `TeamPage.tsx` y se había probado con un script suelto; pasó a `teamRules.ts` con pruebas que quedan en el repositorio. Al botón flotante le faltaba el contorno de foco con teclado; ahora usa el mismo de `Button`.
+- **Contraste en clásico (no aplica):** Codex vio poco contraste al forzar «clásico» en toda la página, porque `.panel` fija los colores de oro. El panel siempre usa oro, y la vista previa de temas en Ajustes trae su propio color de texto, así que ningún usuario lo ve.
+- **No se encontraron pantallas de Equipo en `design/stitch/`.** Se siguió el plan, que se escribió mirando Stitch en línea.

@@ -14,7 +14,7 @@ import { useAgenda } from "./hooks";
 import { absencesOn, dayStats, noShowsBetween, weekCounts, workingWindows } from "./metrics";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Avatar, Button, Card, Empty, FormError, Skeleton } from "./ui";
+import { Avatar, Button, Fab, Card, Empty, FormError, Skeleton } from "./ui";
 
 const mondayOf = (date: string) => addDays(date, -((weekdayOf(date) + 6) % 7));
 
@@ -105,7 +105,7 @@ export function InicioPage() {
               eyebrow={`${longDateLabel(today)} · Hora Bogotá`}
               title="Inicio"
               actions={can(shop, "appointments.create") &&
-                <Button onClick={() => setCreating(true)} disabled={!data}>
+                <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setCreating(true)} disabled={!data}>
                   <Plus className="size-4" aria-hidden="true" />
                   Nueva cita
                 </Button>
@@ -289,6 +289,7 @@ export function InicioPage() {
                 }}
               />
             )}
+            {can(shop, "appointments.create") && <Fab label="Nueva cita" onClick={() => setCreating(true)} disabled={!data} />}
           </PageBody>
         );
       }}

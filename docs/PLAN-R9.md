@@ -53,6 +53,16 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
 
 **Agregado por el dueño · 31 dic 2026.** En el celular, el botón principal de cada página (por ejemplo, «Agregar persona» o «Nueva cita») pasa a un botón flotante redondo, abajo a la derecha y encima de las pestañas, para no tener que volver arriba en listas largas. Se hace junto con Equipo, con un solo componente en `ui.tsx`. En computador no cambia.
 
+#### Avance de Codex
+
+- Reuní cuentas e invitaciones en una tarjeta, con foto, permisos por grupo, tope, verificación y acciones por persona. El aviso y el selector usan la misma función de fichas libres. El rol se elige primero y el administrador puede personalizar permisos. «Faltó hoy» se agrupa con Agenda y caja solo en la web.
+- Añadí el botón flotante en Equipo, Agenda, Inicio (también tiene «Nueva cita»), Clientes, Barberos, Servicios y Promociones. Conservé los botones de escritorio y los permisos. Los controles de promoción incluyen el nombre.
+- Pasaron 779 pruebas en 56 suites en `r9_equipo_test`, los tipos y las compilaciones de raíz y web. La raíz no incluye React ni TSX de la web. Vite advierte que el paquete principal supera 500 kB. Tras la revisión, extraje `freeBarbers` a `web/src/panel/teamRules.ts` y añadí a `Fab` el foco visible de `Button`. Pasaron los cinco casos de `tests/team-rules.test.ts` (ficha inactiva, con cuenta, con invitación, libre y cuentas sin ficha). Queda repetir la suite completa a cargo de Claude.
+- Con Playwright comprobé el recuento al invitar y revocar (2, 1, 0 y 1), el grupo de «Faltó hoy», el botón de 56 px, el espacio al final y la ausencia del botón sin permisos en Barberos, Servicios y Promociones. Guardé 42 capturas a 360 y 1280 px en `.playwright-mcp/r9p2/`, con una URL de ejemplo en lugar del enlace generado.
+- No encontré pantallas de Equipo en `design/stitch/`. El panel fija oro. Al forzar clásico en el navegador, la regla global `.panel` de `index.css` mantiene oscuro el texto sobre el acento rojo y reduce el contraste. Queda para revisión de Claude, fuera de los archivos asignados.
+
+**Revisión de Claude · 31 dic 2026.** Aprobada con dos correcciones que hizo Codex: la regla de fichas libres pasó a `teamRules.ts` con 5 pruebas, y el botón flotante tiene foco visible con teclado. 783 de 784 pruebas en 57 suites en `revision_r9p2_test` (promociones falló por tiempo y pasó sola); tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; revisión propia en el navegador a 360 y 1280 px. El aviso de contraste en clásico no aplica porque el panel siempre usa oro. Sin migración.
+
 ### Promociones: lista y plantillas
 
 - **Sin pestañas por estado.** Todas las promociones en una sola lista, cada una con su etiqueta de estado (Activa en verde, Pausada en gris, Apagada).
@@ -91,7 +101,7 @@ La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `cha
 - Los textos de servicios usan los que se aprobaron en el PR #119.
 - Las fechas y horas usan los selectores que ya tiene el panel, no texto libre.
 
-- Pendiente de la parte 3: el interruptor de cada tarjeta debe anunciar el nombre de la promoción (hoy dice solo «Activa» o «Pausada»).
+- Resuelto en la parte 2: el interruptor de cada tarjeta ya anuncia el nombre de la promoción.
 
 ## Lo que Stitch muestra y no se hace en R9
 

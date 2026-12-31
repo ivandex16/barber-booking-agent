@@ -11,7 +11,7 @@ import { errorText } from "./AuthPages";
 import { useBarbers, useServices } from "./hooks";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { ServiceSheet } from "./ServiceSheet";
-import { Badge, Button, Empty, FormError, Skeleton } from "./ui";
+import { Badge, Button, Fab, Empty, FormError, Skeleton } from "./ui";
 
 export function ServicesPage() {
   const { slug } = useParams({ from: "/panel/$slug/servicios" });
@@ -33,7 +33,7 @@ export function ServicesPage() {
               title="Servicios"
               actions={
                 canEdit && (
-                  <Button onClick={() => setEditing("new")} disabled={!services.data || !barbers.data}>
+                  <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setEditing("new")} disabled={!services.data || !barbers.data}>
                     <Plus className="size-4" aria-hidden="true" />
                     Nuevo servicio
                   </Button>
@@ -107,6 +107,7 @@ export function ServicesPage() {
                 onClose={() => setEditing(undefined)}
               />
             )}
+            {canEdit && <Fab label="Nuevo servicio" onClick={() => setEditing("new")} disabled={!services.data || !barbers.data} />}
           </PageBody>
         );
       }}

@@ -9,7 +9,7 @@ import { errorText } from "./AuthPages";
 import { ClientSheet } from "./ClientSheet";
 import { useClientSearch } from "./hooks";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Avatar, Badge, Button, Card, Empty, Field, FormError, Skeleton } from "./ui";
+import { Avatar, Badge, Button, Fab, Card, Empty, Field, FormError, Skeleton } from "./ui";
 
 function ClientRow({ slug, client }: { slug: string; client: ClientSearchResponse[number] }) {
   const last = client.lastVisit;
@@ -56,7 +56,7 @@ function ClientList({ slug }: { slug: string }) {
   return (
     <PageBody>
       <PageHeader eyebrow="Fichas" title="Clientes" actions={
-        <Button onClick={() => setCreating(true)}>
+        <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setCreating(true)}>
           <UserPlus className="size-4" aria-hidden="true" /> Nuevo cliente
         </Button>
       } />
@@ -96,6 +96,7 @@ function ClientList({ slug }: { slug: string }) {
           )
         )}
       </div>
+      <Fab label="Nuevo cliente" onClick={() => setCreating(true)} />
     </PageBody>
   );
 }

@@ -10,7 +10,7 @@ import { useBarbers } from "./hooks";
 import { NewBarberSheet } from "./NewBarberSheet";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { summarizeWeek, timeOffLabel } from "./schedule";
-import { Avatar, Badge, Button, Empty, FormError, Skeleton } from "./ui";
+import { Avatar, Badge, Button, Fab, Empty, FormError, Skeleton } from "./ui";
 
 export function BarbersPage() {
   const { slug } = useParams({ from: "/panel/$slug/barberos" });
@@ -30,7 +30,7 @@ export function BarbersPage() {
               title="Barberos"
               actions={
                 canEdit && (
-                  <Button onClick={() => setCreating(true)} disabled={!barbers.data}>
+                  <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setCreating(true)} disabled={!barbers.data}>
                     <Plus className="size-4" aria-hidden="true" />
                     Agregar barbero
                   </Button>
@@ -96,6 +96,7 @@ export function BarbersPage() {
                 }}
               />
             )}
+            {canEdit && <Fab label="Agregar barbero" onClick={() => setCreating(true)} disabled={!barbers.data} />}
           </PageBody>
         );
       }}

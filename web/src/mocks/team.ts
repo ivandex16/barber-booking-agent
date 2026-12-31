@@ -14,19 +14,19 @@ const done = () => new HttpResponse(null, { status: 204 });
 const staff = { role: "staff" as const, permissions: STAFF_PERMISSIONS, discountCapPct: STAFF_CAP };
 const barber = { role: "barber" as const, permissions: [], discountCapPct: null };
 const members: TeamMember[] = [
-  { ...barber, id: crypto.randomUUID(), name: "Andrés", barberId: "andres", barberName: "Andrés", email: "andres@example.invalid", mfaEnabled: false },
   { id: "00000000-0000-4000-8000-000000000001", name: "Dueño de prueba", email: "dueno@example.invalid",
     role: "owner", permissions: ALL_PERMISSIONS, discountCapPct: null, mfaEnabled: false },
-  { ...staff, id: crypto.randomUUID(), name: "Ana", email: "ana@example.invalid", mfaEnabled: true },
+  { ...staff, permissions: [...STAFF_PERMISSIONS, "charges.void", "promotions.results"], id: crypto.randomUUID(), name: "Ana", email: "ana@example.invalid", mfaEnabled: true },
+  { ...barber, id: crypto.randomUUID(), name: "Andrés", barberId: "andres", barberName: "Andrés", email: "andres@example.invalid", mfaEnabled: false },
 ];
 const expires = () => new Date(Date.now() + 48 * 3600000).toISOString();
 export const MOCK_INVITATIONS = { barber: "invitacion-barbero", valid: "invitacion-valida", expired: "invitacion-vencida", mfa: "invitacion-mfa" };
 const links = new Map<string, PendingInvitation>([
-  [MOCK_INVITATIONS.barber, { ...barber, id: crypto.randomUUID(), name: "Carlos", barberId: "carlos", email: "carlos@example.invalid", expiresAt: expires() }],
   [MOCK_INVITATIONS.valid, { ...staff, id: crypto.randomUUID(), name: "Luis", email: "luis@example.invalid", expiresAt: expires() }],
   [MOCK_INVITATIONS.expired, { ...staff, id: crypto.randomUUID(), name: "Eva", email: "eva@example.invalid", expiresAt: new Date(0).toISOString() }],
 ]);
-// Caso aislado de cuenta existente, sin añadir pendientes a la lista inicial.
+// Casos de prueba que solo aparecen al abrir el enlace correspondiente.
+let barberInvite: PendingInvitation | undefined = { ...barber, id: crypto.randomUUID(), name: "Carlos", barberId: "carlos", email: "carlos@example.invalid", expiresAt: expires() };
 const mfaInvite = { ...staff, id: crypto.randomUUID(), name: "Eva", email: "mfa@example.invalid", expiresAt: expires() };
 const pending = (i: PendingInvitation) => Date.parse(i.expiresAt) > Date.now();
 
@@ -77,6 +77,11 @@ export const teamHandlers = [
     return done();
   }),
   http.get(publicLink, ({ params }) => {
+    if (params.token === MOCK_INVITATIONS.barber && barberInvite
+      && ![...members, ...[...links.values()].filter(pending)].some((m) => m.barberId === barberInvite?.barberId)) {
+      links.set(MOCK_INVITATIONS.barber, barberInvite);
+      barberInvite = undefined;
+    }
     if (params.token === MOCK_INVITATIONS.mfa && !links.has(MOCK_INVITATIONS.mfa) && !members.some((m) => m.email === mfaInvite.email)) {
       links.set(MOCK_INVITATIONS.mfa, mfaInvite);
     }

@@ -1710,3 +1710,19 @@ Lo que destrabó la decisión fue mostrar las dos versiones lado a lado y dejar 
 Para ponerla en todas las páginas sin repetir código se usó un **contexto de React**: `PanelFrame`, que ya sabía cuántos avisos hay y cómo abrir el panel, se lo pasa a un componente pequeño (`DesktopNoticeBell`). Así, cada encabezado solo pone `<DesktopNoticeBell />`, y no hace falta pasar datos por cada página.
 
 La idea para recordar: si la referencia de diseño dice dos cosas distintas, no adivines cuál vale. Muestra las dos, con capturas, y pregunta.
+
+## 89. El botón que te sigue
+
+Hecha por Codex y revisada por Claude.
+
+En el celular, el botón «Agregar persona» estaba arriba, junto al título. Con una lista larga, quien bajaba hasta el final tenía que volver a subir para agregar a alguien. El dueño lo notó y pidió un **botón flotante**: un círculo con un «+» abajo a la derecha, encima de las pestañas, que siempre está a mano.
+
+Tres detalles hacen que funcione bien:
+
+- **Uno solo.** En el celular se oculta el botón del título; si no, habría dos botones que hacen lo mismo. En computador no cambia nada, porque ahí el título casi siempre está a la vista.
+- **No tapa nada.** El botón está fijo encima del contenido, así que al final de la lista se deja un espacio de su mismo alto. Así la última fila se puede subir por encima del botón.
+- **Dice qué hace.** Como solo muestra un «+», lleva una etiqueta para lectores de pantalla con la acción completa («Agregar persona», «Nueva cita»), y un contorno visible cuando se llega a él con el teclado.
+
+Es un solo componente (`Fab`) que usan siete páginas, y cada una lo muestra solo si la persona tiene permiso para esa acción.
+
+Otra lección de esta parte: una regla que se prueba con un script que luego se borra no queda protegida. Por eso la regla de «barberos sin acceso» se sacó a un archivo propio (`teamRules.ts`) con pruebas que corren cada vez.

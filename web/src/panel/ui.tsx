@@ -1,7 +1,7 @@
 // Piezas visuales del panel. Diseño: Stitch (design/stitch, sistema "FILO BARBER CLUB"):
 // fondo casi negro, superficies cálidas, dorado solo para acciones y selección, Anton solo en títulos y cifras.
 
-import { Check, Ellipsis, MessageCircle, Phone, Scissors, X } from "lucide-react";
+import { Check, Ellipsis, MessageCircle, Phone, Plus, Scissors, X } from "lucide-react";
 import { useId, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 /** El icono sigue el tamaño de la hora, incluso en las tarjetas de diez minutos. */
@@ -138,6 +138,18 @@ export function Button({
       {loading && <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
       {loading && loadingText ? loadingText : children}
     </button>
+  );
+}
+
+/** Al final de PageBody, reserva espacio para que se pueda desplazar la última fila sobre el botón. */
+export function Fab({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden">
+      <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
+        className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-35 grid size-14 cursor-pointer place-items-center rounded-full bg-accent text-on-accent shadow-[var(--panel-shadow)] hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 lg:hidden">
+        <Plus aria-hidden="true" className="size-6" />
+      </button>
+    </div>
   );
 }
 
