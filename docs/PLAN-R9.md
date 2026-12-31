@@ -29,6 +29,8 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
 
 **Revisión de Claude · 31 dic 2026.** Aprobada sin correcciones. Incluye las tarjetas flotantes de avisos nuevos, que el dueño pidió al aprobar la parte. 775 pruebas en 56 suites en una sola corrida en `revision_r9p1_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px en oro y clásico. Dos detalles menores aceptados (en la bitácora). Sin migración.
 
+**Ajuste pedido por el dueño · 31 dic 2026.** Las tarjetas flotantes pasan abajo a la derecha en computador y arriba en celular, en una sola columna con los demás mensajes; como mucho 2 por tanda (el más nuevo y «Y N avisos más»), y duran 6 s. Rama `fix/avisos-derecha`, hecha por Codex. Revisión de Claude: aprobada sin correcciones, 775 pruebas en 56 suites en `revision_avisos_der_test` y capturas revisadas a 360 y 1280 px.
+
 ### Equipo
 
 - **Lista más compacta:** una fila por persona. El dueño sin acciones. Administradores con etiquetas de los grupos de permisos que tienen («Agenda y caja», «Clientes», «Configuración (parcial)») y un menú «…» con «Cambiar permisos» y «Quitar acceso». Barberos con su foto y «Ficha: nombre».

@@ -46,8 +46,7 @@ export function dismissToast(id: number) {
 
 export const toast = {
   notices(cards: ToastInput[]) {
-    const batch = cards.map((card): Toast => ({ ...card, id: nextId++, tone: "info", duration: 8000 }));
-    notices = [...batch, ...notices].slice(0, 3);
+    notices = cards.map((card): Toast => ({ ...card, id: nextId++, tone: "info", duration: 6000 }));
     emit();
   },
   clearNotices() {
@@ -117,7 +116,7 @@ function ToastCard({ t }: { t: Toast }) {
       <Icon className={`mt-0.5 size-5 shrink-0 ${style.icon}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{t.title}</p>
-        {t.description && <p className={`mt-0.5 text-muted ${t.onOpen ? "line-clamp-2 text-sm wrap-anywhere" : "text-xs"}`}>{t.description}</p>}
+        {t.description && <p className={`mt-0.5 text-muted ${t.onOpen ? "line-clamp-1 text-sm wrap-anywhere lg:line-clamp-2" : "text-xs"}`}>{t.description}</p>}
       </div>
       <button
         type="button"
@@ -141,19 +140,11 @@ function ToastCard({ t }: { t: Toast }) {
 export function Toaster() {
   const list = useSyncExternalStore(subscribe, () => toasts, () => toasts);
   const cards = useSyncExternalStore(subscribe, () => notices, () => notices);
-  // En celulares bajos, si coinciden ambos grupos, cada uno puede desplazarse sin tapar al otro.
-  const shared = list.length && cards.length ? "max-lg:max-h-[calc((100dvh-6rem-env(safe-area-inset-bottom))/2)] max-lg:overflow-y-auto" : "";
   return (
-    <>
-      <div aria-live="polite"
-        className={`pointer-events-none fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 lg:inset-x-auto lg:top-auto lg:right-5 lg:bottom-5 lg:w-[min(380px,calc(100vw-42rem))] ${shared}`}>
-        {list.map((t) => <ToastCard key={t.id} t={t} />)}
-      </div>
-      {/* Menú de 248 px en escritorio y pestañas de 4 rem en celular. */}
-      <div aria-live="polite"
-        className={`pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[60] flex flex-col gap-2 lg:right-auto lg:bottom-5 lg:left-[calc(248px+var(--space-5))] lg:w-[380px] ${shared}`}>
-        {cards.map((t) => <ToastCard key={t.id} t={t} />)}
-      </div>
-    </>
+    <div aria-live="polite"
+      className="pointer-events-none fixed inset-x-3 top-16 z-[60] flex flex-col gap-2 lg:inset-x-auto lg:top-auto lg:right-5 lg:bottom-5 lg:w-[360px]">
+      {cards.map((t) => <ToastCard key={t.id} t={t} />)}
+      {list.map((t) => <ToastCard key={t.id} t={t} />)}
+    </div>
   );
 }

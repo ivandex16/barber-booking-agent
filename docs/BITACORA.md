@@ -1799,3 +1799,17 @@ Hecha por Codex y revisada por Claude. Primera parte del rediseño del panel con
 - **Sin hallazgos de seguridad.** No hay cambios en la API; las tarjetas muestran el mismo texto que la lista, sin datos del cliente, y llevan a destinos que ya respetan los permisos.
 - **Bajo (aceptado):** al pasar de una sección del panel a otra, las tarjetas flotantes que estaban a la vista se cierran, porque el marco del panel se vuelve a montar. Los avisos siguen en la campana.
 - **Bajo (aceptado):** en tablets (de 640 a 1023 px) los mensajes de siempre, como «Horario guardado», pasan a salir arriba, como en el celular, para no chocar con las tarjetas de avisos encima de las pestañas.
+
+## 2026-12-31 · Tarjetas de avisos a la derecha y más compactas (rama `fix/avisos-derecha`)
+
+Hecha por Codex y revisada por Claude. Lo pidió el dueño: las tarjetas de avisos nuevos salían abajo a la izquierda y tapaban otras partes del panel. Solo web: sin cambios en la API ni migración.
+
+- **Una sola columna de mensajes** en `Toaster` (`web/src/toast.tsx`). En computador va abajo a la derecha, con 360 px de ancho, y los avisos quedan encima de los mensajes de siempre («Horario guardado»). En celular y tablet va arriba, debajo de la barra superior. Se quitó el segundo grupo junto al menú y la regla que repartía la altura entre los dos.
+- **Como mucho 2 tarjetas por tanda.** Con un aviso nuevo sale una tarjeta; con varios, la del más nuevo y «Y N avisos más», que abre la lista (`NoticeSheet.tsx`). Una tanda nueva reemplaza a la anterior en vez de sumarse.
+- Se cierran solas a los **6 s** (antes 8 s). El texto ocupa una línea en celular y dos en computador.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **775 pruebas en 56 suites en una sola corrida** en la base de Claude (`revision_avisos_der_test`). El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios. Claude revisó las 12 capturas de `.playwright-mcp/avisos-derecha/` a 360 y 1280 px en oro y clásico: un aviso, varios, y un aviso junto a un mensaje normal.
+
+### Revisión (tarjetas a la derecha)
+
+- **Sin hallazgos de seguridad.** Solo cambia dónde y cuántas tarjetas se muestran; el contenido y los destinos son los mismos.
+- Sigue aceptado el detalle de la parte 1: al cambiar de sección del panel, las tarjetas a la vista se cierran. Los avisos siguen en la campana.

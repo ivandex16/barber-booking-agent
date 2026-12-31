@@ -64,14 +64,17 @@ export function useNoticeToasts(shop: PanelShop | undefined, ownerId: string | u
     if (!key || !data || (!history && !isFetchedAfterMount)) return;
     const { fresh, history: next } = newNotices(history, key, data.notifications);
     history = next;
-    if (listOpen || !fresh.length) return;
+    const newest = fresh[0];
+    if (listOpen || !newest) return;
 
-    const cards: ToastInput[] = fresh.slice(0, fresh.length > 3 ? 2 : 3).map((n) => ({
-      title: noticeTitle(n.kind), description: n.text, icon: icons[n.kind],
-      danger: n.kind === "charge.void", onOpen: () => open(n),
-    }));
-    if (fresh.length > 3) {
-      cards.push({ title: `Y ${fresh.length - 2} avisos más`, icon: Bell, onOpen: () => setOpen(true) });
+    const cards: ToastInput[] = [{
+      title: noticeTitle(newest.kind), description: newest.text, icon: icons[newest.kind],
+      danger: newest.kind === "charge.void", onOpen: () => open(newest),
+    }];
+    const remaining = fresh.length - 1;
+    if (remaining > 0) {
+      const title = remaining === 1 ? "Y 1 aviso más" : `Y ${remaining} avisos más`;
+      cards.push({ title, icon: Bell, onOpen: () => setOpen(true) });
     }
     toast.notices(cards);
   }, [key, data, isFetchedAfterMount, listOpen, open, setOpen]);
