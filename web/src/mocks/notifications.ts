@@ -6,11 +6,13 @@ import { currentAccount, mockShopAccess } from "./mfa";
 
 const path = "/api/panel/api/shops/:slug/notifications";
 type Notices = NotificationsResponse["notifications"];
+// Cuentas de prueba: vacia, muchos, nuevo o varios @example.invalid.
+const queried = new WeakMap<Notices, number>();
 const inboxes = new Map<string, Notices>();
 
 function inbox(slug: unknown) {
   const shop = mockShopAccess(slug);
-  if (!shop || shop.role === "barber") return [];
+  if (!shop || shop.role === "barber" || currentAccount() === "vacia@example.invalid") return [];
   const key = currentAccount() + ":" + shop.id;
   const existing = inboxes.get(key);
   if (existing) return existing;
@@ -26,19 +28,18 @@ function inbox(slug: unknown) {
       { kind: "charge.void", appointmentId: "A006", text: "Ana anuló un cobro de $21.250 (Corte, 29 dic)." },
       { kind: "barber.day_off", barberId: "andres", text: "Ana marcó que Andrés faltó hoy. 5 citas quedaron dentro de la ausencia." },
     );
-  } else {
-    samples.push(
-      { kind: "promotions.enabled", text: "Se encendió «Usar promociones»." },
-      { kind: "promotions.disabled", text: "Se apagó «Usar promociones»." },
-    );
   }
+  samples.push(
+    { kind: "promotions.enabled", text: "Se encendió «Usar promociones»." },
+    { kind: "promotions.disabled", text: "Se apagó «Usar promociones»." },
+  );
   if (shop.permissions.includes("appointments.no_show")) {
     samples.unshift({ kind: "no_show.report", appointmentId: "A005", text: "Andrés avisa que un cliente no vino (9:30 a. m.)." });
   }
   const notices = samples.map((sample, index) => ({
     ...sample, id: crypto.randomUUID(), createdAt: new Date(Date.now() - (index + 1) * 3600000).toISOString(),
     appointmentDate: mockAppointments.find((a) => a.id === sample.appointmentId)?.start.slice(0, 10),
-    readAt: index < 3 ? null : new Date().toISOString(),
+    readAt: index < 3 || currentAccount() === "muchos@example.invalid" ? null : new Date().toISOString(),
   }));
   inboxes.set(key, notices);
   return notices;
@@ -49,6 +50,14 @@ const unread = (items: Notices) => items.filter((item) => !item.readAt).length;
 export const notificationHandlers = [
   http.get(path, ({ params }) => {
     const notifications = inbox(params.slug);
+    const count = currentAccount() === "nuevo@example.invalid" ? 1 : currentAccount() === "varios@example.invalid" ? 5 : 0;
+    const requests = (queried.get(notifications) ?? 0) + 1;
+    queried.set(notifications, requests);
+    if (count && requests === 2) {
+      notifications.unshift(...notifications.slice(0, count).map((n) => ({
+        ...n, id: crypto.randomUUID(), createdAt: new Date().toISOString(), readAt: null,
+      })));
+    }
     return HttpResponse.json({ unread: unread(notifications), notifications });
   }),
   http.post(path + "/read", async ({ params, request }) => {

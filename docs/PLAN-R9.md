@@ -18,6 +18,17 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
 - Vacío con icono `BellOff` y la frase «Cuando tu equipo registre novedades, aparecerán aquí.».
 - En computador ya se abre como panel lateral de 460 px, como en Stitch.
 
+#### Avance de Codex
+
+- Implementé las tarjetas con los diez títulos, el contador, el estado vacío y los avisos flotantes en el mismo `Toaster`. Los identificadores vistos se conservan en memoria por cuenta y barbería. La primera carga es silenciosa.
+- Contraste del número sobre `danger` con `--on-danger: var(--bg)` en cada tema. Mafia 5,98:1, oro 7,05:1, menta 6,42:1, eléctrico 6,29:1 y clásico 4,71:1.
+- Simulaciones con cuentas de `@example.invalid`. Usar `dueno` para la lista con 3 sin leer, `vacia` para el estado vacío, `muchos` para 9+ y `nuevo` o `varios` para recibir uno o cinco avisos en la segunda consulta.
+- Guardé 24 capturas en `.playwright-mcp/r9p1/` a 360 y 1280 px en oro y clásico. El panel fija oro, así que apliqué clásico en el navegador de prueba. Comprobé la apertura de la agenda y de la lista, marcar todo como leído, la pausa con foco y mouse, el cierre automático, el movimiento reducido y que los avisos no se repitan al cerrar la lista. A 360 × 480 px verifiqué que los dos grupos de mensajes no se superponen.
+- Pasaron TypeScript en la raíz (sin TSX de la web ni React en `--listFiles`), `typecheck` y `build` en la web. Vite advierte que el paquete principal supera 500 kB. En la primera ejecución local fallaron tres pruebas de otras áreas. Pasaron al repetir sus suites junto con la de avisos (40/40) y al repetir todo en `r9_avisos_test` (775/775, 56 suites).
+- Pendiente la revisión de Claude. Sin cambios en la API ni en Neon.
+
+**Revisión de Claude · 31 dic 2026.** Aprobada sin correcciones. Incluye las tarjetas flotantes de avisos nuevos, que el dueño pidió al aprobar la parte. 775 pruebas en 56 suites en una sola corrida en `revision_r9p1_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px en oro y clásico. Dos detalles menores aceptados (en la bitácora). Sin migración.
+
 ### Equipo
 
 - **Lista más compacta:** una fila por persona. El dueño sin acciones. Administradores con etiquetas de los grupos de permisos que tienen («Agenda y caja», «Clientes», «Configuración (parcial)») y un menú «…» con «Cambiar permisos» y «Quitar acceso». Barberos con su foto y «Ficha: nombre».

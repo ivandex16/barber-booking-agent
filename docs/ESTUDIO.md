@@ -1653,3 +1653,20 @@ Había dos maneras:
 Se eligió la función. Dos cuidados que siempre lleva una función así: fijar el `search_path`, para que nadie la engañe con una tabla falsa del mismo nombre, y quitarle el permiso a `PUBLIC`, para que solo la use quien debe.
 
 La idea para recordar: cuando algo necesita una excepción, se le da una puerta pequeña con la regla adentro, no la llave de toda la casa.
+
+## 85. Recordar lo que ya viste para avisar solo lo nuevo
+
+Hecha por Codex y revisada por Claude.
+
+El panel pregunta por los avisos cada minuto. Mostrar una tarjeta flotante «cuando llega un aviso» parece fácil, pero la respuesta de la API siempre trae la lista completa, no «lo que cambió». Hay que darse cuenta de qué es nuevo.
+
+La solución es recordar los avisos que la pestaña ya vio:
+
+- **La primera vez solo se anota todo**, sin mostrar nada. Si no, al entrar te saltarían diez tarjetas de avisos viejos.
+- **En cada consulta siguiente**, lo que no estaba anotado y sigue sin leer es nuevo. Sale como tarjeta y se anota.
+- **Al cambiar de barbería se empieza de cero**, porque los avisos de otra barbería no son «nuevos», solo distintos.
+- **Con la lista abierta también se anota**, pero sin tarjetas: ya los estás viendo.
+
+Esa regla quedó en una función pura, `newNotices()`, que recibe lo anotado y la lista y devuelve los nuevos y lo anotado actualizado. Al no depender de la pantalla, se prueba con datos sueltos: primera carga, uno nuevo, varios, ya leídos y cambio de barbería.
+
+La idea para recordar: cuando una fuente te da «todo» y tú quieres «lo nuevo», guarda qué ya viste y compara; y deja esa comparación fuera de la pantalla, donde se puede probar.

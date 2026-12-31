@@ -1775,3 +1775,27 @@ Hecha por Codex y revisada por Claude. Cierra la decisión D7 de R8: la lista mu
 - **Sin hallazgos altos ni medios.**
 - Claude comprobó en su base: `api_user` y `app_user` siguen sin poder borrar en `notifications` y `notification_recipients`; solo `api_user` ejecuta la función; la función es `SECURITY DEFINER`, con `search_path` fijo y sin permiso para `PUBLIC`.
 - **Bajo (aceptado):** la función borra avisos de todas las barberías a la vez. Es lo que debe hacer una limpieza por plazo, y el plazo mínimo está dentro de la función, así que quien la llame no puede adelantarlo.
+
+## 2026-12-31 · R9, parte 1: lista de avisos y tarjetas flotantes (rama `feat/r9-avisos`)
+
+Hecha por Codex y revisada por Claude. Primera parte del rediseño del panel con los diseños nuevos de Stitch ([`PLAN-R9.md`](./PLAN-R9.md)). Solo web: sin cambios en la API ni migración.
+
+- **Cada aviso es una tarjeta** con un título corto según su tipo («Cobro anulado», «Descuento puntual», «Cliente no vino», «Ausencia registrada», «Promoción activada»…) y debajo el texto de siempre. Los títulos salen de `noticeTitle()` en `web/src/panel/notifications.ts`, con un `Record` que obliga a cubrir los diez tipos.
+- Los no leídos llevan fondo elevado, borde de color a la izquierda y punto; los leídos van planos y en gris. La anulación de un cobro lleva el icono en rojo.
+- **Encabezado** con «N nuevos» y la fila «Más recientes arriba» junto a «Marcar todo como leído».
+- **Lista vacía** con icono: `Empty` de `ui.tsx` gana una propiedad `icon` opcional, sin crear otro componente.
+- **Contador rojo (D5):** token nuevo `--on-danger` en los cinco temas (`themes.css` e `index.css`). Contraste del número: mafia 5,98:1, oro 7,05:1, menta 6,42:1, eléctrico 6,29:1, clásico 4,71:1.
+- **Tarjetas flotantes de avisos nuevos** (las pidió el dueño al aprobar la parte):
+  - Salen cuando la consulta de cada 60 s, o la de volver a la pestaña, trae un aviso sin leer que la pestaña no había visto. La primera carga no muestra nada.
+  - La regla vive en `newNotices()`, una función pura con pruebas. Los avisos vistos se guardan en memoria por cuenta y barbería; al cambiar de barbería se empieza de cero. Nada va a `localStorage`.
+  - Como mucho 3 a la vez; con más, las 2 más nuevas y «Y N avisos más», que abre la lista. Se cierran solas a los 8 s y se pausan con el mouse o el foco.
+  - Abajo a la izquierda en computador (junto al menú lateral) y encima de las pestañas en celular. No salen con la lista abierta, ni al barbero.
+  - Reutilizan `web/src/toast.tsx`: un segundo grupo en el mismo `Toaster`, con icono, color y acción opcionales. Con «reducir movimiento» no hay animación.
+- **Simulaciones:** cuentas `dueno`, `vacia`, `muchos` (9+), `nuevo` y `varios` @example.invalid; las dos últimas reciben avisos en la segunda consulta.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **775 pruebas en 56 suites en una sola corrida** en la base de Claude (`revision_r9p1_test`), con 3 nuevas. El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). CRLF y `git diff --check` limpios. Claude revisó las capturas de lista, lista vacía, campana con 3 y 9+, y tarjetas flotantes, a 360 y 1280 px en oro y clásico.
+
+### Revisión (parte 1 de R9)
+
+- **Sin hallazgos de seguridad.** No hay cambios en la API; las tarjetas muestran el mismo texto que la lista, sin datos del cliente, y llevan a destinos que ya respetan los permisos.
+- **Bajo (aceptado):** al pasar de una sección del panel a otra, las tarjetas flotantes que estaban a la vista se cierran, porque el marco del panel se vuelve a montar. Los avisos siguen en la campana.
+- **Bajo (aceptado):** en tablets (de 640 a 1023 px) los mensajes de siempre, como «Horario guardado», pasan a salir arriba, como en el celular, para no chocar con las tarjetas de avisos encima de las pestañas.

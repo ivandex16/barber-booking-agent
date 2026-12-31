@@ -1,7 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { BadgePercent, Bell, CalendarOff, Percent, ReceiptText, UserRoundX } from "lucide-react";
+import { useCallback, useEffect } from "react";
+import { toast, type ToastInput } from "../toast";
+import { BadgePercent, Bell, BellOff, CalendarOff, Percent, ReceiptText, UserRoundX } from "lucide-react";
 import type { useNotifications } from "./hooks";
-import { badgeLabel, noticeTarget, noticeTime, type Notice } from "./notifications";
+import { badgeLabel, newNotices, noticeTarget, noticeTime, noticeTitle, type Notice, type NoticeHistory } from "./notifications";
 import type { PanelShop } from "./PanelFrame";
 import { Button, Empty, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
@@ -21,7 +23,7 @@ export function NoticeBell({ unread, onOpen }: { unread: number; onOpen: () => v
       className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] hover:bg-surface-raised">
       <Bell className="size-5" aria-hidden="true" />
       {label && (
-        <span className="absolute top-0 right-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-on-accent">
+        <span className="absolute top-0 right-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-bold text-on-danger">
           {label}
         </span>
       )}
@@ -29,49 +31,101 @@ export function NoticeBell({ unread, onOpen }: { unread: number; onOpen: () => v
   );
 }
 
+type Notices = ReturnType<typeof useNotifications>;
+
+function useOpenNotice(shop: PanelShop | undefined, notices: Notices, setOpen: (open: boolean) => void) {
+  const navigate = useNavigate();
+  const markRead = notices.read.mutate;
+  return useCallback((notice: Notice) => {
+    if (!shop) return;
+    if (!notice.readAt) markRead({ ids: [notice.id] });
+    const target = noticeTarget(notice, shop);
+    setOpen(!target);
+    if (target) void navigate(target);
+  }, [shop, markRead, navigate, setOpen]);
+}
+
+// PanelFrame se vuelve a montar al navegar entre secciones de la misma barbería.
+let history: NoticeHistory | undefined;
+
+export function useNoticeToasts(shop: PanelShop | undefined, ownerId: string | undefined, notices: Notices,
+  listOpen: boolean, setOpen: (open: boolean) => void) {
+  const open = useOpenNotice(shop, notices, setOpen);
+  const key = shop && shop.role !== "barber" ? ownerId + ":" + shop.id : undefined;
+  const { data, isFetchedAfterMount } = notices.inbox;
+  useEffect(() => {
+    if (history?.scope !== key) history = undefined;
+    return () => toast.clearNotices();
+  }, [key]);
+
+  useEffect(() => {
+    if (listOpen) toast.clearNotices();
+    // Al volver a una barbería puede quedar una respuesta vieja en caché.
+    if (!key || !data || (!history && !isFetchedAfterMount)) return;
+    const { fresh, history: next } = newNotices(history, key, data.notifications);
+    history = next;
+    if (listOpen || !fresh.length) return;
+
+    const cards: ToastInput[] = fresh.slice(0, fresh.length > 3 ? 2 : 3).map((n) => ({
+      title: noticeTitle(n.kind), description: n.text, icon: icons[n.kind],
+      danger: n.kind === "charge.void", onOpen: () => open(n),
+    }));
+    if (fresh.length > 3) {
+      cards.push({ title: `Y ${fresh.length - 2} avisos más`, icon: Bell, onOpen: () => setOpen(true) });
+    }
+    toast.notices(cards);
+  }, [key, data, isFetchedAfterMount, listOpen, open, setOpen]);
+}
+
 export function NoticeSheet({ shop, notices, onClose }: {
-  shop: PanelShop; notices: ReturnType<typeof useNotifications>; onClose: () => void;
+  shop: PanelShop; notices: Notices; onClose: () => void;
 }) {
   const { inbox, read } = notices;
-  const navigate = useNavigate();
+  const open = useOpenNotice(shop, notices, (show) => { if (!show) onClose(); });
   const now = useMinuteClock();
-  const open = (notice: Notice) => {
-    if (!notice.readAt) read.mutate({ ids: [notice.id] });
-    const target = noticeTarget(notice, shop);
-    if (target) {
-      onClose();
-      void navigate(target);
-    }
-  };
+  const unread = inbox.data?.unread ?? 0;
+  const subtitle = unread === 1 ? "1 nuevo" : unread > 0 ? `${unread} nuevos` : undefined;
 
   return (
-    <Sheet title="Avisos" onClose={onClose}>
+    <Sheet title="Avisos" subtitle={subtitle} onClose={onClose}>
       {inbox.isPending && <Skeleton className="h-36" />}
       {inbox.isError && (
         <Empty title="No pudimos cargar los avisos." action={
           <Button variant="ghost" onClick={() => void inbox.refetch()}>Reintentar</Button>
         } />
       )}
-      {inbox.isSuccess && (inbox.data.notifications.length === 0 ? <Empty title="No tienes avisos nuevos." /> : (
+      {inbox.isSuccess && (inbox.data.notifications.length === 0 ? (
+        <Empty icon={<BellOff />} title="No tienes avisos nuevos.">
+          Cuando tu equipo registre novedades, aparecerán aquí.
+        </Empty>
+      ) : (
         <>
-          {inbox.data.unread > 0 && (
-            <Button variant="ghost" loading={read.isPending} onClick={() => read.mutate({ all: true })}>
-              Marcar todo como leído
-            </Button>
-          )}
-          <ul className="divide-y divide-border overflow-clip rounded-[var(--radius-md)] border border-border">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted">Más recientes arriba</span>
+            {unread > 0 && (
+              <Button variant="quiet" className="px-1! text-xs! font-semibold text-text!" loading={read.isPending}
+                onClick={() => read.mutate({ all: true })}>
+                Marcar todo como leído
+              </Button>
+            )}
+          </div>
+          <ul className="flex flex-col gap-2.5">
             {inbox.data.notifications.map((notice) => {
               const Icon = icons[notice.kind];
+              const color = notice.kind === "charge.void" ? "text-danger" : notice.readAt ? "text-muted" : "text-accent";
               return (
                 <li key={notice.id}>
                   <button type="button" onClick={() => open(notice)} disabled={!!notice.readAt && !noticeTarget(notice, shop)}
-                    className={`flex w-full items-start gap-3 p-3 text-left text-sm enabled:cursor-pointer enabled:hover:bg-accent-soft focus-visible:-outline-offset-2 ${notice.readAt ? "" : "bg-surface-raised font-semibold"}`}>
-                    <Icon className={`mt-0.5 size-5 shrink-0 ${notice.readAt ? "text-muted" : "text-accent"}`} aria-hidden="true" />
+                    className={`flex w-full items-start gap-3 rounded-[var(--radius-md)] border border-border p-3 text-left text-sm enabled:cursor-pointer enabled:hover:bg-accent-soft focus-visible:-outline-offset-2 ${notice.readAt ? "bg-surface text-muted" : "border-l-4 border-l-accent bg-surface-raised"}`}>
+                    <Icon className={`mt-0.5 size-5 shrink-0 ${color}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1 wrap-anywhere">
+                      <span className="mb-1 flex items-center justify-between gap-2 font-bold text-text">
+                        {noticeTitle(notice.kind)}
+                        {!notice.readAt && <span className="size-2 shrink-0 rounded-full bg-accent"><span className="sr-only">Sin leer</span></span>}
+                      </span>
                       {notice.text}
-                      <time className="mt-1 block text-xs font-normal text-muted" dateTime={notice.createdAt}>{noticeTime(notice.createdAt, now)}</time>
+                      <time className="mt-1 block text-xs text-muted" dateTime={notice.createdAt}>{noticeTime(notice.createdAt, now)}</time>
                     </span>
-                    {!notice.readAt && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent"><span className="sr-only">Sin leer</span></span>}
                   </button>
                 </li>
               );

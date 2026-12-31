@@ -4,6 +4,32 @@ import { addDays, clockLabelWithPeriod, dayNumber, monthLabel, nowMinutesInBogot
 export type Notice = NotificationsResponse["notifications"][number];
 type Shop = Pick<OwnerResponse["shops"][number], "slug" | "role" | "promotionsEnabled">;
 
+const titles: Record<Notice["kind"], string> = {
+  "promotion.activated": "Promoción activada",
+  "promotion.paused": "Promoción pausada",
+  "promotion.off": "Promoción apagada",
+  "promotion.updated": "Promoción editada",
+  "promotions.enabled": "Promociones encendidas",
+  "promotions.disabled": "Promociones apagadas",
+  "no_show.report": "Cliente no vino",
+  "charge.manual": "Descuento puntual",
+  "charge.void": "Cobro anulado",
+  "barber.day_off": "Ausencia registrada",
+};
+
+export const noticeTitle = (kind: Notice["kind"]) => titles[kind];
+
+export type NoticeHistory = { scope: string; ids: ReadonlySet<string> };
+
+// La API ya los entrega del más reciente al más antiguo.
+export function newNotices(previous: NoticeHistory | undefined, scope: string, notices: Notice[]) {
+  const seen = previous?.scope === scope ? previous.ids : undefined;
+  const fresh = seen ? notices.filter((n) => !n.readAt && !seen.has(n.id)) : [];
+  const ids = new Set(seen);
+  for (const notice of notices) ids.add(notice.id);
+  return { fresh, history: { scope, ids } };
+}
+
 export const badgeLabel = (unread: number) => unread > 9 ? "9+" : unread > 0 ? String(unread) : "";
 
 export function noticeTime(createdAt: string, now: Date) {

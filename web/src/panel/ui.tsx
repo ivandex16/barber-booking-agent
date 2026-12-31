@@ -302,9 +302,14 @@ export function Sheet({ title, subtitle, onClose, children, wrapTitle }: {
 }
 
 /** Estado vacío: qué falta y qué hacer. */
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({ title, icon, children, action }: { title: string; icon?: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-[var(--radius-lg)] border border-dashed border-border px-6 py-10 text-center">
+      {icon && (
+        <span aria-hidden="true" className="mb-2 grid size-12 place-items-center rounded-[var(--radius-md)] border border-border bg-surface-raised text-muted">
+          {icon}
+        </span>
+      )}
       <p className="font-semibold">{title}</p>
       {children && <p className="max-w-sm text-sm text-muted">{children}</p>}
       {action}
