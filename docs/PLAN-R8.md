@@ -109,9 +109,19 @@ El barbero no recibe avisos en esta versión: no ve precios ni promociones.
 
 **Revisión de Claude · 30 dic 2026.** Aprobada con una corrección: el número de la campana pasa de `text-bg` a `text-on-accent`. 769 pruebas en 56 suites en una sola corrida en `revision_campana_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios (detalle en la bitácora). Sin migración.
 
+### Seguimiento de D7 · limpieza de avisos
+
+**Avance de Codex · 30 dic 2026.** En `feat/limpiar-avisos`, la lista sigue mostrando 30 días. La limpieza al arrancar y cada 6 horas borra los avisos de más de 90 días y registra cuántos eliminó. La política publica el plazo sin cambiar `PRIVACY_VERSION`.
+
+- El borrado directo falló en tres pruebas porque la API usa `api_user`. Con autorización del coordinador, la migración 30 agrega `public.delete_old_notifications`. Solo `api_user` entre los roles de la aplicación puede ejecutarla. La función impone el mínimo de 90 días incluso con una fecha futura. Ningún rol de la aplicación obtuvo permiso de borrado directo.
+- En `limpieza_test` pasaron 772 pruebas en 56 suites. Se comprobó el borrado en cascada a los 91 días, la conservación de avisos y destinatarios a los 89 y 90 días, el conteo, la política y los permisos. Pasaron los tipos y la compilación de la raíz, sin React ni TSX de la web en el listado de TypeScript. CRLF y `git diff --check` correctos.
+- Pendientes la revisión de Claude y, con permiso, aplicar la migración 30 en Neon antes del despliegue.
+
+**Revisión de Claude · 31 dic 2026.** Aprobada sin correcciones. 772 pruebas en 56 suites en una sola corrida en `revision_limpieza_test`; tipos y compilación de la raíz, CRLF y `git diff --check` limpios. Permisos comprobados en la base: ningún rol de la aplicación borra avisos directo y solo `api_user` ejecuta la función. Sin hallazgos altos ni medios (detalle en la bitácora). Migración 30 aplicada en Neon `develop` el 31 dic 2026, con respaldo previo; permisos comprobados también allá.
+
 ## Fuera de este plan
 
 - Avisos por WhatsApp o correo (WhatsApp necesita plantilla aprobada por Meta).
 - Avisos de citas nuevas y cancelaciones.
 - Ajustes para apagar tipos de aviso.
-- Borrar avisos viejos automáticamente.
+- ~~Borrar avisos viejos automáticamente.~~ → hecho en `feat/limpiar-avisos` (90 días, migración 30).

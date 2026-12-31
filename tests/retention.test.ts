@@ -1,7 +1,7 @@
 // SEC-08: plazos de borrado y solicitud de un cliente.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { pool, resetDb } from "../src/api/db";
+import { pool, resetDb, withShop } from "../src/api/db";
 import { PRIVACY_VERSION } from "../src/api/privacy";
 import {
   BOOKING_SESSION_DAYS,
@@ -10,6 +10,7 @@ import {
   ERASED_NAME,
   ERASED_PHONE,
   INBOUND_DAYS,
+  NOTIFICATION_DAYS,
   OWNER_TOKEN_DAYS,
 } from "../src/api/retention";
 
@@ -56,10 +57,61 @@ test("borra lo que cumplió su plazo y deja lo demás; las citas no se tocan", a
   }
   await appointment(PHONE, ago(400));
 
-  expect(await deleteExpiredData(NOW)).toEqual({ inbound: 1, bookingSessions: 1, ownerSessions: 1, passwordResets: 1, auditEntries: 0 });
+  expect(await deleteExpiredData(NOW)).toEqual({ inbound: 1, bookingSessions: 1, ownerSessions: 1, passwordResets: 1, auditEntries: 0, notifications: 0 });
   for (const table of ["whatsapp_inbound", "booking_sessions", "owner_sessions", "password_resets", "appointments"]) {
     expect(await count(table)).toBe(1);
   }
+});
+
+test("borra solo los avisos de más de 90 días junto con sus destinatarios", async () => {
+  const shop = await shopId();
+  const owners = await pool.query<{ id: string }>(
+    `INSERT INTO owners (email, name, password_hash) VALUES
+       ('uno@example.invalid', 'Uno', 'scrypt$x'), ('dos@example.invalid', 'Dos', 'scrypt$x')
+     RETURNING id`,
+  );
+  for (const days of [91, 90, 89]) {
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO notifications (shop_id, kind, text, created_at)
+       VALUES ($1, 'promotions.enabled', 'Promociones activas', $2) RETURNING id`,
+      [shop, ago(days)],
+    );
+    for (const owner of owners.rows) {
+      await pool.query(
+        `INSERT INTO notification_recipients (shop_id, notification_id, owner_id) VALUES ($1, $2, $3)`,
+        [shop, rows[0]!.id, owner.id],
+      );
+    }
+  }
+
+  expect((await deleteExpiredData(NOW)).notifications).toBe(1);
+  expect(await count("notification_recipients")).toBe(4);
+  const { rows } = await pool.query(
+    `SELECT created_at, count(owner_id)::int AS recipients
+     FROM notifications n LEFT JOIN notification_recipients r ON r.shop_id = n.shop_id AND r.notification_id = n.id
+     GROUP BY created_at ORDER BY created_at`,
+  );
+  expect(rows).toEqual([
+    { created_at: ago(90), recipients: 2 },
+    { created_at: ago(89), recipients: 2 },
+  ]);
+});
+
+test("una fecha futura no permite borrar avisos de menos de 90 días", async () => {
+  await pool.query(
+    `INSERT INTO notifications (shop_id, kind, text, created_at)
+     VALUES ($1, 'promotions.enabled', 'Reciente', now() - interval '89 days')`,
+    [await shopId()],
+  );
+  const { rows } = await pool.query(`SELECT public.delete_old_notifications(now() + interval '1 year') AS deleted`);
+  expect(rows).toEqual([{ deleted: 0 }]);
+  expect(await count("notifications")).toBe(1);
+});
+
+test("app_user no puede ejecutar la limpieza y api_user no puede borrar directamente", async () => {
+  await expect(withShop(await shopId(), (db) => db.query("SELECT public.delete_old_notifications(now())")))
+    .rejects.toMatchObject({ code: "42501" });
+  await expect(pool.query("DELETE FROM notifications")).rejects.toMatchObject({ code: "42501" });
 });
 
 test("solicitud de un cliente: el simulacro no cambia nada y confirmar anonimiza solo lo suyo", async () => {
@@ -118,5 +170,6 @@ test("la política publica los mismos plazos y no usa estilos en línea (la CSP 
   expect(html).toContain(date);
   expect(html).toContain(`${INBOUND_DAYS} días`);
   expect(html).toContain(`${BOOKING_SESSION_DAYS} días`);
+  expect(html).toContain(`Avisos del panel para dueños y empleados:</strong> ${NOTIFICATION_DAYS} días.`);
   expect(html).not.toMatch(/<style|<script| style=/);
 });
