@@ -1,3 +1,4 @@
+import { notify, prepareNotice, type Actor } from "./notifications.service";
 import { accountNames } from "./auth.service";
 // R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
 import { todayInBogota } from "./time";
@@ -295,7 +296,9 @@ export function listarPromociones(shopId: string): Promise<Promotion[]> {
 }
 
 /** POST crea y PUT reemplaza los campos del formulario sin tocar estado, id ni fecha de creación. */
-export function guardarPromocion(shopId: string, body: PromotionBody, id?: string): Promise<Result<Promotion>> {
+export async function guardarPromocion(shopId: string, body: PromotionBody, id?: string, actor?: Actor): Promise<Result<Promotion>> {
+  const kind = id ? "promotion.updated" : "promotion.activated";
+  const audience = await prepareNotice(shopId, actor, kind);
   return withShop<Result<Promotion>>(shopId, async (db) => {
     let previous: Row | undefined;
     if (id) {
@@ -319,25 +322,42 @@ export function guardarPromocion(shopId: string, body: PromotionBody, id?: strin
       ? `UPDATE promotions SET (${fields}) = (${params}), updated_at = now() WHERE shop_id = $1 AND id = $${values.length + 1}`
       : `INSERT INTO promotions (shop_id, ${fields}) VALUES ($1, ${params})`;
     const { rows } = await db.query<Row>(`${sql} RETURNING ${select}`, id ? [...values, id] : values);
-    return { ok: true, data: present(rows[0]!) };
+    const data = present(rows[0]!);
+    if (id ? data.status !== "off" : data.status === "active") {
+      await notify(db, shopId, { kind, promotion: data }, audience);
+    }
+    return { ok: true, data };
   });
 }
 
-export function cambiarEstadoPromocion(shopId: string, id: string, status: Promotion["status"]): Promise<Result<Promotion>> {
+export async function cambiarEstadoPromocion(shopId: string, id: string, status: Promotion["status"], actor?: Actor): Promise<Result<Promotion>> {
+  const kind = status === "active" ? "promotion.activated" : status === "paused" ? "promotion.paused" : "promotion.off";
+  const audience = await prepareNotice(shopId, actor, kind);
   return withShop<Result<Promotion>>(shopId, async (db) => {
+    const previous = await db.query<Pick<Row, "status">>(
+      "SELECT status FROM promotions WHERE shop_id = $1 AND id = $2 FOR UPDATE", [shopId, id],
+    );
+    if (!previous.rows[0]) return missing;
     const { rows } = await db.query<Row>(
       `UPDATE promotions SET status = $3, updated_at = now() WHERE shop_id = $1 AND id = $2 RETURNING ${select}`,
       [shopId, id, status],
     );
     if (!rows[0]) return missing;
     const { present } = await catalog(db, shopId);
-    return { ok: true, data: present(rows[0]) };
+    const data = present(rows[0]);
+    if (previous.rows[0].status !== status) await notify(db, shopId, { kind, promotion: data }, audience);
+    return { ok: true, data };
   });
 }
 
-export function habilitarPromociones(shopId: string, enabled: boolean) {
+export async function habilitarPromociones(shopId: string, enabled: boolean, actor?: Actor) {
+  const kind = enabled ? "promotions.enabled" : "promotions.disabled";
+  const audience = await prepareNotice(shopId, actor, kind);
   return withShop(shopId, async (db) => {
-    await db.query("UPDATE shops SET promotions_enabled = $2 WHERE id = $1", [shopId, enabled]);
+    const changed = await db.query(
+      "UPDATE shops SET promotions_enabled = $2 WHERE id = $1 AND promotions_enabled IS DISTINCT FROM $2", [shopId, enabled],
+    );
+    if (changed.rowCount) await notify(db, shopId, { kind }, audience);
     return { enabled };
   });
 }

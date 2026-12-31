@@ -1,3 +1,4 @@
+import { notify, prepareNotice, type Actor } from "./notifications.service";
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
@@ -425,7 +426,8 @@ export async function barberAppointments(shopId: string, barberId: string, date:
   });
 }
 
-export function reportNoShow(shopId: string, id: string, barberId: string, actor: string) {
+export async function reportNoShow(shopId: string, id: string, barberId: string, actor: string, sender?: Actor) {
+  const audience = await prepareNotice(shopId, sender, "no_show.report");
   return withShop<Result<{ reportedAt: string }>>(shopId, async (db) => {
     const a = await lockAppointment(db, shopId, id);
     if (!a || a.barberId !== barberId) return fail("CONFLICT", "Esta cita no está en tu agenda.");
@@ -438,6 +440,7 @@ export function reportNoShow(shopId: string, id: string, barberId: string, actor
        VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING reported_at`, [shopId, id, actor],
     );
     if (!rows[0]) return fail("CONFLICT", "Ya hay un aviso por revisar.");
+    await notify(db, shopId, { kind: "no_show.report", appointmentId: id, barberName: a.barberName, start: a.start }, audience);
     return { ok: true, data: { reportedAt: formatBogota(rows[0].reported_at) } };
   });
 }
@@ -457,8 +460,8 @@ type AppointmentAction =
   | { type: "cancel"; actor?: string }
   | { type: "dismiss"; actor: string }
   | { type: "no_show"; now: Date; actor?: string; requireReport: boolean }
-  | { type: "charge"; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody }
-  | { type: "void"; role: Role; now: Date };
+  | { type: "charge"; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody; sender?: Actor }
+  | { type: "void"; role: Role; now: Date; sender?: Actor };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
 async function changeAppointment(shopId: string, id: string, action: AppointmentAction): Promise<Result<Appointment>> {
@@ -467,6 +470,9 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     cap = action.access.discountCapPct;
     if (!action.access.permissions.includes("discounts.manual") || cap == null) return fail("FORBIDDEN", MANUAL_FORBIDDEN);
   }
+  const audience = action.type === "void" ? await prepareNotice(shopId, action.sender, "charge.void")
+    : action.type === "charge" && action.body.manualDiscount ? await prepareNotice(shopId, action.sender, "charge.manual")
+    : undefined;
   return withShop<Result<Appointment>>(shopId, async (db) => {
     const a = await lockAppointment(db, shopId, id);
     if (!a) return fail("NOT_FOUND", `No existe la cita '${id}'.`);
@@ -480,6 +486,9 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
         return fail("VOID_OLD", VOID_OLD_MESSAGE);
       }
       await deleteCharge(db, shopId, id);
+      await notify(db, shopId, {
+        kind: "charge.void", appointmentId: id, service: a.serviceName, total: a.totalCOP!, chargedAt: a.chargedAt,
+      }, audience);
       return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null, manualReason: null } };
     }
     if (a.status !== "booked") {
@@ -510,6 +519,10 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       }
       const charge = await insertCharge(db, shopId, a, action.chargedBy, offer, manual);
       await closeReport(db, shopId, id, "dismissed", action.chargedBy);
+      if (manual) await notify(db, shopId, {
+        kind: "charge.manual", appointmentId: id, service: a.serviceName,
+        amount: manual.discountCOP, price: a.priceCOP, reason: manual.reason,
+      }, audience);
       return { ok: true, data: { ...a, ...charge, chargedPromotionId: offer?.promotionId ?? null } };
     }
     const status = action.type === "cancel" ? "cancelled" : "no_show";
@@ -645,13 +658,13 @@ export function dismissReport(shopId: string, id: string, actor: string) {
 }
 
 export function cobrarCita(
-  shopId: string, appointmentId: string, chargedBy: string, access: ChargeAccess, body: ChargeBody, now = new Date(),
+  shopId: string, appointmentId: string, chargedBy: string, access: ChargeAccess, body: ChargeBody, now = new Date(), sender?: Actor,
 ) {
-  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, access, body, now });
+  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, access, body, now, sender });
 }
 
-export function anularCobro(shopId: string, appointmentId: string, role: Role, now = new Date()) {
-  return changeFromPanel(shopId, appointmentId, { type: "void", role, now });
+export function anularCobro(shopId: string, appointmentId: string, role: Role, now = new Date(), sender?: Actor) {
+  return changeFromPanel(shopId, appointmentId, { type: "void", role, now, sender });
 }
 
 /** 540 -> "09:00" */

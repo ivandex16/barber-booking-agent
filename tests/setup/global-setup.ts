@@ -49,9 +49,12 @@ export default async function globalSetup(): Promise<void> {
       assert.deepEqual(migrated.rows, [{ permissions: STAFF_PERMISSIONS, discount_cap_pct: STAFF_CAP }]);
       await db.query("UPDATE shop_members SET permissions = ARRAY['clients.manage'], discount_cap_pct = 12 WHERE role = 'staff'");
     }
-    if (file === '28-barber-role.sql') {
+    if (file === '28-barber-role.sql' || file === '29-notifications.sql') {
       const migrated = await db.query("SELECT permissions, discount_cap_pct, barber_id FROM shop_members WHERE role = 'staff'");
       assert.deepEqual(migrated.rows, [{ permissions: ['clients.manage'], discount_cap_pct: 12, barber_id: null }]);
+    }
+    if (file === '29-notifications.sql') {
+      assert.equal((await db.query("SELECT count(*) FROM notifications")).rows[0].count, "0");
       await db.query("DELETE FROM owners WHERE email = 'previo@example.invalid'");
     }
   }

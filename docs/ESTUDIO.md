@@ -1608,3 +1608,18 @@ Funcionaba, pero tenía dos problemas:
 La corrección fue dejar `withShop` como estaba, usar lo que ya trae la sesión y **cerrar por defecto**: si quien cobra no es el dueño y le falta el permiso o el tope, se rechaza.
 
 La idea para recordar: antes de cambiar una pieza de seguridad, buscar si el dato ya está a mano. Y cuando falta un dato que limita algo, la respuesta segura es «no», no «sin límite».
+
+## 82. El aviso viaja con la acción
+
+Hecha por Codex y revisada por Claude.
+
+Cuando un administrador anula un cobro, el dueño recibe un aviso. Había dos formas de guardarlo:
+
+- **Después, por separado:** se hace la anulación y luego se guarda el aviso. Si lo segundo falla, el dueño no se entera; si falla lo primero y el aviso ya salió, se entera de algo que no pasó.
+- **En la misma transacción:** la anulación y el aviso se guardan juntos o no se guarda ninguno.
+
+Se eligió la segunda. Hay un detalle: para saber a quién avisar hay que leer el equipo, y con el aislamiento por barbería activo esa tabla no se puede leer. Por eso la lista de destinatarios se arma justo antes, filtrada por barbería, y queda fija: si mañana entra alguien nuevo, no recibe avisos viejos.
+
+Y la base también cuida aquí: un aviso no se puede borrar ni editar. Lo único que se puede cambiar es la fecha en que se leyó, y ese permiso se da por columna, no por tabla.
+
+La idea para recordar: lo que cuenta que algo pasó debe guardarse junto con eso que pasó.

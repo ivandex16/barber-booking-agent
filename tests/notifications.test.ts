@@ -1,0 +1,221 @@
+import { randomUUID } from "node:crypto";
+import request from "supertest";
+import { createApp } from "../src/api/app";
+import { SESSION_COOKIE } from "../src/api/auth.routes";
+import { createSession } from "../src/api/auth.service";
+import { NotificationsResponse, type NotificationKind } from "../src/api/contract";
+import { insertAppointment, pool, resetDb, withShop } from "../src/api/db";
+import { type Role } from "../src/api/permissions";
+import { bogotaDateTime, todayInBogota } from "../src/api/time";
+import { filoShopId } from "./setup/shop";
+
+const app = createApp();
+const base = "/panel/api/shops/filo";
+const path = base + "/notifications";
+const read = path + "/read";
+const promotions = base + "/promotions";
+const form = { name: "Martes de barba", conditionKind: "always", weekdays: [2], rewardKind: "amount",
+  rewardValue: 5000, serviceIds: ["barba"] };
+const discount = (value: number) => ({ manualDiscount: { kind: "percent", value, reason: "Cliente frecuente" } });
+let shop: string;
+
+async function account(role: Role, name: string, permissions: string[] = []) {
+  const id = randomUUID();
+  await pool.query("INSERT INTO owners (id, name, email, password_hash) VALUES ($1,$2,$3,'scrypt$prueba')",
+    [id, name, id + "@example.invalid"]);
+  await pool.query(
+    `INSERT INTO shop_members (shop_id, owner_id, role, permissions, barber_id, discount_cap_pct)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [shop, id, role, permissions, role === "barber" ? "andres" : null, role === "staff" ? 20 : null],
+  );
+  const { token } = await createSession(id, undefined);
+  const browser = request.agent(app);
+  browser.set("Cookie", SESSION_COOKIE + "=" + token);
+  const inbox = async () => NotificationsResponse.parse((await browser.get(path).expect(200)).body);
+  return { id, browser, inbox };
+}
+
+type Person = Awaited<ReturnType<typeof account>>;
+let owner: Person, ana: Person, other: Person, barber: Person;
+beforeEach(async () => {
+  await resetDb();
+  shop = await filoShopId();
+  owner = await account("owner", "Luis");
+  ana = await account("staff", "Ana", ["appointments.no_show", "appointments.charge", "charges.void",
+    "discounts.manual", "promotions.manage", "barbers.day_off"]);
+  other = await account("staff", "Lina");
+  barber = await account("barber", "Cuenta distinta");
+});
+
+async function appointment() {
+  const start = bogotaDateTime(todayInBogota(), 570);
+  return insertAppointment({ shopId: shop, barberId: "andres", serviceId: "corte", clientName: "Pedro",
+    clientPhone: "3001112222", start, end: new Date(start.getTime() + 1800000) });
+}
+
+// Comprobar también filas sin destinatarios y entregas a cuentas sin acceso a la lista.
+async function deliveries(...expected: [NotificationKind, Person, Person[]][]) {
+  const { rows } = await pool.query(
+    `SELECT n.kind, n.actor_id, array_agg(r.owner_id ORDER BY r.owner_id) AS recipients
+     FROM notifications n LEFT JOIN notification_recipients r ON r.shop_id=n.shop_id AND r.notification_id=n.id
+     WHERE n.shop_id=$1 GROUP BY n.shop_id,n.id ORDER BY n.created_at`, [shop],
+  );
+  expect(rows).toEqual(expected.map(([kind, actor, people]) => ({
+    kind, actor_id: actor.id, recipients: people.map((person) => person.id).sort(),
+  })));
+}
+
+test("promociones: excluye al actor, al barbero, la edición apagada y los estados repetidos", async () => {
+  const created = (await owner.browser.post(promotions).send(form).expect(201)).body;
+  const url = promotions + "/" + created.id;
+  const status = (value: string) => ana.browser.patch(url + "/status").send({ status: value }).expect(200);
+  await Promise.all([status("paused"), status("paused")]);
+  await ana.browser.put(url).send({ ...form, rewardValue: 4000 }).expect(200);
+  await status("active");
+  await status("off");
+  await owner.browser.put(url).send(form).expect(200);
+  await owner.browser.patch(promotions + "/" + randomUUID() + "/status").send({ status: "off" }).expect(404);
+  await deliveries(["promotion.activated", owner, [ana, other]], ["promotion.paused", ana, [owner, other]],
+    ["promotion.updated", ana, [owner, other]], ["promotion.activated", ana, [owner, other]],
+    ["promotion.off", ana, [owner, other]]);
+  expect((await ana.inbox()).notifications).toEqual([expect.objectContaining({
+    text: expect.stringContaining(created.summary), promotionId: created.id, readAt: null,
+  })]);
+});
+
+test("Usar promociones avisa una vez por cambio a los dos administradores", async () => {
+  for (const enabled of [false, true, true, false]) {
+    await owner.browser.put(promotions + "/enabled").send({ enabled }).expect(200);
+  }
+  await deliveries(["promotions.enabled", owner, [ana, other]], ["promotions.disabled", owner, [ana, other]]);
+});
+
+test("No vino usa la ficha y la hora local, solo para dueño y administrador autorizado", async () => {
+  jest.useFakeTimers({ now: bogotaDateTime(todayInBogota(), 720), doNotFake: [
+    "nextTick", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+    "queueMicrotask", "hrtime", "performance",
+  ] });
+  try {
+    const a = await appointment();
+    const url = base + "/my/appointments/" + a.id + "/no-show-report";
+    await barber.browser.post(url).expect(200);
+    await barber.browser.post(url).expect(409);
+    await deliveries(["no_show.report", barber, [owner, ana]]);
+    const notice = (await owner.inbox()).notifications[0]!;
+    expect(notice.appointmentId).toBe(a.id);
+    expect(notice.text).toContain(a.barberName);
+    expect(notice.text).toContain("9:30");
+    expect(notice.text).not.toMatch(/Pedro|3001112222|Cuenta distinta/);
+    expect((await other.inbox()).unread).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("el barbero no puede listar ni marcar avisos", async () => {
+  await barber.browser.get(path).expect(403);
+  await barber.browser.post(read).send({ all: true }).expect(403);
+});
+
+test("descuento y anulación: solo acciones válidas del administrador, sin datos del cliente", async () => {
+  await pool.query("UPDATE shops SET promotions_enabled=true WHERE id=$1", [shop]);
+  const start = new Date(Date.now() - 86400000);
+  const a = await insertAppointment({ shopId: shop, barberId: "andres", serviceId: "corte", clientName: "Pedro",
+    clientPhone: "3001112222", start, end: new Date(start.getTime() + 1800000) });
+  const url = base + "/appointments/" + a.id + "/charge";
+  await ana.browser.post(url).send(discount(21)).expect(403);
+  await owner.browser.post(url).send(discount(25)).expect(201);
+  await pool.query("UPDATE appointment_charges SET charged_at=now()-interval '1 day' WHERE shop_id=$1", [shop]);
+  await ana.browser.delete(url).expect(403);
+  await owner.browser.delete(url).expect(200);
+  await deliveries();
+  expect((await ana.browser.post(url).send(discount(15)).expect(201)).body.clientPhone).toBeNull();
+  await ana.browser.delete(url).expect(200);
+  await deliveries(["charge.manual", ana, [owner]], ["charge.void", ana, [owner]]);
+  const { notifications } = await owner.inbox();
+  expect(notifications[0]!.text).toMatch(/Ana anuló.*\$21\.250.*Corte, \d+/);
+  expect(notifications[1]!.text).toContain("Ana dio un descuento puntual de $3.750 (15 %) en Corte. Motivo: Cliente frecuente");
+  for (const item of notifications) {
+    expect(item.appointmentId).toBe(a.id);
+    expect(item.text).not.toMatch(/Pedro|3001112222/);
+  }
+});
+
+test("Faltó hoy cuenta las citas y excluye al dueño como actor, la marca repetida y quitar la falta", async () => {
+  const a = await appointment();
+  const url = base + "/barbers/andres/day-off";
+  await owner.browser.post(url).expect(201);
+  await owner.browser.delete(url).expect(200);
+  await ana.browser.post(url).expect(201);
+  await ana.browser.post(url).expect(409);
+  await ana.browser.delete(url).expect(200);
+  await deliveries(["barber.day_off", ana, [owner]]);
+  expect((await owner.inbox()).notifications[0]).toMatchObject({
+    barberId: "andres", text: expect.stringContaining("Ana marcó que " + a.barberName + " faltó hoy. 1 cita quedó"),
+  });
+});
+
+test("leer por id y leer todo respetan persona, barbería y fecha de primera lectura", async () => {
+  const north = (await pool.query("INSERT INTO shops (slug,name) VALUES ('norte','Norte') RETURNING id")).rows[0].id;
+  await pool.query("INSERT INTO shop_members (shop_id,owner_id,role) VALUES ($1,$2,'owner')", [north, ana.id]);
+  const first = randomUUID(), second = randomUUID(), foreign = randomUUID();
+  await pool.query(
+    `INSERT INTO notifications (shop_id,id,kind,text) VALUES
+     ($1,$3,'promotion.off','A'), ($1,$4,'promotion.off','B'), ($1,$5,'promotion.off','C'), ($2,$3,'promotion.off','D')`,
+    [shop, north, first, second, foreign],
+  );
+  await pool.query(
+    `INSERT INTO notification_recipients (shop_id,notification_id,owner_id) VALUES
+     ($1,$3,$6), ($1,$4,$6), ($1,$3,$7), ($1,$5,$7), ($2,$3,$6)`,
+    [shop, north, first, second, foreign, ana.id, other.id],
+  );
+  for (const body of [{ ids: [] }, { ids: ["inválido"] }, { ids: Array(101).fill(first) },
+    { all: false }, { all: true, ids: [first] }, { all: true, ownerId: other.id }]) {
+    await ana.browser.post(read).send(body).expect(400);
+  }
+  await ana.browser.post(read).send({ ids: [foreign] }).expect(200, { unread: 2 });
+  await ana.browser.post(read).send({ ids: [first, foreign] }).expect(200, { unread: 1 });
+  const readAt = async () => (await ana.inbox()).notifications.find((item) => item.id === first)!.readAt;
+  const initial = await readAt();
+  expect(initial).not.toBeNull();
+  await ana.browser.post(read).send({ all: true }).expect(200, { unread: 0 });
+  expect(await readAt()).toBe(initial);
+  expect((await other.inbox()).unread).toBe(2);
+  expect((await ana.browser.get(path.replace("filo", "norte")).expect(200)).body.unread).toBe(1);
+  await withShop(north, async (db) => {
+    for (const table of ["notifications", "notification_recipients"]) {
+      expect((await db.query("SELECT shop_id FROM " + table)).rows).toEqual([{ shop_id: north }]);
+    }
+  });
+});
+
+test("solo últimos 30 días, los 100 más recientes y contador completo", async () => {
+  await pool.query(
+    `WITH inserted AS (
+       INSERT INTO notifications (shop_id,kind,text,created_at)
+       SELECT $1,'charge.void',i::text,now() - i * interval '1 minute' FROM generate_series(1,101) i
+       RETURNING shop_id,id
+     ) INSERT INTO notification_recipients (shop_id,notification_id,owner_id) SELECT shop_id,id,$2 FROM inserted`,
+    [shop, owner.id],
+  );
+  await pool.query(
+    `WITH old AS (
+       INSERT INTO notifications (shop_id,kind,text,created_at)
+       VALUES ($1,'promotion.off','Viejo', now() - interval '31 days') RETURNING shop_id,id
+     ) INSERT INTO notification_recipients (shop_id,notification_id,owner_id) SELECT shop_id,id,$2 FROM old`,
+    [shop, ana.id],
+  );
+  expect(await ana.inbox()).toEqual({ notifications: [], unread: 0 });
+  const list = await owner.inbox();
+  expect(list.unread).toBe(101);
+  expect(list.notifications.map((n) => n.text)).toEqual(Array.from({ length: 100 }, (_, i) => String(i + 1)));
+  await owner.browser.post(read).send({ all: true }).expect(200, { unread: 0 });
+});
+
+test.each(["DELETE FROM notifications", "DELETE FROM notification_recipients",
+  "UPDATE notification_recipients SET owner_id = owner_id", "UPDATE notifications SET text = text"])(
+  "api_user y app_user sin permiso para %s", async (sql) => {
+    await expect(pool.query(sql)).rejects.toMatchObject({ code: "42501" });
+    await expect(withShop(shop, (db) => db.query(sql))).rejects.toMatchObject({ code: "42501" });
+  },
+);

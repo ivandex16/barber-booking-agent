@@ -1,0 +1,114 @@
+import { pool, withShop, type Db } from "./db";
+import { formatPesos, type NotificationKind, type NotificationsResponse, type Promotion, type ReadNotificationsBody } from "./contract";
+import type { Permission, Role } from "./permissions";
+import { TIME_ZONE } from "./time";
+
+export type Actor = { id: string; name: string; role: Role };
+type Member = { id: string; role: Role; permissions: Permission[] };
+
+function recipients(team: Member[], kind: NotificationKind, actor: Actor) {
+  return team.filter((member) => {
+    if (member.id === actor.id || member.role === "barber") return false;
+    if (kind === "no_show.report") return member.role === "owner" || member.permissions.includes("appointments.no_show");
+    if (kind.startsWith("promotions.")) return member.role === "staff";
+    if (kind.startsWith("promotion.")) return member.role === "staff" || actor.role !== "owner";
+    return member.role === "owner" && actor.role !== "owner";
+  }).map((member) => member.id);
+}
+
+// Antes de withShop: app_user no puede consultar el equipo. Se conserva la audiencia de ese momento.
+export async function prepareNotice(shopId: string, actor: Actor | undefined, kind: NotificationKind) {
+  if (!actor || (actor.role === "owner" && (kind.startsWith("charge.") || kind === "barber.day_off"))) return;
+  const { rows } = await pool.query<Member>(
+    "SELECT owner_id AS id, role, permissions FROM shop_members WHERE shop_id = $1", [shopId],
+  );
+  const ids = recipients(rows, kind, actor);
+  if (ids.length) return { actor, ids };
+}
+
+export type Audience = Awaited<ReturnType<typeof prepareNotice>>;
+type Event =
+  | { kind: "promotion.activated" | "promotion.paused" | "promotion.off" | "promotion.updated"; promotion: Promotion }
+  | { kind: "promotions.enabled" | "promotions.disabled" }
+  | { kind: "no_show.report"; appointmentId: string; barberName: string; start: Date }
+  | { kind: "charge.manual"; appointmentId: string; service: string; amount: number; price: number; reason: string }
+  | { kind: "charge.void"; appointmentId: string; service: string; total: number; chargedAt: Date }
+  | { kind: "barber.day_off"; barberId: string; barberName: string; count: number };
+
+const hour = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit", hour12: true });
+const day = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
+const percent = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+
+function message(e: Event, name: string): string {
+  switch (e.kind) {
+    case "promotion.activated": return `Promoción activa: ${e.promotion.name} · ${e.promotion.summary}`;
+    case "promotion.paused": return `Se pausó la promoción ${e.promotion.name}.`;
+    case "promotion.off": return `Se apagó la promoción ${e.promotion.name}.`;
+    case "promotion.updated": return `Cambiaron las condiciones de ${e.promotion.name}: ${e.promotion.summary}`;
+    case "promotions.enabled": return "Se encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos.";
+    case "promotions.disabled": return "Se apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos.";
+    case "no_show.report": return `${e.barberName} avisa que un cliente no vino (${hour.format(e.start)}).`;
+    case "charge.manual":
+      return `${name} dio un descuento puntual de ${formatPesos(e.amount)} (${percent.format(100 * e.amount / e.price)} %) en ${e.service}. Motivo: ${e.reason}`;
+    case "charge.void": return `${name} anuló un cobro de ${formatPesos(e.total)} (${e.service}, ${day.format(e.chargedAt)}).`;
+    case "barber.day_off":
+      return `${name} marcó que ${e.barberName} faltó hoy. ${e.count === 1 ? "1 cita quedó" : e.count + " citas quedaron"} dentro de la ausencia.`;
+  }
+}
+
+export async function notify(db: Db, shopId: string, event: Event, audience: Audience) {
+  if (!audience?.ids.length) return;
+  const chars = Array.from(message(event, audience.actor.name));
+  const text = chars.length > 300 ? chars.slice(0, 299).join("") + "…" : chars.join("");
+  await db.query(
+    `WITH notice AS (
+       INSERT INTO notifications (shop_id, kind, actor_id, text, appointment_id, promotion_id, barber_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING shop_id, id
+     )
+     INSERT INTO notification_recipients (shop_id, notification_id, owner_id)
+     SELECT shop_id, id, unnest($8::uuid[]) FROM notice`,
+    [shopId, event.kind, audience.actor.id, text, "appointmentId" in event ? event.appointmentId : null,
+      "promotion" in event ? event.promotion.id : null, "barberId" in event ? event.barberId : null, audience.ids],
+  );
+}
+
+const inbox = `FROM notification_recipients r JOIN notifications n
+  ON n.shop_id = r.shop_id AND n.id = r.notification_id
+  WHERE r.shop_id = $1 AND r.owner_id = $2 AND n.created_at >= now() - interval '30 days'`;
+
+export function listNotifications(shopId: string, ownerId: string): Promise<NotificationsResponse> {
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{
+      id: string; kind: NotificationKind; text: string; created_at: Date; read_at: Date | null; unread: number;
+      appointment_id: string | null; promotion_id: string | null; barber_id: string | null;
+    }>(
+      `SELECT n.id, n.kind, n.text, n.created_at, r.read_at, n.appointment_id, n.promotion_id, n.barber_id,
+              (count(*) FILTER (WHERE r.read_at IS NULL) OVER ())::int AS unread
+       ${inbox} ORDER BY n.created_at DESC, n.id DESC LIMIT 100`, [shopId, ownerId],
+    );
+    return {
+      unread: rows[0]?.unread ?? 0,
+      notifications: rows.map((r) => ({
+        id: r.id, kind: r.kind, text: r.text, createdAt: r.created_at.toISOString(), readAt: r.read_at?.toISOString() ?? null,
+        ...(r.appointment_id && { appointmentId: r.appointment_id }),
+        ...(r.promotion_id && { promotionId: r.promotion_id }),
+        ...(r.barber_id && { barberId: r.barber_id }),
+      })),
+    };
+  });
+}
+
+export function readNotifications(shopId: string, ownerId: string, body: ReadNotificationsBody) {
+  return withShop(shopId, async (db) => {
+    await db.query(
+      `UPDATE notification_recipients SET read_at = now()
+       WHERE shop_id = $1 AND owner_id = $2 AND read_at IS NULL
+         AND ($3::uuid[] IS NULL OR notification_id = ANY($3))`,
+      [shopId, ownerId, "ids" in body ? body.ids : null],
+    );
+    const { rows } = await db.query<{ unread: number }>(
+      `SELECT count(*)::int AS unread ${inbox} AND r.read_at IS NULL`, [shopId, ownerId],
+    );
+    return rows[0]!;
+  });
+}

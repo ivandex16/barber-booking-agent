@@ -1,3 +1,4 @@
+import { notify, prepareNotice, type Actor } from "./notifications.service";
 // Barberos desde el panel (fase 4 de PLAN-SAAS.md): crear, editar, activar/desactivar,
 // horario por día (varios tramos) y ausencias. Todo pasa por withShop (RLS) vía db.ts.
 //
@@ -171,11 +172,12 @@ export async function agregarAusencia(
 }
 
 // Serializar las marcas sobre la ficha para que dos peticiones simultáneas no dupliquen la ausencia.
-async function cambiarFalta(shopId: string, id: string, now: Date, add: boolean) {
+async function cambiarFalta(shopId: string, id: string, now: Date, add: boolean, actor?: Actor) {
+  const audience = await prepareNotice(shopId, actor, "barber.day_off");
   const start = bogotaDateTime(todayInBogota(now), 0);
   const end = new Date(start.getTime() + 86_400_000);
   return withShop(shopId, async (db) => {
-    const active = await db.query("SELECT 1 FROM barbers WHERE shop_id=$1 AND id=$2 AND active FOR UPDATE", [shopId, id]);
+    const active = await db.query<{ name: string }>("SELECT name FROM barbers WHERE shop_id=$1 AND id=$2 AND active FOR UPDATE", [shopId, id]);
     if (!active.rowCount) return fail("NOT_FOUND", "No se encontró el barbero activo.");
     const args = [shopId, id, start, end, DAY_OFF_REASON];
     const exact = "shop_id=$1 AND barber_id=$2 AND start_at=$3 AND end_at=$4 AND reason=$5";
@@ -183,6 +185,15 @@ async function cambiarFalta(shopId: string, id: string, now: Date, add: boolean)
       const existing = await db.query(`SELECT 1 FROM barber_time_off WHERE ${exact}`, args);
       if (existing.rowCount) return fail("CONFLICT", "Ya está marcado que faltó hoy.");
       await db.query("INSERT INTO barber_time_off (shop_id, barber_id, start_at, end_at, reason) VALUES ($1,$2,$3,$4,$5)", args);
+      if (audience) {
+        const { rows } = await db.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM appointments WHERE shop_id=$1 AND barber_id=$2
+           AND status='booked' AND start_at >= $3 AND start_at < $4`, [shopId, id, start, end],
+        );
+        await notify(db, shopId, {
+          kind: "barber.day_off", barberId: id, barberName: active.rows[0]!.name, count: rows[0]!.count,
+        }, audience);
+      }
     } else {
       const removed = await db.query(`DELETE FROM barber_time_off WHERE ${exact}`, args);
       if (!removed.rowCount) return fail("NOT_FOUND", "Esa ausencia no existe.");
@@ -191,8 +202,8 @@ async function cambiarFalta(shopId: string, id: string, now: Date, add: boolean)
   });
 }
 
-export async function marcarFalta(shopId: string, id: string, now = new Date()) {
-  const result = await cambiarFalta(shopId, id, now, true);
+export async function marcarFalta(shopId: string, id: string, now = new Date(), actor?: Actor) {
+  const result = await cambiarFalta(shopId, id, now, true, actor);
   if (!result.ok) return result;
   const appointments = await upcomingForBarber(shopId, id, result.start);
   const conflicts = appointments.filter((a) => a.start < result.end).map(toPanel);
