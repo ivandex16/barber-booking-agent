@@ -7,7 +7,7 @@ import { can } from "./permissions";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { BadgePercent, CalendarDays, ChevronRight, ChevronsUpDown, Contact, Ellipsis, LayoutDashboard, LogOut, Scissors, Settings, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { OwnerResponse } from "@contract";
+import { ROLES, type OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useLogout, useMe, useProfile } from "./hooks";
 import { PanelLoading } from "./PanelHome";
@@ -29,7 +29,6 @@ const SECTIONS: Array<{ id: Section; label: string; icon: LucideIcon }> = [
 /** En el celular caben tres pestañas más "Más"; el resto va dentro de "Más". */
 const MOBILE_TABS: Section[] = ["inicio", "agenda", "barberos"];
 
-const ROLE_LABEL = { owner: "Dueño", staff: "Administrador" } as const;
 
 /** Enlace a una sección (las rutas tienen tipos distintos, por eso un switch). */
 function SectionLink({ slug, id, className, children, current }: { slug: string; id: Section; className: string; children: ReactNode; current: boolean }) {
@@ -50,19 +49,20 @@ export function PanelFrame({
   children,
 }: {
   slug: string;
-  section: Section;
+  section: Section | "mis-citas";
   children: (ctx: { shop: PanelShop; me: OwnerResponse }) => ReactNode;
 }) {
   const me = useMe();
   const logout = useLogout();
-  const logoUrl = useProfile(slug).data?.logoUrl ?? null; // fase 5c: el logo de la barbería, si subió uno
+  const activeShop = me.data?.shops.find((s) => s.slug === slug);
+  const logoUrl = useProfile(slug, !!activeShop && activeShop.role !== "barber").data?.logoUrl ?? null; // fase 5c: el logo de la barbería, si subió uno
   const navigate = useNavigate();
   const [more, setMore] = useState(false);
 
   if (me.isPending) return <PanelLoading />;
   if (isUnauthenticated(me.error)) return <Navigate to="/panel/entrar" search={{ next: `/panel/${slug}/${section}` }} replace />;
   if (me.error) return <AuthLayout title="Panel"><FormError message={errorText(me.error)} /></AuthLayout>;
-  const shop = me.data.shops.find((s) => s.slug === slug);
+  const shop = activeShop;
   if (!shop) {
     return (
       <AuthLayout title="No encontramos esa barbería" subtitle="No está en tu cuenta.">
@@ -80,7 +80,8 @@ export function PanelFrame({
     if (id === "clientes") return can(shop, "clients.manage");
     return true;
   };
-  if (!accessible(section)) return <Navigate to="/panel/$slug/inicio" params={{ slug }} replace />;
+  if (shop.role === "barber" && section !== "mis-citas") return <Navigate to="/panel/$slug/mis-citas" params={{ slug }} replace />;
+  if (section === "mis-citas" ? shop.role !== "barber" : !accessible(section)) return <Navigate to="/panel/$slug/inicio" params={{ slug }} replace />;
   const sections = SECTIONS.filter(({ id }) => accessible(id) && (id !== "promociones" || shop.promotionsEnabled));
   const exit = () => logout.mutate(undefined, { onSuccess: () => void navigate({ to: "/panel/entrar" }) });
   const switchShop = (to: string) => void navigate({ to: "/panel/$slug/inicio", params: { slug: to } });
@@ -104,6 +105,19 @@ export function PanelFrame({
       )}
     </label>
   );
+
+  if (section === "mis-citas") {
+    return (
+      <div className="mx-auto min-h-dvh max-w-[var(--content-max)]">
+        <header className="flex items-center gap-3 border-b border-border p-4">
+          <div className="min-w-0 flex-1">{shopSwitcher}</div>
+          <span className="max-w-1/3 truncate text-sm font-semibold">{me.data.name}</span>
+          <Button variant="quiet" aria-label="Salir" onClick={exit}><LogOut className="size-5" /></Button>
+        </header>
+        <main className="flex flex-col gap-4 p-4">{children({ shop, me: me.data })}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh">
@@ -136,7 +150,7 @@ export function PanelFrame({
             <Avatar name={me.data.name} />
             <div className="min-w-0">
               <span className="block truncate text-xs font-medium">{me.data.name}</span>
-              <span className="block text-xs text-muted">{ROLE_LABEL[shop.role]}</span>
+              <span className="block text-xs text-muted">{ROLES[shop.role].label}</span>
             </div>
           </div>
           <button
@@ -160,7 +174,7 @@ export function PanelFrame({
             <span className="truncate text-sm font-semibold">{shop.name}</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-xs text-muted">{ROLE_LABEL[shop.role]}</span>
+            <span className="text-xs text-muted">{ROLES[shop.role].label}</span>
             <Avatar name={me.data.name} size="sm" />
           </span>
         </header>
@@ -199,7 +213,7 @@ export function PanelFrame({
             <div className="min-w-0">
               <p className="truncate font-semibold">{me.data.name}</p>
               <p className="truncate text-sm text-muted">
-                {me.data.email} · {ROLE_LABEL[shop.role]}
+                {me.data.email} · {ROLES[shop.role].label}
               </p>
             </div>
           </div>

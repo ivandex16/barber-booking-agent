@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
-import { AcceptInvitationBody, ALL_PERMISSIONS, NewInvitationBody, STAFF_CAP, STAFF_PERMISSIONS, UpdateMemberBody,
+import { catalog } from "./fixtures";
+import { ROLES, AcceptInvitationBody, ALL_PERMISSIONS, NewInvitationBody, STAFF_CAP, STAFF_PERMISSIONS, UpdateMemberBody,
   type PendingInvitation, type TeamMember } from "@contract";
 import { currentAccount, FAKE_CHALLENGE, joinTeam, mockOwner } from "./mfa";
 
@@ -11,14 +12,17 @@ const forbidden = () => error(403, "FORBIDDEN", "No puedes cambiar el acceso del
 const bad = () => error(400, "invalid_arguments", "Revisa los datos.");
 const done = () => new HttpResponse(null, { status: 204 });
 const staff = { role: "staff" as const, permissions: STAFF_PERMISSIONS, discountCapPct: STAFF_CAP };
+const barber = { role: "barber" as const, permissions: [], discountCapPct: null };
 const members: TeamMember[] = [
+  { ...barber, id: crypto.randomUUID(), name: "Andrés", barberId: "andres", barberName: "Andrés", email: "andres@example.invalid", mfaEnabled: false },
   { id: "00000000-0000-4000-8000-000000000001", name: "Dueño de prueba", email: "dueno@example.invalid",
     role: "owner", permissions: ALL_PERMISSIONS, discountCapPct: null, mfaEnabled: false },
   { ...staff, id: crypto.randomUUID(), name: "Ana", email: "ana@example.invalid", mfaEnabled: true },
 ];
 const expires = () => new Date(Date.now() + 48 * 3600000).toISOString();
-export const MOCK_INVITATIONS = { valid: "invitacion-valida", expired: "invitacion-vencida", mfa: "invitacion-mfa" };
+export const MOCK_INVITATIONS = { barber: "invitacion-barbero", valid: "invitacion-valida", expired: "invitacion-vencida", mfa: "invitacion-mfa" };
 const links = new Map<string, PendingInvitation>([
+  [MOCK_INVITATIONS.barber, { ...barber, id: crypto.randomUUID(), name: "Carlos", barberId: "carlos", email: "carlos@example.invalid", expiresAt: expires() }],
   [MOCK_INVITATIONS.valid, { ...staff, id: crypto.randomUUID(), name: "Luis", email: "luis@example.invalid", expiresAt: expires() }],
   [MOCK_INVITATIONS.expired, { ...staff, id: crypto.randomUUID(), name: "Eva", email: "eva@example.invalid", expiresAt: new Date(0).toISOString() }],
 ]);
@@ -36,9 +40,14 @@ export const teamHandlers = [
     const body = NewInvitationBody.safeParse(await request.json());
     if (!body.success) return bad();
     if (members.some((m) => m.email === body.data.email)) return error(409, "ALREADY_MEMBER", "Ya pertenece al equipo.");
+    const { barberId } = body.data;
+    if (barberId && (!catalog.barbers.some((b) => b.id === barberId)
+      || [...members, ...[...links.values()].filter(pending)].some((m) => m.barberId === barberId))) {
+      return error(409, "BARBER_UNAVAILABLE", "La ficha no está disponible.");
+    }
     for (const [key, i] of links) if (i.email === body.data.email) links.delete(key);
     if ([...links.values()].filter(pending).length >= 20) return error(409, "INVITATION_LIMIT", "Ya hay 20 invitaciones pendientes.");
-    const invitation = { ...body.data, id: crypto.randomUUID(), expiresAt: expires() };
+    const invitation = { ...body.data, permissions: body.data.permissions ?? [], discountCapPct: body.data.discountCapPct ?? null, id: crypto.randomUUID(), expiresAt: expires() };
     const token = crypto.randomUUID();
     links.set(token, invitation);
     return HttpResponse.json({ invitation, url: `${location.origin}/invitacion/${token}` }, { status: 201 });
@@ -54,6 +63,7 @@ export const teamHandlers = [
     const member = members.find((m) => m.id === params.id);
     if (!member) return error(404, "NOT_FOUND", "No encontramos a esa persona.");
     if (member.role === "owner") return forbidden();
+    if (!ROLES[member.role].editable) return bad();
     const body = UpdateMemberBody.safeParse(await request.json());
     if (!body.success) return bad();
     Object.assign(member, body.data);
@@ -81,7 +91,7 @@ export const teamHandlers = [
     if (!account && i.email === mfaInvite.email) return error(409, "ACCOUNT_EXISTS", "Ya tienes una cuenta con ese correo. Inicia sesión y abre el enlace otra vez.");
     const body = account ? null : AcceptInvitationBody.safeParse(await request.json());
     if (body && !body.success) return bad();
-    const member = { role: i.role, permissions: i.permissions, discountCapPct: i.discountCapPct,
+    const member = { role: i.role, barberId: i.barberId, barberName: catalog.barbers.find((b) => b.id === i.barberId)?.name, permissions: i.permissions, discountCapPct: i.discountCapPct,
       email: i.email, name: body?.data?.name ?? i.name, id: crypto.randomUUID(), mfaEnabled: i.email === mfaInvite.email };
     links.delete(String(params.token));
     members.push(member);

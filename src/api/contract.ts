@@ -9,8 +9,8 @@
 // (la respuesta real debe pasar .parse) y en la web (fixtures de MSW).
 
 import { z } from "zod";
-import { ALL_PERMISSIONS } from "./permissions";
-export { ALL_PERMISSIONS, PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type Permission } from "./permissions";
+import { ALL_PERMISSIONS, INVITABLE, ROLE_KEYS, ROLES } from "./permissions";
+export { ROLES, INVITABLE, type Role, ALL_PERMISSIONS, PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type Permission } from "./permissions";
 import { ReservarCitaArgs } from "./schemas";
 
 // ---------------------------------------------------------------------------
@@ -231,7 +231,8 @@ export const OwnerShopResponse = z.object({
   id: z.uuid(),
   slug: z.string(),
   name: z.string(),
-  role: z.enum(["owner", "staff"]),
+  role: z.enum(ROLE_KEYS),
+  barberId: z.string().optional(),
   permissions: Permissions,
   discountCapPct: DiscountCap.nullable(),
   /** false = barbería recién creada que aún no pasa por el alta guiada (fase 7a). */
@@ -249,31 +250,39 @@ export const OwnerResponse = z.object({
 export type OwnerResponse = z.infer<typeof OwnerResponse>;
 
 // R7.1 · /panel/api/shops/:slug/team (solo dueño). PATCH y DELETE devuelven 204.
-export const TeamError = z.enum(["ALREADY_MEMBER", "INVITATION_INVALID", "ACCOUNT_EXISTS", "INVITATION_LIMIT"]);
-export const NewInvitationBody = z.strictObject({
+export const TeamError = z.enum(["ALREADY_MEMBER", "INVITATION_INVALID", "ACCOUNT_EXISTS", "INVITATION_LIMIT", "BARBER_UNAVAILABLE", "FIXED_ROLE"]);
+const InvitationIdentity = z.strictObject({
   name: RegisterBody.shape.name,
   email: z.string().trim().toLowerCase().pipe(RegisterBody.shape.email),
-  role: z.literal("staff"),
-  permissions: Permissions,
-  discountCapPct: DiscountCap,
+  role: z.enum(INVITABLE),
+});
+const Access = z.strictObject({ permissions: Permissions, discountCapPct: DiscountCap });
+export const NewInvitationBody = InvitationIdentity.extend({
+  ...Access.partial().shape,
+  barberId: z.string().min(1).optional(),
+}).refine(({ role, permissions, discountCapPct, barberId }) => {
+  const config = ROLES[role];
+  return config.needsBarber === (barberId !== undefined)
+    && config.editable === (permissions !== undefined)
+    && config.editable === (discountCapPct !== undefined);
 });
 export type NewInvitationBody = z.infer<typeof NewInvitationBody>;
 /** PATCH …/team/:memberId · DELETE …/team/:memberId (403 sobre el dueño). */
-export const UpdateMemberBody = NewInvitationBody.pick({ permissions: true, discountCapPct: true }).partial()
+export const UpdateMemberBody = Access.partial()
   .refine((body) => body.permissions !== undefined || body.discountCapPct !== undefined);
 export type UpdateMemberBody = z.infer<typeof UpdateMemberBody>;
 /** GET …/team · DELETE …/team/invitations/:id revoca una invitación. */
 export const TeamMember = OwnerShopResponse.pick({ id: true, role: true, permissions: true, discountCapPct: true })
-  .extend({ name: z.string(), email: z.string(), mfaEnabled: z.boolean() });
+  .extend({ barberId: z.string().nullish(), barberName: z.string().nullish(), name: z.string(), email: z.string(), mfaEnabled: z.boolean() });
 export type TeamMember = z.infer<typeof TeamMember>;
-export const PendingInvitation = NewInvitationBody.extend({ id: z.uuid(), expiresAt: z.iso.datetime() });
+export const PendingInvitation = InvitationIdentity.extend({ barberId: z.string().nullish(), permissions: Permissions, discountCapPct: DiscountCap.nullable(), id: z.uuid(), expiresAt: z.iso.datetime() });
 export type PendingInvitation = z.infer<typeof PendingInvitation>;
 export const TeamResponse = z.object({ members: z.array(TeamMember), invitations: z.array(PendingInvitation) });
 export type TeamResponse = z.infer<typeof TeamResponse>;
 /** POST …/team/invitations → 201 · 409 ALREADY_MEMBER o INVITATION_LIMIT. Única respuesta con enlace. */
 export const NewInvitationResponse = z.object({ invitation: PendingInvitation, url: z.url() });
 /** GET /auth/invitations/:token → 200 · 404 INVITATION_INVALID */
-export const InvitationResponse = NewInvitationBody.pick({ name: true, email: true, role: true }).extend({ shopName: z.string() });
+export const InvitationResponse = InvitationIdentity.extend({ shopName: z.string() });
 /** POST /auth/invitations/:token/accept · con sesión basta {} · 409 ACCOUNT_EXISTS o ALREADY_MEMBER */
 export const AcceptInvitationBody = RegisterBody.pick({ name: true, password: true }).strict();
 export type AcceptInvitationBody = z.infer<typeof AcceptInvitationBody>;
@@ -311,12 +320,24 @@ export function manualDiscountCOP(priceCOP: number, discount: z.infer<typeof Man
 
 export const DISCOUNTS_OFF_MESSAGE = "Las promociones están apagadas. Cobra sin descuento o enciéndelas en Ajustes.";
 
+export const MyAppointmentsQuery = z.strictObject({ date: z.iso.date() });
+export const ResolveReportBody = z.strictObject({ resolution: z.enum(["confirmed", "dismissed"]) });
+export const ReportResponse = z.object({ reportedAt: BogotaDateTime });
+export const MyAppointment = z.strictObject({
+  id: z.string(), start: BogotaDateTime, end: BogotaDateTime,
+  clientName: z.string(), serviceName: z.string(),
+  status: z.enum(["pending", "attended"]), report: ReportResponse.nullable(),
+});
+export type MyAppointment = z.infer<typeof MyAppointment>;
+export const MyAppointmentsResponse = z.object({ appointments: z.array(MyAppointment) });
+
 /** POST …/appointments/:id/charge (ChargeBody opcional) → 201 PanelAppointment. DELETE en la misma ruta → 200.
  * Sin descuento cobra el precio completo. 400 si mezcla promoción y descuento puntual. 403 FORBIDDEN si
  * un empleado intenta darlo o anular el cobro. 404 NOT_FOUND o NOT_CHARGED, 409 ALREADY_CHARGED,
  * ALREADY_CANCELLED, PROMOTION_UNAVAILABLE o DISCOUNTS_OFF, 422 NOT_STARTED o INVALID_DISCOUNT.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
+  noShowReport: ReportResponse.extend({ reportedBy: z.string() }).nullish(),
   offered: z.object({ summary: z.string(), discountCOP: z.int().positive() }).nullable(),
   charge: Charge.extend({
     usedOfferedPromotion: z.boolean().optional(),
@@ -687,6 +708,7 @@ export const AgendaResponse = z.object({
   ),
   services: z.array(z.object({ id: z.string(), name: z.string(), durationMin: z.number().int().positive(), priceCOP: z.number().int() })),
   appointments: z.array(PanelAppointment),
+  openReports: z.object({ count: z.int().positive(), firstDay: z.iso.date() }).optional(),
   /** Cobros del periodo por citas de fechas anteriores al rango. */
   earlierCharges: z.array(Charge).optional(),
   /** Ausencias de los barberos que tocan el rango (la agenda las muestra como bloques). */

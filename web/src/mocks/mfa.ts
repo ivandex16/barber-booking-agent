@@ -25,17 +25,22 @@ export const mockOwner = (slug: unknown) => slug === "filo" && !!session && !joi
 
 function me(email: string) {
   const member = joined.get(email);
+  const isBarber = email === "andres@example.invalid";
   const shops = [
     { id: "00000000-0000-4000-8000-0000000000aa", slug: "filo", name: "Barbería de prueba", role: member?.role ?? "owner",
-      permissions: member?.permissions ?? ALL_PERMISSIONS, discountCapPct: member?.discountCapPct ?? null,
+      barberId: member?.barberId ?? undefined, permissions: member?.permissions ?? ALL_PERMISSIONS, discountCapPct: member?.discountCapPct ?? null,
       setupDone: true, promotionsEnabled: promotionSettings.enabled },
     { id: "00000000-0000-4000-8000-0000000000bb", slug: "norte", name: "Barbería Norte", role: "staff",
       permissions: hidePhone("norte") ? STAFF_PERMISSIONS.filter((p) => p !== "clients.view_phone") : STAFF_PERMISSIONS,
       discountCapPct: STAFF_CAP, setupDone: true, promotionsEnabled: promotionSettings.enabled },
+    { id: "00000000-0000-4000-8000-0000000000cc", slug: "sur", name: "Barbería Sur", role: "barber",
+      barberId: "andres", permissions: [], discountCapPct: null, setupDone: true, promotionsEnabled: false },
   ];
-  return { id: member?.id ?? "00000000-0000-4000-8000-000000000001", name: member?.name ?? "Dueño de prueba",
-    email, shops: member ? shops.slice(0, 1) : shops };
+  return { id: member?.id ?? "00000000-0000-4000-8000-000000000001", name: member?.name ?? (isBarber ? "Andrés" : "Dueño de prueba"),
+    email, shops: member ? shops.slice(0, 1) : isBarber ? [shops[2]!, shops[1]!] : shops };
 }
+
+export const mockShopAccess = (slug: unknown) => session ? me(session).shops.find((shop) => shop.slug === slug) : undefined;
 
 export function joinTeam(member: TeamMember) {
   session = member.email;
@@ -62,6 +67,12 @@ function checkCode(raw: string) {
 }
 
 export const mfaHandlers = [
+  http.all(/\/api\/panel\/api\/shops\/[^/]+(?:\/.*)?$/, ({ request }) => {
+    const [, slug, section] = new URL(request.url).pathname.match(/\/shops\/([^/]+)(?:\/([^/]+))?/) ?? [];
+    const shop = mockShopAccess(slug);
+    if (!shop && session) return error(404, "SHOP_NOT_FOUND", "No encontramos esa barbería.");
+    if ((shop?.role === "barber") !== (section === "my")) return error(403, "FORBIDDEN", "No tienes acceso a esta sección.");
+  }),
   http.get("/api/panel/api/shops/:slug", ({ params }) => {
     if (!session) return noSession();
     const shop = me(session).shops.find((s) => s.slug === params.slug);

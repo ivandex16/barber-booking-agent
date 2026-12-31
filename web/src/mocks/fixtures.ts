@@ -21,7 +21,7 @@ function shortSlot(id: string, start: number, duration: number, state: "booked" 
   const end = bogotaDateTime(today, start + duration);
   const finished = Date.parse(end) <= Date.now();
   return {
-    offered: null,
+    offered: null, noShowReport: id === "A005" ? { reportedBy: "Andrés", reportedAt: bogotaDateTime(today, start + 15) } : null,
     id, barberId: "andres", barberName: "Andrés", priceCOP, start: bogotaDateTime(today, start), end,
     ...(duration === 10 ? { serviceId: "cejas", serviceName: "Cejas" } : { serviceId: "barba", serviceName: "Barba" }),
     ...(name ? { clientId: null, clientName: name, clientPhone: null } : mockContact),

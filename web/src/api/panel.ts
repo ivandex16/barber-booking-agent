@@ -9,7 +9,7 @@ import {
   NewInvitationResponse,
   TeamResponse,
   UpdateMemberBody,
-  AgendaResponse,
+  AgendaResponse, MyAppointmentsResponse, ReportResponse,
   AppointmentPromotions,
   type ChargeBody,
   ClientDetailResponse,
@@ -98,6 +98,10 @@ export const panelApi = {
   charge: (slug: string, id: string, body: ChargeBody) =>
     request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, post(body)),
   voidCharge: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/charge`, send("DELETE")),
+  myAppointments: (slug: string, date: string) => request(MyAppointmentsResponse, `${shop(slug)}/my/appointments?date=${date}`),
+  report: (slug: string, id: string) => request(ReportResponse, `${shop(slug)}/my/appointments/${encodeURIComponent(id)}/no-show-report`, post()),
+  resolveReport: (slug: string, id: string, resolution: "confirmed" | "dismissed") =>
+    request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show-report/resolve`, post({ resolution })),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
 
   promotions: (slug: string) => request(PromotionsResponse, `${shop(slug)}/promotions`),

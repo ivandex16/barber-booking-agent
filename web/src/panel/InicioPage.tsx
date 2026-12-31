@@ -89,6 +89,7 @@ export function InicioPage() {
     <PanelFrame slug={slug} section="inicio">
       {({ shop }) => {
         const data = agenda.data;
+        const reports = data?.openReports;
         const stats = data && dayStats(data, today);
         const now = nowMinutesInBogota();
         const upcoming =
@@ -111,6 +112,12 @@ export function InicioPage() {
               }
             />
 
+            {can(shop, "appointments.no_show") && reports && (
+              <Link to="/panel/$slug/agenda" params={{ slug }} search={{ dia: reports.firstDay }}
+                className="font-semibold text-accent hover:underline">
+                {reports.count} {reports.count === 1 ? "aviso" : "avisos"} de No vino por revisar
+              </Link>
+            )}
             {agenda.error && <FormError message={errorText(agenda.error)} />}
 
             <section aria-label="Indicadores del día" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">

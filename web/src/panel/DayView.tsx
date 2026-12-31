@@ -157,14 +157,14 @@ export function DayView({
                     // En 10 minutos quedan 10 px para la hora. Los bordes laterales no le restan altura.
                     const frame = timeOnly ? "border-x px-1.5" : compact ? "border px-1.5" : "border px-2 py-1";
                     const status = estadoVisual(a, now);
-                    const title = appointmentLabel(a, status);
+                    const title = appointmentLabel(a, status) + (a.noShowReport ? ` · ${a.noShowReport.reportedBy} avisa que no vino` : "");
                     const { day: styles, time: timeColor } = STATUS_STYLE[status];
                     return (
                       <button
                         key={a.id}
                         type="button"
                         onClick={() => onSelect(a)}
-                        className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] text-left leading-tight transition-colors hover:brightness-110 ${frame} ${styles}`}
+                        className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] text-left leading-tight transition-colors hover:brightness-110 ${a.noShowReport ? "ring-2 ring-accent" : ""} ${frame} ${styles}`}
                         style={{ top: y(start) + 1, height: cardHeight }}
                         title={title}
                         aria-label={title}

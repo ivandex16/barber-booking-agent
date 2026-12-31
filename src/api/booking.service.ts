@@ -3,10 +3,11 @@
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
 // Desde la fase 1 del plan SaaS, todas reciben primero el shopId: cada barbería ve solo lo suyo.
 
+import { accountNames } from "./auth.service";
 import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
 import { DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, type ChargeBody } from "./contract";
-import type { AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
+import type { MyAppointment, Role, AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
   appointmentsByPhone,
@@ -33,7 +34,7 @@ import {
   type HoursRange,
   type Service,
 } from "./db";
-import { bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
+import { todayInBogota, bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
 
 export type ErrorCode =
   | "NOT_FOUND"
@@ -398,10 +399,61 @@ async function guardarCita(
   }
 }
 
+export async function barberAppointments(shopId: string, barberId: string, date: string):
+  Promise<Result<{ appointments: MyAppointment[] }>> {
+  const today = todayInBogota();
+  if (date < today || date > addDays(today, 7)) return fail("INVALID_INPUT", "Elige entre hoy y los próximos 7 días.");
+  return withShop(shopId, async (db) => {
+    const { rows } = await db.query<{
+      id: string; start: Date; end: Date; clientName: string; serviceName: string; attended: boolean; reported: Date | null;
+    }>(
+      `SELECT a.id, a.start_at AS start, a.end_at AS "end", a.client_name AS "clientName",
+              s.name AS "serviceName", c.charged_at IS NOT NULL AS attended, r.reported_at AS reported
+       FROM appointments a JOIN services s ON s.shop_id=a.shop_id AND s.id=a.service_id
+       LEFT JOIN appointment_charges c ON c.shop_id=a.shop_id AND c.appointment_id=a.id
+       LEFT JOIN no_show_reports r ON r.shop_id=a.shop_id AND r.appointment_id=a.id AND r.resolved_at IS NULL
+       WHERE a.shop_id=$1 AND a.barber_id=$2 AND a.status='booked' AND a.start_at >= $3 AND a.start_at < $4
+       ORDER BY a.start_at`, [shopId, barberId, bogotaDateTime(date, 0), bogotaDateTime(addDays(date, 1), 0)],
+    );
+    return { ok: true, data: { appointments: rows.map<MyAppointment>(({ id, start, end, clientName, serviceName, attended, reported }) => ({
+      id, start: formatBogota(start), end: formatBogota(end), clientName, serviceName,
+      status: attended ? "attended" : "pending",
+      report: reported ? { reportedAt: formatBogota(reported) } : null,
+    })) } };
+  });
+}
+
+export function reportNoShow(shopId: string, id: string, barberId: string, actor: string) {
+  return withShop<Result<{ reportedAt: string }>>(shopId, async (db) => {
+    const a = await lockAppointment(db, shopId, id);
+    if (!a || a.barberId !== barberId) return fail("CONFLICT", "Esta cita no está en tu agenda.");
+    const now = new Date();
+    if (todayInBogota(a.start) !== todayInBogota(now)) return fail("CONFLICT", "Solo puedes avisar sobre citas de hoy.");
+    if (a.status !== "booked" || a.chargedAt) return fail("CONFLICT", "La cita ya se cobró, se canceló o se marcó como No vino.");
+    if (now.getTime() - a.start.getTime() < 15 * 60_000) return fail("CONFLICT", "Espera 15 minutos desde la hora de la cita.");
+    const { rows } = await db.query<{ reported_at: Date }>(
+      `INSERT INTO no_show_reports (shop_id, appointment_id, reported_by)
+       VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING reported_at`, [shopId, id, actor],
+    );
+    if (!rows[0]) return fail("CONFLICT", "Ya hay un aviso por revisar.");
+    return { ok: true, data: { reportedAt: formatBogota(rows[0].reported_at) } };
+  });
+}
+
+// Se llama siempre con la cita bloqueada. Una cancelación externa puede no tener actor del panel.
+async function closeReport(db: Db, shopId: string, id: string, resolution: "confirmed" | "dismissed", actor?: string) {
+  const result = await db.query(
+    `UPDATE no_show_reports SET resolution=$3, resolved_by=$4, resolved_at=clock_timestamp()
+     WHERE shop_id=$1 AND appointment_id=$2 AND resolved_at IS NULL`, [shopId, id, resolution, actor],
+  );
+  return !!result.rowCount;
+}
+
 type AppointmentAction =
-  | { type: "cancel" }
-  | { type: "no_show"; now: Date }
-  | { type: "charge"; now: Date; chargedBy: string; role: "owner" | "staff"; body: ChargeBody }
+  | { type: "cancel"; actor?: string }
+  | { type: "dismiss"; actor: string }
+  | { type: "no_show"; now: Date; actor?: string; requireReport: boolean }
+  | { type: "charge"; now: Date; chargedBy: string; role: Role; body: ChargeBody }
   | { type: "void" };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
@@ -412,6 +464,10 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     }
     const a = await lockAppointment(db, shopId, id);
     if (!a) return fail("NOT_FOUND", `No existe la cita '${id}'.`);
+    if (action.type === "dismiss") {
+      if (!await closeReport(db, shopId, id, "dismissed", action.actor)) return fail("CONFLICT", "El aviso ya no está abierto.");
+      return { ok: true, data: a };
+    }
     if (action.type === "void") {
       if (!a.chargedAt) return fail("NOT_CHARGED", "Esta cita no tiene un cobro.");
       await deleteCharge(db, shopId, id);
@@ -440,9 +496,12 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
         return fail("PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
       }
       const charge = await insertCharge(db, shopId, a, action.chargedBy, offer, manual);
+      await closeReport(db, shopId, id, "dismissed", action.chargedBy);
       return { ok: true, data: { ...a, ...charge, chargedPromotionId: offer?.promotionId ?? null } };
     }
     const status = action.type === "cancel" ? "cancelled" : "no_show";
+    const closed = await closeReport(db, shopId, id, action.type === "cancel" ? "dismissed" : "confirmed", action.actor);
+    if (action.type === "no_show" && action.requireReport && !closed) return fail("CONFLICT", "El aviso ya no está abierto.");
     await setAppointmentStatus(db, shopId, id, status);
     return { ok: true, data: { ...a, status } };
   });
@@ -464,6 +523,7 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
+    noShowReport: null,
     offered: a.offeredSummary !== null && a.offeredDiscountCOP !== null
       ? { summary: a.offeredSummary, discountCOP: a.offeredDiscountCOP } : null,
     charge: a.chargedAt && a.totalCOP !== null && a.listPriceCOP !== null && a.discountCOP !== null ? {
@@ -490,14 +550,23 @@ export function toPanel(a: Appointment): PanelAppointment {
 export async function agenda(shopId: string, from: string, to: string): Promise<AgendaResponse> {
   const rangeStart = bogotaDateTime(from, 0);
   const rangeEnd = bogotaDateTime(addDays(to, 1), 0);
-  const [all, services, appointments, hours, timeOff, earlier] = await Promise.all([
+  const [all, services, appointments, hours, timeOff, earlier, reports] = await Promise.all([
     listBarbers(shopId, { includeInactive: true }),
     listServices(shopId),
     appointmentsBetween(shopId, rangeStart, rangeEnd),
     listHours(shopId),
     timeOffBetween(shopId, rangeStart, rangeEnd),
     earlierAppointmentCharges(shopId, rangeStart, rangeEnd),
+    // Inicio cuenta también avisos que siguen pendientes al cambiar de semana.
+    withShop(shopId, (db) => db.query<{ count: number; first: Date }>(
+      `SELECT count(*)::int AS count, min(a.start_at) AS first
+       FROM no_show_reports r JOIN appointments a ON a.shop_id=r.shop_id AND a.id=r.appointment_id
+       WHERE r.shop_id=$1 AND r.resolved_at IS NULL HAVING count(*) > 0`, [shopId],
+    )),
   ]);
+  // owners es global. Resolver únicamente nombres de quienes avisaron en esta agenda.
+  const reporters = appointments.flatMap((a) => a.reportedBy ? [a.reportedBy] : []);
+  const names = await accountNames(reporters);
   const earlierCharges = earlier.map((c) => ({ totalCOP: c.totalCOP, chargedAt: formatBogota(c.chargedAt) }));
   // Columnas: los activos, y un inactivo solo si tiene citas en el rango (para no esconder su historial).
   const conCitas = new Set(appointments.map((a) => a.barberId));
@@ -518,7 +587,12 @@ export async function agenda(shopId: string, from: string, to: string): Promise<
         .map((h) => ({ weekday: h.weekday, start: hhmm(h.startMin), end: hhmm(h.endMin) })),
     })),
     services: services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin, priceCOP: s.priceCOP })),
-    appointments: appointments.map(toPanel),
+    appointments: appointments.map((a) => ({
+      ...toPanel(a),
+      noShowReport: a.reportedBy && a.reportedAt
+        ? { reportedBy: names.get(a.reportedBy)!, reportedAt: formatBogota(a.reportedAt) } : null,
+    })),
+    ...(reports.rows[0] && { openReports: { count: reports.rows[0].count, firstDay: todayInBogota(reports.rows[0].first) } }),
     ...(earlierCharges.length ? { earlierCharges } : {}),
     timeOff: timeOff.map((t) => ({
       id: t.id,
@@ -545,16 +619,20 @@ async function changeFromPanel(shopId: string, id: string, action: AppointmentAc
   return result.ok ? { ok: true, data: toPanel(result.data) } : result;
 }
 
-export function cancelarDesdePanel(shopId: string, appointmentId: string) {
-  return changeFromPanel(shopId, appointmentId, { type: "cancel" });
+export function cancelarDesdePanel(shopId: string, appointmentId: string, actor?: string) {
+  return changeFromPanel(shopId, appointmentId, { type: "cancel", actor });
 }
 
-export function marcarNoVino(shopId: string, appointmentId: string, now = new Date()) {
-  return changeFromPanel(shopId, appointmentId, { type: "no_show", now });
+export function marcarNoVino(shopId: string, appointmentId: string, now = new Date(), actor?: string, requireReport = false) {
+  return changeFromPanel(shopId, appointmentId, { type: "no_show", now, actor, requireReport });
+}
+
+export function dismissReport(shopId: string, id: string, actor: string) {
+  return changeFromPanel(shopId, id, { type: "dismiss", actor });
 }
 
 export function cobrarCita(
-  shopId: string, appointmentId: string, chargedBy: string, role: "owner" | "staff", body: ChargeBody, now = new Date(),
+  shopId: string, appointmentId: string, chargedBy: string, role: Role, body: ChargeBody, now = new Date(),
 ) {
   return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, role, body, now });
 }

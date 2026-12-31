@@ -1,11 +1,11 @@
 import { useParams } from "@tanstack/react-router";
 import { Copy, MessageCircle, ShieldCheck, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { NewInvitationBody, PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type Permission, type TeamMember } from "@contract";
+import { ROLES, INVITABLE, NewInvitationBody, PERMISSIONS, STAFF_CAP, STAFF_PERMISSIONS, type Permission, type TeamMember } from "@contract";
 import { errorText } from "./AuthPages";
-import { useTeam, useTeamActions } from "./hooks";
+import { useBarbers, useTeam, useTeamActions } from "./hooks";
 import { PageBody, PageHeader, PanelFrame, type PanelShop } from "./PanelFrame";
-import { Avatar, Badge, Button, Card, Empty, Field, FormError, Sheet, Skeleton, Toggle } from "./ui";
+import { Avatar, Badge, Button, Card, Empty, Field, FormError, Sheet, RadioCards, Select, Skeleton, Toggle } from "./ui";
 
 type Action = { kind: "add" } | { kind: "edit"; member: TeamMember }
   | { kind: "remove" | "revoke"; id: string; name: string };
@@ -49,18 +49,18 @@ function Team({ shop }: { shop: PanelShop }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-semibold">{m.name}</h2>
-                      <Badge tone={m.role === "owner" ? "accent" : "neutral"}>{m.role === "owner" ? "Dueño" : "Administrador"}</Badge>
+                      <Badge tone={m.role === "owner" ? "accent" : "neutral"}>{ROLES[m.role].label}{m.barberName && ` · Ficha de ${m.barberName}`}</Badge>
                     </div>
                     <p className="text-sm text-muted">{m.email}</p>
                   </div>
                 </div>
-                <p className="text-sm">{m.role === "owner" ? "Acceso completo" : summary(m)}</p>
+                <p className="text-sm">{ROLES[m.role].editable ? summary(m) : ROLES[m.role].description}</p>
                 {m.mfaEnabled && <p className="flex items-center gap-2 text-xs text-muted">
                   <ShieldCheck className="size-4 text-success" /> Verificación en dos pasos
                 </p>}
                 {m.role !== "owner" && (
                   <div className="mt-auto flex flex-wrap gap-2 [&>button]:grow">
-                    <Button variant="ghost" onClick={() => setAction({ kind: "edit", member: m })}>Cambiar permisos</Button>
+                    {ROLES[m.role].editable && <Button variant="ghost" onClick={() => setAction({ kind: "edit", member: m })}>Cambiar permisos</Button>}
                     <Button variant="danger" onClick={() => setAction({ kind: "remove", id: m.id, name: m.name })}>Quitar acceso</Button>
                   </div>
                 )}
@@ -73,7 +73,7 @@ function Team({ shop }: { shop: PanelShop }) {
               {data.invitations.map((i) => (
                 <Card key={i.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
-                    <p className="font-semibold">{i.name}</p>
+                    <p className="font-semibold">{i.name} · {ROLES[i.role].label}</p>
                     <p className="text-muted">{i.email}</p>
                     <p className="mt-2">Vence el {expiry.format(new Date(i.expiresAt))}</p>
                   </div>
@@ -94,6 +94,14 @@ function Team({ shop }: { shop: PanelShop }) {
 function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; close: () => void }) {
   const { invite, update, revoke, remove } = useTeamActions(shop.slug);
   const member = action.kind === "edit" ? action.member : undefined;
+  const [role, setRole] = useState(member?.role ?? INVITABLE[0]!);
+  const config = ROLES[role];
+  const [barberId, setBarberId] = useState("");
+  const team = useTeam(shop.slug);
+  const barbers = useBarbers(shop.slug, config.needsBarber);
+  const occupied = new Set([...team.data?.members ?? [], ...team.data?.invitations ?? []].map((m) => m.barberId));
+  const free = barbers.data?.filter((b) => b.active && !occupied.has(b.id));
+  const selected = barberId ? free?.find((b) => b.id === barberId) : free?.[0];
   const [name, setName] = useState(member?.name ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
   const [permissions, setPermissions] = useState<Permission[]>(member?.permissions ?? STAFF_PERMISSIONS);
@@ -146,7 +154,9 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
     setError(undefined);
     // PATCH solo envía permisos. El tope guardado y las claves inactivas se conservan.
     if (member) return update.mutate({ id: member.id, body: { permissions } }, { onSuccess: close });
-    const body = NewInvitationBody.safeParse({ name, email, role: "staff", permissions, discountCapPct: STAFF_CAP });
+    const body = NewInvitationBody.safeParse({ name, email, role,
+      ...(config.editable && { permissions, discountCapPct: STAFF_CAP }),
+      ...(config.needsBarber && { barberId: selected?.id }), });
     if (!body.success) return setError(body.error.issues[0]?.path[0] === "email" ? "Escribe un correo válido." : "Escribe un nombre de 2 a 80 caracteres.");
     invite.mutate(body.data);
   }
@@ -161,8 +171,18 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
             <Field label="Correo" type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
           </>
         )}
-        <p className="text-sm text-muted">Rol · Administrador</p>
-        {groups.map((title, index) => (
+        {member ? <p className="text-sm text-muted">Rol · {config.label}</p> : (
+          <RadioCards label="Rol" value={role} disabled={busy} options={INVITABLE.map((id) => ({ id, ...ROLES[id] }))}
+            onChange={(id) => { setRole(id); setError(undefined); invite.reset(); }} />
+        )}
+        {config.needsBarber && (barbers.error ? <FormError message={errorText(barbers.error)} />
+          : !free ? <Skeleton className="h-12" />
+          : !free.length ? <p className="text-sm">Todas las fichas ya tienen una cuenta. Crea la ficha en Barberos primero.</p>
+          : <Select label="Ficha del barbero" value={selected?.id ?? ""} onChange={(e) => setBarberId(e.target.value)}>
+              {!selected && <option value="">Elige otra ficha</option>}
+              {free.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>)}
+        {config.editable && groups.map((title, index) => (
           <fieldset key={title} disabled={busy}>
             <legend className="mb-1 font-semibold">{title}</legend>
             {PERMISSIONS.filter((p) => p.active && group(p.key) === index).map(({ label, key }) => (
@@ -175,7 +195,7 @@ function TeamSheet({ shop, action, close }: { shop: PanelShop; action: Action; c
           </fieldset>
         ))}
         <FormError message={error ?? errorText(invite.error ?? update.error)} />
-        <Button type="submit" loading={busy}>{member ? "Guardar cambios" : "Crear enlace"}</Button>
+        <Button type="submit" disabled={config.needsBarber && !selected} loading={busy}>{member ? "Guardar cambios" : "Crear enlace"}</Button>
       </form>
     </Sheet>
   );

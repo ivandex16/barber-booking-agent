@@ -1,3 +1,8 @@
+import { createPanelRouter } from "../src/api/panel.routes";
+import { createAuthRouter } from "../src/api/auth.routes";
+import { INVITABLE, ROLES, MyAppointmentsResponse } from "../src/api/contract";
+import { inBarberRange, reportState } from "../web/src/panel/myAppointments";
+import { addDays } from "../web/src/dates";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../src/api/app";
@@ -298,4 +303,142 @@ test("ni todas las claves permiten D2, anular o dar descuentos, ni day_off permi
   await owner.browser.patch(team + "/" + id).send({ permissions: ["barbers.day_off"] }).expect(204);
   await browser.post(base + "/barbers/carlos/time-off").expect(403);
   await browser.delete(base + "/barbers/carlos/time-off/" + randomUUID()).expect(403);
+});
+
+describe("El barbero y los avisos", () => {
+  const mine = base + "/my/appointments";
+  const role = INVITABLE.find((key) => ROLES[key].needsBarber)!;
+  const body = { name: "Andrés", role, email: "andres@example.invalid", barberId: "andres" };
+  const report = (id: string) => mine + "/" + id + "/no-show-report";
+  const action = (id: string) => base + "/appointments/" + id;
+  const resolve = (id: string) => action(id) + "/no-show-report/resolve";
+  const day = todayInBogota();
+  const date = (hour: string) => new Date(day + "T" + hour + ":00-05:00");
+  const list = (offset = 0) => mine + "?date=" + addDays(day, offset);
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: date("12:00"), doNotFake: [
+      "nextTick", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+      "queueMicrotask", "hrtime", "performance",
+    ] });
+  });
+  afterEach(() => { jest.useRealTimers(); });
+
+  async function barber() {
+    const person = await account(shop, "staff");
+    await pool.query("UPDATE shop_members SET role=$1, barber_id=$2 WHERE owner_id=$3", [role, body.barberId, person.id]);
+    return person.browser;
+  }
+  async function appointment(hour = "10:00", barberId = "andres", offset = 0) {
+    const start = new Date(date(hour).getTime() + 86400000 * offset);
+    return (await insertAppointment({ shopId: shop, barberId, serviceId: "corte", clientName: "Pedro",
+      clientPhone: "3001112222", start, end: new Date(start.getTime() + 600000) })).id;
+  }
+
+  test("todas las rutas registradas del panel salvo las dos propias dan 403", async () => {
+    const browser = await barber();
+    let checked = 0;
+    for (const router of [createAuthRouter(), createPanelRouter()]) {
+      for (const { route } of router.stack) {
+        if (!route || !route.path.startsWith("/panel/api/")) continue;
+        const url = route.path.replace(":slug", "filo").replace(/:\w+/g, "A001");
+        for (const method of Object.keys((route as typeof route & { methods: Record<string, boolean> }).methods) as ("get" | "post" | "patch" | "put" | "delete")[]) {
+          const own = (method === "get" && url === mine) || (method === "post" && url === report("A001"));
+          const response = await (own ? owner.browser : browser)[method](url);
+          expect([method, url, response.status]).toEqual([method, url, 403]);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(30);
+  });
+
+  test("solo devuelve sus citas activas y atendidas, sin datos privados", async () => {
+    const browser = await barber();
+    const id = await appointment();
+    const paid = await appointment("09:00");
+    await owner.browser.post(action(paid) + "/charge").expect(201);
+    const cancelled = await appointment("08:00");
+    await owner.browser.post(action(cancelled) + "/cancel").expect(200);
+    const absent = await appointment("07:00");
+    await owner.browser.post(action(absent) + "/no-show").expect(200);
+    const otherBarber = await appointment("10:00", "carlos");
+    const tomorrow = await appointment("10:00", "andres", 1);
+    const response = await browser.get(list()).expect(200);
+    expect(response.text).not.toContain("3001112222");
+    const { appointments } = MyAppointmentsResponse.parse(response.body);
+    expect(appointments.map((a) => [a.id, a.status])).toEqual([[paid, "attended"], [id, "pending"]]);
+    for (const offset of [-1, 0, 7, 8]) {
+      const valid = offset === 0 || offset === 7;
+      expect(inBarberRange(addDays(day, offset), day)).toBe(valid);
+      await browser.get(list(offset)).expect(valid ? 200 : 400);
+    }
+    expect(reportState(appointments[1]!, date("10:14"))).toBe("waiting");
+    expect(reportState(appointments[1]!, date("10:15"))).toBe("ready");
+    expect(reportState(appointments[0]!, date("12:00"))).toBe("hidden");
+    for (const invalid of [paid, cancelled, absent, otherBarber, tomorrow, await appointment("11:46")]) {
+      await browser.post(report(invalid)).expect(409);
+    }
+    await browser.post(report(id)).expect(200);
+    await browser.post(report(id)).expect(409);
+    const updated = MyAppointmentsResponse.parse((await browser.get(list())).body);
+    expect(reportState(updated.appointments[1]!, date("12:00"))).toBe("sent");
+    expect((await withShop(other, (db) => db.query("SELECT * FROM no_show_reports"))).rows).toEqual([]);
+    await pool.query("UPDATE shop_members SET barber_id='carlos' WHERE role='barber'");
+    expect((await browser.get(list())).body.appointments.map((a: { id: string }) => a.id)).toEqual([otherBarber]);
+  });
+
+  test.each(["confirmed", "dismissed", "charge", "cancel"])("resolución %s", async (resolution) => {
+    const browser = await barber();
+    const id = await appointment();
+    await browser.post(report(id)).expect(200);
+    const agenda = base + "/agenda?from=" + day + "&to=" + day;
+    const open = (await owner.browser.get(agenda)).body;
+    expect(open.appointments[0].noShowReport.reportedBy).toBe("Persona");
+    expect(open.openReports).toEqual({ count: 1, firstDay: day });
+    if (resolution === "charge" || resolution === "cancel") {
+      await owner.browser.post(action(id) + "/" + resolution).expect(resolution === "charge" ? 201 : 200);
+    } else {
+      const staff = await account(shop, "staff");
+      await staff.browser.post(resolve(id)).send({ resolution }).expect(403);
+      await pool.query("UPDATE shop_members SET permissions=ARRAY['appointments.no_show'] WHERE owner_id=$1", [staff.id]);
+      await staff.browser.post(resolve(id)).send({ resolution }).expect(200);
+      await staff.browser.post(resolve(id)).send({ resolution }).expect(409);
+    }
+    const row = (await owner.browser.get(agenda)).body.appointments[0];
+    expect(row.noShowReport).toBeNull();
+    const audit = await pool.query("SELECT action FROM audit_log WHERE shop_id=$1 AND action LIKE 'no_show.%'", [shop]);
+    expect(audit.rows).toContainEqual({ action: "no_show.report" });
+    if (resolution === "confirmed" || resolution === "dismissed") {
+      expect(audit.rows).toContainEqual({ action: resolution === "confirmed" ? "no_show.confirm" : "no_show.dismiss" });
+    }
+    expect(row.status).toBe(resolution === "confirmed" ? "no_show" : resolution === "cancel" ? "cancelled" : "booked");
+    const result = await pool.query("SELECT resolution, resolved_by FROM no_show_reports WHERE shop_id=$1", [shop]);
+    expect(result.rows).toEqual([{ resolution: resolution === "confirmed" ? "confirmed" : "dismissed", resolved_by: expect.any(String) }]);
+  });
+
+  test("no permite invitar a un barbero con la ficha desactivada", async () => {
+    await withShop(shop, (db) => db.query("UPDATE barbers SET active=false WHERE shop_id=$1 AND id=$2", [shop, body.barberId]));
+    const response = await owner.browser.post(invitations).send(body).expect(409);
+    expect(response.body.error).toBe("BARBER_UNAVAILABLE");
+  });
+
+  test("la invitación exige ficha libre de esta barbería y permisos fijos", async () => {
+    await pool.query("INSERT INTO barbers (shop_id,id,name) VALUES ($1,'ajeno','Otro')", [other]);
+    for (const extra of [{ barberId: undefined }, { permissions: ["appointments.charge"] }, { discountCapPct: 0 }]) {
+      await owner.browser.post(invitations).send({ ...body, ...extra }).expect(400);
+    }
+    await owner.browser.post(invitations).send({ ...body, barberId: "ajeno" }).expect(409);
+    const link = NewInvitationResponse.parse((await owner.browser.post(invitations).send(body).expect(201)).body);
+    const duplicate = { ...body, email: "otro@example.invalid" };
+    await owner.browser.post(invitations).send(duplicate).expect(409);
+    const path = "/auth/invitations/" + link.url.split("/").pop();
+    const me = OwnerResponse.parse((await request(app).post(path + "/accept").send(credentials).expect(200)).body);
+    expect(me.shops[0]).toMatchObject({ role, barberId: "andres", permissions: [], discountCapPct: null });
+    await owner.browser.post(invitations).send(duplicate).expect(409);
+    const data = TeamResponse.parse((await owner.browser.get(team)).body);
+    expect(data.members.find((m) => m.id === me.id)?.barberName).toBe("Andrés");
+    await owner.browser.patch(team + "/" + me.id).send({ permissions: [] }).expect(400);
+    await owner.browser.delete(team + "/" + me.id).expect(204);
+  });
 });

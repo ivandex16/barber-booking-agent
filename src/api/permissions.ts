@@ -20,3 +20,13 @@ export type Permission = (typeof PERMISSIONS)[number]["key"];
 export const ALL_PERMISSIONS = PERMISSIONS.map((p) => p.key);
 export const STAFF_PERMISSIONS = PERMISSIONS.filter((p) => p.initial).map((p) => p.key);
 export const STAFF_CAP = 20;
+
+export const ROLES = {
+  owner: { label: "Dueño", description: "Administra la barbería y el equipo", invite: false, editable: false, needsBarber: false },
+  staff: { label: "Administrador", description: "Atiende la caja y la agenda", invite: true, editable: true, needsBarber: false },
+  barber: { label: "Barbero", description: "Ve sus citas y avisa si alguien no vino", invite: true, editable: false, needsBarber: true },
+} as const;
+
+export type Role = keyof typeof ROLES;
+export const ROLE_KEYS = Object.keys(ROLES) as Role[];
+export const INVITABLE = ROLE_KEYS.filter((role) => ROLES[role].invite);
