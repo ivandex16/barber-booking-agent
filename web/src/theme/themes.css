@@ -75,6 +75,7 @@
   --on-hero: #ffffff;       /* texto sobre la parte alta del degradado (menú del paso 1) */
   --success: #3ccf7a;       /* check de "¡Listo!" */
   --danger: #ff5a5f;        /* errores: hora tomada, enlace vencido */
+  --on-danger: var(--bg); /* 5.98:1 sobre --danger */
   --disabled: #4a5468;      /* horas ocupadas (tachadas), botón deshabilitado */
 }
 
@@ -95,6 +96,7 @@
   --on-hero: #f4efe6;
   --success: #7ccf8a;
   --danger: #ff6b5f;
+  --on-danger: var(--bg); /* 7.05:1 sobre --danger */
   --disabled: #4d4840;
 }
 
@@ -115,6 +117,7 @@
   --on-hero: #eef6f4;
   --success: #2fd6a0;
   --danger: #ff6b6b;
+  --on-danger: var(--bg); /* 6.42:1 sobre --danger */
   --disabled: #3d5553;
 }
 
@@ -135,6 +138,7 @@
   --on-hero: #ffffff;
   --success: #3ccf7a;
   --danger: #ff5a6a;
+  --on-danger: var(--bg); /* 6.29:1 sobre --danger */
   --disabled: #3a4170;
 }
 
@@ -155,6 +159,7 @@
   --on-hero: #ffffff;
   --success: #1f8a4c;
   --danger: #c0392b;
+  --on-danger: var(--bg); /* 4.71:1 sobre --danger */
   --disabled: #c9bfb1;
   --shadow-card: 0 6px 18px rgb(60 40 20 / 0.12);
 }

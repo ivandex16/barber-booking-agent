@@ -1,4 +1,4 @@
-import { badgeLabel, noticeTarget, noticeTime } from "../web/src/panel/notifications";
+import { badgeLabel, newNotices, noticeTarget, noticeTime, noticeTitle, type Notice } from "../web/src/panel/notifications";
 
 test("la campana oculta el cero y limita el contador visible", () => {
   expect([0, 1, 9, 10, 100].map(badgeLabel)).toEqual(["", "1", "9", "9+", "9+"]);
@@ -33,4 +33,38 @@ test("el administrador puede consultar promociones y fichas desde sus avisos", (
   for (const notice of [promotion, barber, appointment]) {
     expect(noticeTarget(notice, { ...shop, role: "barber" })).toBeUndefined();
   }
+});
+
+test("cada tipo tiene un título corto", () => {
+  const kinds: Notice["kind"][] = [
+    "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotions.enabled",
+    "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
+  ];
+  expect(kinds.map(noticeTitle)).toEqual([
+    "Promoción activada", "Promoción pausada", "Promoción apagada", "Promoción editada", "Promociones encendidas",
+    "Promociones apagadas", "Cliente no vino", "Descuento puntual", "Cobro anulado", "Ausencia registrada",
+  ]);
+});
+
+const sample: Notice = { id: "a", kind: "promotions.enabled", text: "Se encendieron.", createdAt: "2026-12-31T15:00:00Z", readAt: null };
+
+test("la primera carga es silenciosa y al cambiar de barbería empieza de cero", () => {
+  const first = newNotices(undefined, "filo", [sample]);
+  expect(first.fresh).toEqual([]);
+  const other = newNotices(first.history, "norte", [{ ...sample, id: "otra" }]);
+  expect(other.fresh).toEqual([]);
+  expect(other.history.ids).toEqual(new Set(["otra"]));
+});
+
+test("solo salen los nuevos sin leer, en el orden de la lista", () => {
+  const next = { ...sample, id: "b" };
+  const read = { ...sample, id: "c", readAt: sample.createdAt };
+  const { history } = newNotices(undefined, "filo", [sample]);
+  expect(newNotices(history, "filo", [read, sample]).fresh).toEqual([]);
+  expect(newNotices(history, "filo", [next, read, sample]).fresh).toEqual([next]);
+  const empty = newNotices(undefined, "filo", []);
+  const batch = newNotices(empty.history, "filo", [next, read, sample]);
+  expect(batch.fresh).toEqual([next, sample]);
+  const later = newNotices(batch.history, "filo", []);
+  expect(newNotices(later.history, "filo", [sample]).fresh).toEqual([]);
 });

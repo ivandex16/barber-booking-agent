@@ -21,6 +21,7 @@
   --color-on-hero: var(--on-hero);
   --color-success: var(--success);
   --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
   --color-disabled: var(--disabled);
   /* Panel del dueño (diseño de Stitch): fondos suaves para estados y selección. */
   --color-accent-container: var(--accent-container);
@@ -158,6 +159,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .toast, .toast-progress {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {

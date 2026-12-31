@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import { ROLES, type OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useLogout, useMe, useNotifications, useProfile } from "./hooks";
-import { NoticeBell, NoticeSheet } from "./NoticeSheet";
+import { NoticeBell, NoticeSheet, useNoticeToasts } from "./NoticeSheet";
 import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
@@ -61,6 +61,8 @@ export function PanelFrame({
   const [more, setMore] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const notices = useNotifications(slug, me.data?.id, !!activeShop && activeShop.role !== "barber");
+
+  useNoticeToasts(activeShop, me.data?.id, notices, noticesOpen, setNoticesOpen);
 
   if (me.isPending) return <PanelLoading />;
   if (isUnauthenticated(me.error)) return <Navigate to="/panel/entrar" search={{ next: `/panel/${slug}/${section}` }} replace />;
