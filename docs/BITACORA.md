@@ -1900,3 +1900,23 @@ Hecha por Codex y revisada por Claude. El dueño notó que la pantalla de Promoc
 - **Diferencia aceptada:** las tarjetas mantienen el radio de 20 px de todo el panel; Stitch usa 12 px en esta pantalla.
 - **Pendiente aparte (ya existía):** en la ficha de un barbero, la pestaña Horario se sale de la pantalla a unos 398 px de ancho. No viene de este cambio.
 - **Lección para los planes:** desde ahora, cada plan de pantalla dice cómo se acomoda según Stitch (columnas, orden y posición de cada dato), y la revisión compara las capturas lado a lado con Stitch antes de aprobar.
+
+## 2026-12-31 · R9 parte 4: crear promoción en 3 pasos (rama `feat/r9-crear-promocion`)
+
+Hecha por Codex y revisada por Claude. Solo web, más un ajuste interno del cálculo del descuento; la API y la base no cambian.
+
+- **Página en 3 pasos en lugar de la hoja larga.** `/panel/$slug/promociones/nueva?plantilla=…&paso=N` y `…/$id/editar?paso=N`. El paso va en la dirección, así el botón atrás del navegador vuelve al anterior. Al guardar se vuelve a la lista y atrás ya no regresa al asistente. Se borró `PromotionSheet.tsx`; los campos están en `PromotionFields.tsx` y la página en `PromotionEditor.tsx`.
+- **Acomodo de Stitch.** Computador: «Volver a…», «Nueva promoción · Paso N de 3», título y tres rayas de avance; abajo «Cancelar»/«Atrás» y «Continuar»/«Guardar promoción». Celular: sin la barra ni las pestañas del panel (`PanelFrame` tiene `focus`), flecha con «Paso N de 3» arriba y un botón fijo abajo.
+- **Paso 1:** nombre y 6 tarjetas de condición con la cantidad dentro de la elegida; reglas de sellos debajo de la cuadrícula en computador y justo debajo de «Al completar visitas» en celular. **Paso 2:** tipo de premio, valores rápidos con «Otro», redondeo con %, servicios y barberos, y «Así se verá» con el precio real tachado y el final en verde. **Paso 3:** fechas, días, horario y máximos, marcados como opcionales.
+- **Opción elegida en dorado** (decisión del dueño), como el resto del panel.
+- **Mismo cálculo que al cobrar.** `promotionDiscount` pasó del motor al contrato y lo usan el motor y la vista previa. Las reglas no cambiaron.
+- **Revisión por paso.** `web/src/panel/promotionSteps.ts` dice a qué paso pertenece cada campo y elige el servicio de muestra; pruebas en `tests/promotion-steps.test.ts`. «Continuar» solo muestra los errores de ese paso; al guardar, si algo falla, lleva al paso del error.
+- **Tocar un aviso de promoción ya no abre el editor** (decisión del dueño). Lleva a la lista, abre «Apagadas» si hace falta y resalta la promoción unos segundos, sin animación si el teléfono pide menos movimiento.
+- **Comprobado:** tipos y compilación de raíz y `web/` (sigue el aviso de 500 kB), sin React en la raíz. **794 pruebas en 59 suites en una sola corrida** en la base de Claude (`revision_r9p4_test`). CRLF y `git diff --check` limpios.
+
+### Revisión (crear promoción en 3 pasos)
+
+- **Sin hallazgos de seguridad.** Las páginas nuevas exigen `promotions.manage` y promociones encendidas; si no, vuelven a la lista. Guardar sigue pasando por la misma API y el mismo contrato que validan en el servidor.
+- **Claude comparó las capturas con las 6 pantallas de Stitch** en celular y computador, y probó en el navegador los errores por paso, el guardado, el botón atrás después de guardar y el aviso que resalta una promoción apagada.
+- **Diferencias aceptadas:** dorado en la opción elegida y radios del panel. En celular se agregó «Otro» para el porcentaje, que Stitch no trae.
+- **Nota:** en la corrida de Codex una prueba del simulador de WhatsApp falló una vez y pasó al repetir; en la de Claude pasó a la primera. Es de las que fallan a veces con carga y no tiene relación con este cambio.

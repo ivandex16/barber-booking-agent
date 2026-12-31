@@ -1,5 +1,5 @@
 // R2. El motor recibe solo los datos necesarios para calcular cada alternativa de cobro.
-import { promotionKind, type AppointmentPromotions, type Birthday, type ClientPromotion, type Promotion, type PromotionBody } from "./contract";
+import { promotionDiscount, promotionKind, type AppointmentPromotions, type Birthday, type ClientPromotion, type Promotion, type PromotionBody } from "./contract";
 import { toBogotaParts, weekdayOf } from "./time";
 
 export type PromotionAppointment = {
@@ -107,19 +107,6 @@ function reasonFor(p: EnginePromotion, appointment: PromotionAppointment, client
   }
 }
 
-function discount(p: EnginePromotion, price: number) {
-  switch (p.rewardKind) {
-    case "amount": return Math.min(price, p.rewardValue!);
-    case "percent": {
-      const exact = price * p.rewardValue! / 100;
-      const step = p.discountRounding;
-      return step === 1 ? Math.round(exact) : Math.floor(exact / step) * step;
-    }
-    case "fixed_price": return price - p.rewardValue!;
-    case "free": return price;
-  }
-}
-
 function visitDays(visitas: readonly ChargedVisit[]) {
   return visitas
     .map((v) => ({ ...v, day: new Date(toBogotaParts(v.chargedAt).date) }))
@@ -195,7 +182,7 @@ export function promotionsFor(
     if (p.maxUsesTotal !== null && p.usesTotal >= p.maxUsesTotal) continue;
     if (p.maxUsesPerClient !== null && (ficha ? p.usesByClient >= p.maxUsesPerClient : p.walkInWithClientCap === "deny")) continue;
 
-    const discountCOP = discount(p, cita.priceCOP);
+    const discountCOP = promotionDiscount(p, cita.priceCOP);
     if (discountCOP <= 0) continue;
     const reason = reasonFor(p, cita, ficha, previous, appointmentDay);
     if (reason) results.push({

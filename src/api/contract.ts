@@ -846,6 +846,21 @@ export const PromotionBody = z.object({
 });
 export type PromotionBody = z.infer<typeof PromotionBody>;
 
+export function promotionDiscount(
+  p: Pick<PromotionBody, "rewardKind" | "rewardValue" | "discountRounding">, price: number,
+) {
+  switch (p.rewardKind) {
+    case "amount": return Math.min(price, p.rewardValue!);
+    case "percent": {
+      const exact = price * p.rewardValue! / 100;
+      const step = p.discountRounding;
+      return step === 1 ? Math.round(exact) : Math.floor(exact / step) * step;
+    }
+    case "fixed_price": return price - p.rewardValue!;
+    case "free": return price;
+  }
+}
+
 export const Promotion = PromotionBody.safeExtend({
   id: z.uuid(),
   status: PromotionStatus,

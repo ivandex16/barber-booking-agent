@@ -9,7 +9,6 @@ import { manualResultLine, periodTotal, personLine, periods, periodText, resultL
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { promotionPhrase } from "./promotionCard";
 import { templates, type Template } from "./promotionForm";
-import { PromotionSheet } from "./PromotionSheet";
 import { Badge, Button, Fab, Card, Empty, FormError, Menu, Select, Sheet, Skeleton, Toggle } from "./ui";
 
 export function PromotionsPage() {
@@ -138,12 +137,28 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
     if (linked?.status === "off") setExpanded(true);
   }, [linked?.id, linked?.status]);
   const { rows, archived, leaving, finish } = usePromotionRows(promotions);
-  const [selectedSheet, setSheet] = useState<"choose" | Template | Promotion>();
-  const sheet = selectedSheet ?? (manage ? linked : undefined);
-  const close = () => {
-    setSheet(undefined);
-    if (promo) void navigate({ search: {}, replace: true });
-  };
+  const [choosing, setChoosing] = useState(false);
+  const create = (plantilla: Template) => void navigate({
+    to: "/panel/$slug/promociones/nueva", params: { slug }, search: { plantilla, paso: 1 },
+  });
+  const [highlight, setHighlight] = useState<string>();
+  useEffect(() => {
+    if (!promo || !list.isSuccess || (linked?.status === "off" && !expanded)) return;
+    if (linked && !document.getElementById(`promotion-${promo}`)) return;
+    setHighlight(linked?.id);
+    void navigate({ search: {}, replace: true, resetScroll: false });
+  }, [promo, list.isSuccess, linked, expanded, rows, navigate]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const target = document.getElementById(`promotion-${highlight}`);
+    // Espera a que termine de abrirse el grupo de apagadas.
+    const scroll = window.setTimeout(() => target?.scrollIntoView({ block: "center" }),
+      target?.closest(".promotion-group") ? 240 : 0);
+    const clear = window.setTimeout(() => setHighlight(undefined), 2200);
+    return () => { clearTimeout(scroll); clearTimeout(clear); };
+  }, [highlight]);
+
   const [period, setPeriod] = useState<Period>("current");
   const results = usePromotionResults(slug, resultsRange(period), showResults);
   const manual = showResults && results.isSuccess && manualResultLine(results.data.manual);
@@ -151,11 +166,13 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
   function card(p: Promotion) {
     const exiting = p.status !== "off" && leaving.has(p.id);
     return (
-      <div key={p.id} inert={exiting} className={exiting ? "promotion-leave" : "promotion-enter"}
+      <div key={p.id} id={`promotion-${p.id}`} inert={exiting} data-highlight={highlight === p.id || undefined} className={exiting ? "promotion-leave" : "promotion-enter"}
         onAnimationEnd={(event) => {
           if (exiting && event.target === event.currentTarget) finish(p.id);
         }}>
-        <PromotionCard slug={slug} promotion={p} phrase={promotionPhrase(p, names)} edit={manage ? () => setSheet(p) : undefined}>
+        <PromotionCard slug={slug} promotion={p} phrase={promotionPhrase(p, names)} edit={manage ? () => void navigate({
+          to: "/panel/$slug/promociones/$promotionId/editar", params: { slug, promotionId: p.id }, search: { paso: 1 },
+        }) : undefined}>
           {showResults && !results.error && (results.isPending ? <Skeleton className="h-5" /> : (
             <Usage {...resultLines(period, results.data.results.find((r) => r.promotionId === p.id))} />
           ))}
@@ -170,7 +187,7 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
         description={isEmpty && manage ? "Atrae más reservas con reglas automáticas para tus clientes."
           : "Descuentos automáticos en WhatsApp, web y recepción."}
         actions={manage && (
-          <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setSheet("choose")}><Plus className="size-4" aria-hidden="true" /> Nueva promoción</Button>
+          <Button className="max-lg:hidden! lg:inline-flex" onClick={() => setChoosing(true)}><Plus className="size-4" aria-hidden="true" /> Nueva promoción</Button>
         )} />
       {showResults && (!isEmpty || manual || period !== "current") && (
         <Card className="flex items-center justify-between gap-2 rounded-[var(--radius-md)]! p-3.5! lg:gap-4 lg:px-5!">
@@ -199,7 +216,7 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
                   : "Cuando haya promociones, podrás consultarlas aquí."}</p>
               </div>
             </Card>
-            {manage && <Templates grid onSelect={setSheet} />}
+            {manage && <Templates grid onSelect={create} />}
           </>
         ) : (
           <>
@@ -234,12 +251,9 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
           ))}
         </div>
       </Card>}
-      {manage && <Fab label="Nueva promoción" onClick={() => setSheet("choose")} />}
-      {manage && sheet === "choose" && (
-        <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
-      )}
-      {manage && sheet && sheet !== "choose" && (
-        <PromotionSheet slug={slug} initial={sheet} onClose={close} onSaved={close} />
+      {manage && <Fab label="Nueva promoción" onClick={() => setChoosing(true)} />}
+      {manage && choosing && (
+        <Sheet wrapTitle title="Nueva promoción" onClose={() => setChoosing(false)}><Templates onSelect={create} /></Sheet>
       )}
     </>
   );
@@ -255,7 +269,7 @@ function PromotionCard({ slug, promotion: p, phrase, edit, children }: {
   const off = p.status === "off";
   const Icon = p.conditionKind === "always" && (p.weekdays || p.startMin !== null) ? icons.slow_hours : icons[p.conditionKind];
   return (
-    <Card className="rounded-[var(--radius-md)]! p-4! [overflow-wrap:anywhere] lg:p-5!">
+    <Card className="rounded-[var(--radius-md)]! p-4! [overflow-wrap:anywhere] motion-safe:transition-colors lg:p-5! [[data-highlight]>&]:border-accent!">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-3 lg:flex lg:items-center lg:gap-6">
         <div className="flex min-w-0 flex-1 items-start gap-4">
           <div className={`hidden size-11 shrink-0 place-items-center rounded-[var(--radius-md)] border border-border bg-surface-raised lg:grid ${active ? "text-text" : "text-muted"}`}>
