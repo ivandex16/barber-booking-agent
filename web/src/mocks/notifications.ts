@@ -17,10 +17,11 @@ function inbox(slug: unknown) {
   const existing = inboxes.get(key);
   if (existing) return existing;
   const samples: Omit<Notices[number], "id" | "createdAt" | "readAt">[] = [
-    { kind: "promotion.activated", promotionId: samplePromotionIds.get("Descuento del día"), text: "Promoción activa: Descuento del día · $2.000 de descuento." },
-    { kind: "promotion.paused", promotionId: samplePromotionIds.get("Sellos"), text: "Se pausó la promoción Sellos." },
-    { kind: "promotion.off", promotionId: samplePromotionIds.get("Martes de barba"), text: "Se apagó la promoción Martes de barba." },
-    { kind: "promotion.updated", promotionId: samplePromotionIds.get("Cumpleaños"), text: "Cambiaron las condiciones de Cumpleaños: 20 % de descuento." },
+    { kind: "promotion.activated", promotionId: samplePromotionIds.get("Descuento del día"), text: "Ana activó la promoción Descuento del día · $2.000 de descuento." },
+    { kind: "promotion.paused", promotionId: samplePromotionIds.get("Sellos"), text: "Ana pausó la promoción Sellos." },
+    { kind: "promotion.off", promotionId: samplePromotionIds.get("Martes de barba"), text: "Ana apagó la promoción Martes de barba." },
+    { kind: "promotion.deleted", text: "Ana eliminó la promoción Fin de año." },
+    { kind: "promotion.updated", promotionId: samplePromotionIds.get("Cumpleaños"), text: "Ana cambió las condiciones de Cumpleaños: 20 % de descuento." },
   ];
   if (shop.role === "owner") {
     samples.unshift(
@@ -30,8 +31,8 @@ function inbox(slug: unknown) {
     );
   }
   samples.push(
-    { kind: "promotions.enabled", text: "Se encendió «Usar promociones»." },
-    { kind: "promotions.disabled", text: "Se apagó «Usar promociones»." },
+    { kind: "promotions.enabled", text: "Ana encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos." },
+    { kind: "promotions.disabled", text: "Ana apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos." },
   );
   if (shop.permissions.includes("appointments.no_show")) {
     samples.unshift({ kind: "no_show.report", appointmentId: "A005", text: "Andrés avisa que un cliente no vino (9:30 a. m.)." });

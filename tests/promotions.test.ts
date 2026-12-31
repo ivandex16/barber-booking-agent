@@ -70,6 +70,23 @@ describe("promociones para una cita", () => {
 
   const payment = (id: string) => `/panel/api/shops/filo/appointments/${id}/charge`;
 
+  test.each(["cobro", "oferta cancelada"])("impide borrar una promoción con %s", async (usage) => {
+    const p = await create();
+    const id = await book(10);
+    if (usage === "cobro") await charge(id, p.id);
+    else await pool.query(
+      `UPDATE appointments SET offered_promotion_id = $3, offered_promotion_summary = 'Oferta',
+       offered_discount_cop = 1000, status = 'cancelled' WHERE shop_id = $1 AND id = $2`, [shopId, id, p.id],
+    );
+    expect((await state(p.id, "off")).used).toBe(true);
+    await owner.delete(base + "/" + p.id).expect(409, {
+      error: "CONFLICT", message: "Esta promoción ya se usó. Puedes apagarla.",
+    });
+    expect((await list()).promotions).toMatchObject([{ id: p.id, used: true }]);
+    await expect(withShop(shopId, (db) => db.query("DELETE FROM promotions WHERE id = $1", [p.id])))
+      .rejects.toMatchObject({ code: "23503" });
+  });
+
   describe("tarjeta por WhatsApp", () => {
     const phone = "3101234567";
     const visits = { ...calendar, conditionKind: "visits", conditionValue: 2 };
@@ -651,9 +668,12 @@ test("crear, reemplazar sin cambiar el estado, apagar y reactivar. Registro por 
   expect((await pool.query("SELECT updated_at > created_at AS changed FROM promotions")).rows[0].changed).toBe(true);
   expect((await state(p.id, "off")).status).toBe("off");
   expect((await state(p.id, "active")).status).toBe("active");
+  expect(p.used).toBe(false);
+  await owner.delete(url).expect(204);
+  expect((await list()).promotions).toEqual([]);
   await owner.delete(url).expect(404);
   const log = await pool.query("SELECT action, target FROM audit_log WHERE action LIKE 'promotion.%' ORDER BY id");
-  expect(log.rows).toEqual(["create", "status", "update", "status", "status"].map((action) => ({ action: "promotion." + action, target: p.id })));
+  expect(log.rows).toEqual(["create", "status", "update", "status", "status", "delete"].map((action) => ({ action: "promotion." + action, target: p.id })));
 });
 
 test("el interruptor se refleja en la sesión y no altera la lista ordenada por estado y fecha", async () => {
@@ -699,7 +719,9 @@ test("otra barbería no ve la promoción ni puede cambiarla. RLS también proteg
   await other.patch(otherBase + "/" + p.id + "/status").send({ status: "off" }).expect(404);
   expect((await withShop(otherId, (db) => db.query("SELECT * FROM promotions"))).rows).toEqual([]);
   expect((await pool.query("SELECT id FROM promotions")).rows).toEqual([{ id: p.id }]);
-  await expect(withShop(shopId, (db) => db.query("DELETE FROM promotions"))).rejects.toMatchObject({ code: "42501" });
+  await other.delete(otherBase + "/" + p.id).expect(404);
+  expect((await withShop(otherId, (db) => db.query("DELETE FROM promotions"))).rowCount).toBe(0);
+  expect((await list()).promotions).toEqual([p]);
   await seedBarber(otherId, "otro", "Otro");
   await seedService(otherId, "otro", "Otro", 30, 10000);
   for (const fields of [{ serviceIds: ["otro"] }, { barberIds: ["otro"] },
@@ -734,6 +756,10 @@ test("dos altas con 99 apagadas solo permiten una más", async () => {
   const results = await Promise.all([owner.post(base).send(form), owner.post(base).send(form)]);
   expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
   expect(results.find((r) => r.status === 409)?.body).toEqual({ error: "CONFLICT", message: "Llegaste al máximo de promociones" });
+  const { promotions } = await list();
+  expect(promotions).toHaveLength(100);
+  await owner.delete(base + "/" + promotions.find((p) => p.status === "off")!.id).expect(204);
+  await create();
   expect((await list()).promotions).toHaveLength(100);
 });
 

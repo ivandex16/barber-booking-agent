@@ -28,22 +28,25 @@ test("la agenda abre la cita de ese día o muestra hoy si ya no existe", () => {
 });
 
 test("el administrador puede consultar promociones y fichas desde sus avisos", () => {
+  const deleted = { kind: "promotion.deleted" } as const;
+  expect(noticeTarget(deleted, shop)).toEqual({ to: "/panel/$slug/promociones", params, search: {} });
+  expect(noticeTarget(deleted, { ...shop, promotionsEnabled: false })).toBeUndefined();
   expect(noticeTarget(promotion, shop)).toEqual({ to: "/panel/$slug/promociones", params, search: { promo: promotion.promotionId } });
   expect(noticeTarget(barber, shop)).toEqual({ to: "/panel/$slug/barberos/$barberId", params: { ...params, ...barber } });
   expect(noticeTarget({}, shop)).toBeUndefined();
   expect(noticeTarget(promotion, { ...shop, promotionsEnabled: false })).toBeUndefined();
-  for (const notice of [promotion, barber, appointment]) {
+  for (const notice of [promotion, deleted, barber, appointment]) {
     expect(noticeTarget(notice, { ...shop, role: "barber" })).toBeUndefined();
   }
 });
 
 test("cada tipo tiene un título corto", () => {
   const kinds: Notice["kind"][] = [
-    "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotions.enabled",
+    "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotion.deleted", "promotions.enabled",
     "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
   ];
   expect(kinds.map(noticeTitle)).toEqual([
-    "Promoción activada", "Promoción pausada", "Promoción apagada", "Promoción editada", "Promociones encendidas",
+    "Promoción activada", "Promoción pausada", "Promoción apagada", "Promoción editada", "Promoción eliminada", "Promociones encendidas",
     "Promociones apagadas", "Cliente no vino", "Descuento puntual", "Cobro anulado", "Ausencia registrada",
   ]);
 });

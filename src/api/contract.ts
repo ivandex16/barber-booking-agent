@@ -740,6 +740,7 @@ export type PanelBookingBody = z.infer<typeof PanelBookingBody>;
 // Promociones (R2). POST y PUT reemplazan el formulario completo. null indica «sin restricción».
 // GET …/promotions para todos. Cambios con promotions.manage, interruptor solo del dueño.
 // POST …/promotions → 201 Promotion. PUT …/promotions/:id y PATCH …/:id/status → 200 Promotion.
+// DELETE …/promotions/:id → 204 si nunca se usó, 409 si ya se usó.
 // PUT …/promotions/enabled → { enabled }. 400 invalid_arguments o INVALID_INPUT, 403 FORBIDDEN,
 // 404 NOT_FOUND (promoción inexistente o ajena), 409 CONFLICT (límite de promociones).
 // ---------------------------------------------------------------------------
@@ -864,6 +865,7 @@ export function promotionDiscount(
 export const Promotion = PromotionBody.safeExtend({
   id: z.uuid(),
   status: PromotionStatus,
+  used: z.boolean(),
   summary: z.string().min(1),
   kind: z.enum(["personal", "calendar"]),
   createdAt: z.iso.datetime({ offset: true }),
@@ -1000,7 +1002,7 @@ export function promotionSummary(
 
 // R8. El contador incluye también los no leídos que no caben en la lista.
 export const NotificationKind = z.enum([
-  "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated",
+  "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotion.deleted",
   "promotions.enabled", "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
 ]);
 export type NotificationKind = z.infer<typeof NotificationKind>;

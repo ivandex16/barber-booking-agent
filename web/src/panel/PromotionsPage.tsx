@@ -1,10 +1,10 @@
 import { can } from "./permissions";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowRight, Award, Calendar, CalendarClock, ChevronDown, ChevronRight, Clock, Gift, HeartHandshake, Pencil, Plus, Power, Sparkles, Tag, UserPlus } from "lucide-react";
+import { ArrowRight, Award, Calendar, CalendarClock, ChevronDown, ChevronRight, Clock, Gift, HeartHandshake, Pencil, Plus, Power, Sparkles, Tag, Trash2, UserPlus } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { Promotion } from "@contract";
 import { errorText } from "./AuthPages";
-import { usePromotionResults, usePromotions, useSetPromotionStatus, useServices } from "./hooks";
+import { useDeletePromotion, usePromotionResults, usePromotions, useSetPromotionStatus, useServices } from "./hooks";
 import { manualResultLine, periodTotal, personLine, periods, periodText, resultLines, resultsRange, type Period } from "./promotionResults";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { promotionPhrase } from "./promotionCard";
@@ -262,7 +262,9 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
 function PromotionCard({ slug, promotion: p, phrase, edit, children }: {
   slug: string; promotion: Promotion; phrase: string; edit?: () => void; children: ReactNode;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"off" | "delete">();
+  const remove = useDeletePromotion(slug);
+  const deleting = confirm === "delete";
   const change = useSetPromotionStatus(slug);
   const setStatus = (status: Promotion["status"]) => change.mutate({ id: p.id, status });
   const active = p.status === "active";
@@ -297,16 +299,30 @@ function PromotionCard({ slug, promotion: p, phrase, edit, children }: {
         {edit && !confirm && (
           <Menu label={`Acciones de ${p.name}`} disabled={change.isPending} items={[
             { label: "Editar", icon: <Pencil className="size-4" aria-hidden="true" />, onSelect: edit },
-            ...(off ? [] : [{ label: "Apagar", icon: <Power className="size-4" aria-hidden="true" />, danger: true, onSelect: () => setConfirm(true) }]),
+            ...(off ? [] : [{ label: "Apagar", icon: <Power className="size-4" aria-hidden="true" />, danger: true, onSelect: () => setConfirm("off") }]),
+            ...(p.used ? [] : [{ label: "Eliminar", icon: <Trash2 className="size-4" aria-hidden="true" />, danger: true, onSelect: () => setConfirm("delete") }]),
           ]} />
         )}
       </div>
-      {edit && confirm && !off && (
+      {edit && confirm && (
         <div className="mt-3 border-t border-border pt-3">
-          <p className="mb-3 text-sm">¿Apagar «{p.name}»? Deja de aplicarse y pasa a Apagadas. Puedes reactivarla después.</p>
+          {deleting ? (
+            <p className="mb-3 text-sm">¿Eliminar «{p.name}»? Se borra para siempre y no se puede deshacer.</p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm">¿Apagar «{p.name}»? Deja de aplicarse y pasa a Apagadas. Puedes reactivarla después.</p>
+              {p.used && <p className="mb-3 text-sm">No se puede eliminar porque ya se usó; sus usos siguen en los resultados.</p>}
+            </>
+          )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="danger" aria-label={`Apagar ${p.name}`} loading={change.isPending} onClick={() => setStatus("off")}>Apagar</Button>
-            <Button autoFocus variant="ghost" aria-label={`Cancelar apagado de ${p.name}`} disabled={change.isPending} onClick={() => setConfirm(false)}>Cancelar</Button>
+            {deleting ? (
+              <Button variant="danger" aria-label={`Eliminar ${p.name}`} loading={remove.isPending}
+                onClick={() => remove.mutate(p.id, { onError: () => setConfirm(undefined) })}>Eliminar</Button>
+            ) : (
+              <Button variant="danger" aria-label={`Apagar ${p.name}`} loading={change.isPending} onClick={() => setStatus("off")}>Apagar</Button>
+            )}
+            <Button autoFocus variant="ghost" aria-label={`Cancelar ${deleting ? "eliminación" : "apagado"} de ${p.name}`}
+              disabled={change.isPending || remove.isPending} onClick={() => setConfirm(undefined)}>Cancelar</Button>
           </div>
         </div>
       )}

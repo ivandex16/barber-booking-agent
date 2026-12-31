@@ -19,7 +19,6 @@ test.each([
   "TRUNCATE appointments",
   "TRUNCATE appointment_charges",
   "TRUNCATE promotions",
-  "DELETE FROM promotions",
   "CREATE TABLE intrusa (id int)",
   "ALTER TABLE barbers DISABLE ROW LEVEL SECURITY",
   "DROP POLICY shop_isolation ON barbers",
@@ -27,6 +26,13 @@ test.each([
   "UPDATE audit_log SET action = 'otra'",
 ])("no puede: %s", async (sql) => {
   await expect(pool.query(sql)).rejects.toThrow(/permission denied|must be owner/);
+});
+
+test("la migración 31 permite eliminar promociones a los dos roles de la aplicación", async () => {
+  const { rows } = await pool.query(
+    "SELECT has_table_privilege('api_user', 'promotions', 'DELETE') AS api, has_table_privilege('app_user', 'promotions', 'DELETE') AS app",
+  );
+  expect(rows).toEqual([{ api: true, app: true }]);
 });
 
 test("fuera de withShop ve todas las barberías; dentro, solo la suya", async () => {

@@ -218,7 +218,10 @@ export function useAgendaAction<T, R>(fn: (arg: T) => Promise<R>, meta?: Feedbac
     mutationFn: fn,
     meta,
     onSettled: () => {
-      if (chargeSlug) void qc.invalidateQueries({ queryKey: ["promotion-results", chargeSlug] });
+      if (chargeSlug) {
+        void qc.invalidateQueries({ queryKey: ["promotion-results", chargeSlug] });
+        void qc.invalidateQueries({ queryKey: ["promotions", chargeSlug] });
+      }
       void qc.invalidateQueries({ queryKey: ["panel-slots"] });
       void qc.invalidateQueries({ queryKey: ["client"] });
       void qc.invalidateQueries({ queryKey: ["clients"] });
@@ -454,6 +457,20 @@ export function useSavePromotion(slug: string, id?: string) {
       qc.invalidateQueries({ queryKey: ["client", slug] }),
     ]),
     meta: { success: "Promoción guardada", error: "No pudimos guardar la promoción" },
+  });
+}
+
+export function useDeletePromotion(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => panelApi.deletePromotion(slug, id),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["promotions", slug] }),
+      qc.invalidateQueries({ queryKey: ["promotion-results", slug] }),
+      qc.invalidateQueries({ queryKey: ["client", slug] }),
+      qc.invalidateQueries({ queryKey: ["appointment-promotions", slug] }),
+    ]),
+    meta: { success: "Promoción eliminada", error: "No pudimos eliminar la promoción" },
   });
 }
 

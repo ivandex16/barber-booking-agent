@@ -29,6 +29,7 @@ export async function prepareNotice(shopId: string, actor: Actor | undefined, ki
 export type Audience = Awaited<ReturnType<typeof prepareNotice>>;
 type Event =
   | { kind: "promotion.activated" | "promotion.paused" | "promotion.off" | "promotion.updated"; promotion: Promotion }
+  | { kind: "promotion.deleted"; promotionName: string }
   | { kind: "promotions.enabled" | "promotions.disabled" }
   | { kind: "no_show.report"; appointmentId: string; barberName: string; start: Date }
   | { kind: "charge.manual"; appointmentId: string; service: string; amount: number; price: number; reason: string }
@@ -41,12 +42,13 @@ const percent = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 
 function message(e: Event, name: string): string {
   switch (e.kind) {
-    case "promotion.activated": return `Promoción activa: ${e.promotion.name} · ${e.promotion.summary}`;
-    case "promotion.paused": return `Se pausó la promoción ${e.promotion.name}.`;
-    case "promotion.off": return `Se apagó la promoción ${e.promotion.name}.`;
-    case "promotion.updated": return `Cambiaron las condiciones de ${e.promotion.name}: ${e.promotion.summary}`;
-    case "promotions.enabled": return "Se encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos.";
-    case "promotions.disabled": return "Se apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos.";
+    case "promotion.activated": return `${name} activó la promoción ${e.promotion.name} · ${e.promotion.summary}`;
+    case "promotion.paused": return `${name} pausó la promoción ${e.promotion.name}.`;
+    case "promotion.off": return `${name} apagó la promoción ${e.promotion.name}.`;
+    case "promotion.updated": return `${name} cambió las condiciones de ${e.promotion.name}: ${e.promotion.summary}`;
+    case "promotion.deleted": return `${name} eliminó la promoción ${e.promotionName}.`;
+    case "promotions.enabled": return `${name} encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos.`;
+    case "promotions.disabled": return `${name} apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos.`;
     case "no_show.report": return `${e.barberName} avisa que un cliente no vino (${hour.format(e.start)}).`;
     case "charge.manual":
       return `${name} dio un descuento puntual de ${formatPesos(e.amount)} (${percent.format(100 * e.amount / e.price)} %) en ${e.service}. Motivo: ${e.reason}`;

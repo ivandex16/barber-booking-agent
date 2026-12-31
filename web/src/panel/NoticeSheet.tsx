@@ -13,7 +13,7 @@ import { useMinuteClock } from "./useMinuteClock";
 
 const icons = {
   "promotion.activated": BadgePercent, "promotion.paused": BadgePercent,
-  "promotion.off": BadgePercent, "promotion.updated": BadgePercent,
+  "promotion.off": BadgePercent, "promotion.updated": BadgePercent, "promotion.deleted": BadgePercent,
   "promotions.enabled": BadgePercent, "promotions.disabled": BadgePercent,
   "no_show.report": UserRoundX, "charge.manual": Percent,
   "charge.void": ReceiptText, "barber.day_off": CalendarOff,

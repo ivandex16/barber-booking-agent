@@ -1,6 +1,6 @@
 import { notify, prepareNotice, type Actor } from "./notifications.service";
 import { accountNames } from "./auth.service";
-// R2. El estado y el interruptor se cambian por separado del formulario. No se borran promociones.
+// R2. El estado y el interruptor se cambian por separado del formulario.
 import { todayInBogota } from "./time";
 import type { Result } from "./booking.service";
 import { MAX_PROMOTIONS, promotionKind, promotionRewardSummary, promotionSummary, type Promotion, type PromotionBody } from "./contract";
@@ -9,7 +9,7 @@ import { withBookingOffer } from "./promotions.engine";
 import type { AppointmentPromotions, PromotionResultsQuery, PromotionResultsResponse } from "./contract";
 import { clientProgress, promotionsFor, type PromotionClient, type ChargedVisit, type EnginePromotion, type PromotionAppointment } from "./promotions.engine";
 
-type Row = PromotionBody & { id: string; status: Promotion["status"]; createdAt: Date };
+type Row = PromotionBody & { id: string; status: Promotion["status"]; createdAt: Date; used?: boolean };
 const missing = { ok: false, code: "NOT_FOUND", message: "No encontramos esa promoción." } as const;
 
 // Una sola correspondencia para leer, crear y reemplazar. Ningún identificador SQL viene del navegador.
@@ -59,7 +59,7 @@ async function catalog(db: Db, shopId: string, selection?: PromotionBody) {
 
   function present(row: Row): Promotion {
     return {
-      ...row, createdAt: row.createdAt.toISOString(),
+      ...row, used: row.used ?? false, createdAt: row.createdAt.toISOString(),
       kind: promotionKind(row.conditionKind), summary: promotionSummary(row, names),
     };
   }
@@ -282,10 +282,35 @@ export async function resultadosPromociones(shopId: string, range: PromotionResu
   return { ...range, results, manual };
 }
 
+const used = `EXISTS (SELECT 1 FROM appointment_charges WHERE shop_id = $1 AND promotion_id = promotions.id)
+           OR EXISTS (SELECT 1 FROM appointments WHERE shop_id = $1 AND offered_promotion_id = promotions.id)`;
+const withUsage = `${select}, (${used}) AS used`;
+
+export async function eliminarPromocion(shopId: string, id: string, actor: Actor): Promise<Result<void>> {
+  const conflict = { ok: false, code: "CONFLICT", message: "Esta promoción ya se usó. Puedes apagarla." } as const;
+  const audience = await prepareNotice(shopId, actor, "promotion.deleted");
+  try {
+    return await withShop<Result<void>>(shopId, async (db) => {
+      const { rows: [row] } = await db.query<{ name: string; used: boolean }>(
+        `SELECT name, (${used}) AS used FROM promotions WHERE shop_id = $1 AND id = $2 FOR UPDATE`, [shopId, id],
+      );
+      if (!row) return missing;
+      if (row.used) return conflict;
+      await db.query("DELETE FROM promotions WHERE shop_id = $1 AND id = $2", [shopId, id]);
+      await notify(db, shopId, { kind: "promotion.deleted", promotionName: row.name }, audience);
+      return { ok: true, data: undefined };
+    });
+  } catch (error) {
+    // Una cita o un cobro pudo confirmar la referencia mientras esperábamos el bloqueo.
+    if (error instanceof Error && "code" in error && error.code === "23503") return conflict;
+    throw error;
+  }
+}
+
 export function listarPromociones(shopId: string): Promise<Promotion[]> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<Row>(
-      `SELECT ${select} FROM promotions WHERE shop_id = $1
+      `SELECT ${withUsage} FROM promotions WHERE shop_id = $1
        ORDER BY CASE status WHEN 'active' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, created_at DESC, id`,
       [shopId],
     );
@@ -321,7 +346,7 @@ export async function guardarPromocion(shopId: string, body: PromotionBody, id?:
     const sql = id
       ? `UPDATE promotions SET (${fields}) = (${params}), updated_at = now() WHERE shop_id = $1 AND id = $${values.length + 1}`
       : `INSERT INTO promotions (shop_id, ${fields}) VALUES ($1, ${params})`;
-    const { rows } = await db.query<Row>(`${sql} RETURNING ${select}`, id ? [...values, id] : values);
+    const { rows } = await db.query<Row>(`${sql} RETURNING ${withUsage}`, id ? [...values, id] : values);
     const data = present(rows[0]!);
     if (id ? data.status !== "off" : data.status === "active") {
       await notify(db, shopId, { kind, promotion: data }, audience);
@@ -339,7 +364,7 @@ export async function cambiarEstadoPromocion(shopId: string, id: string, status:
     );
     if (!previous.rows[0]) return missing;
     const { rows } = await db.query<Row>(
-      `UPDATE promotions SET status = $3, updated_at = now() WHERE shop_id = $1 AND id = $2 RETURNING ${select}`,
+      `UPDATE promotions SET status = $3, updated_at = now() WHERE shop_id = $1 AND id = $2 RETURNING ${withUsage}`,
       [shopId, id, status],
     );
     if (!rows[0]) return missing;
