@@ -1,0 +1,90 @@
+# Plan R9: rediseño del panel (Avisos, Equipo y Promociones)
+
+Estado: **aprobado** (30 dic 2026), con D1 a D6 tal como están abajo. Referencia: proyecto de Stitch «Filo Barber Club Admin», 11 pantallas en celular y computador (22 diseños).
+
+## Idea central
+
+Llevar al panel el diseño nuevo de Stitch **sin cambiar lo que hace el panel**. Todo es de la web (`web/`): no hay migraciones ni cambios en la API. Se usan los componentes de `ui.tsx` y los tokens de `themes.css`, y debe verse bien en los cinco temas. Los colores de Stitch (tema oro) solo sirven de guía.
+
+## Qué cambia en cada pantalla
+
+### Avisos (campana y lista)
+
+Ya funciona desde R8. El diseño nuevo cambia el aspecto:
+
+- Cada aviso tiene un **título corto** según su tipo («Cobro anulado», «Descuento puntual», «Ausencia registrada», «Cliente no vino», «Promoción activada»…) y debajo el texto que ya existe. El título sale del tipo de aviso, sin cambiar la API.
+- Los no leídos van en tarjeta con borde de color a la izquierda y un punto; los leídos, en tarjeta plana.
+- Encabezado con contador («3 nuevos») y una línea «Más recientes arriba» junto a «Marcar todo como leído».
+- Vacío con icono `BellOff` y la frase «Cuando tu equipo registre novedades, aparecerán aquí.».
+- En computador ya se abre como panel lateral de 460 px, como en Stitch.
+
+### Equipo
+
+- **Lista más compacta:** una fila por persona. El dueño sin acciones. Administradores con etiquetas de los grupos de permisos que tienen («Agenda y caja», «Clientes», «Configuración (parcial)») y un menú «…» con «Cambiar permisos» y «Quitar acceso». Barberos con su foto y «Ficha: nombre».
+- **Invitaciones pendientes** en la misma lista: «Pendiente · vence el 02/01/2027» y «Revocar».
+- **Aviso nuevo arriba:** «2 barberos sin acceso · Invitar». Se calcula en la web con las fichas activas que no tienen cuenta ni invitación. «Invitar» abre «Agregar persona» con Barbero ya elegido.
+- **Agregar persona:** el rol va primero (dos botones: Administrador / Barbero), luego nombre y correo con su etiqueta visible.
+  - Administrador: «Permisos recomendados» cerrados, con un botón «Personalizar» que abre la lista. Se siguen usando los `Toggle` de hoy.
+  - Barbero: selector de ficha (solo las libres, como hoy) y la nota «El barbero solo verá su propia agenda y podrá avisar si un cliente no vino.».
+- **Enlace creado:** tarjeta con «Invitación para Laura Martínez · Administrador · Vence en 48 horas» y un recuadro de aviso con «Este enlace solo se muestra una vez. Cópialo o envíalo ahora antes de cerrar.». Botones Copiar y Enviar por WhatsApp como hoy.
+- Se conserva la línea «Verificación en dos pasos», que Stitch no muestra.
+
+### Promociones: lista y plantillas
+
+- **Sin pestañas por estado.** Todas las promociones en una sola lista, cada una con su etiqueta de estado (Activa en verde, Pausada en gris, Apagada).
+- Cada tarjeta: nombre, estado, resumen, «N usos este mes», un **interruptor** y un menú «…».
+- Arriba, una tarjeta de **resumen del periodo** con un selector («Este mes», «Mes pasado», «Últimos 90 días») y el total: «42 usos · $630.000». El total se suma en la web con los resultados que ya llegan.
+- «Descuentos puntuales» en su propia tarjeta: «Este mes en caja», total, cantidad y una línea por persona.
+- **Plantillas:** de 3 pasan a 6. Todas usan condiciones que ya existen en el contrato:
+  - Sellos (`visits`), Cumpleaños (`birthday`) y En blanco: ya están.
+  - Primera visita (`first_visit`): «Bienvenida a clientes nuevos».
+  - Te extrañamos (`win_back`, 45 días): «Si lleva 45 o más días sin venir».
+  - Horas flojas (`always` con días y horario): «Horarios de baja demanda».
+
+### Crear promoción en 3 pasos
+
+Hoy es un formulario largo en una hoja. Stitch lo parte en tres pantallas con barra de progreso, «Paso N de 3», volver y un botón fijo abajo («Continuar» / «Guardar promoción»):
+
+1. **¿Cuándo aplica?** Nombre y la condición en tarjetas. Si es por visitas, ahí mismo: «Qué servicios dan sello», vencimiento y «Más reglas» (cuándo se entrega el premio, cómo vencen los sellos, si la visita con premio pone sello).
+2. **¿Qué gana el cliente?** Tipo de premio, valores rápidos (10, 20, 50 %), «En qué servicios se usa el premio», barberos y una vista previa «Así se verá: $25.000 → $12.500» con el precio de un servicio real.
+3. **Límites** (todo opcional): fechas, días, horario, usos por cliente y en total.
+
+La lógica de `promotionForm.ts` (validación con el contrato, `patchForm`, `changeCondition`) no cambia: solo se reparte en pasos. Al pasar de paso se validan los campos de ese paso; al guardar, todo.
+
+**Correcciones sobre Stitch** (el diseño tiene cosas que no existen o que ya cambiamos):
+
+- «Cuentan visitas sin cita» no existe. No se agrega. La regla real de clientes de paso (`walkInWithClientCap`) va en el paso 3, solo cuando aplica.
+- El redondeo es «Al peso», «A $100» o «A $1.000», y solo con % de descuento: va en el paso 2, no en las reglas de sellos.
+- Los textos de servicios usan los que se aprobaron en el PR #119.
+- Las fechas y horas usan los selectores que ya tiene el panel, no texto libre.
+
+## Lo que Stitch muestra y no se hace en R9
+
+- **Selector de sede** («Sede Chapinero» con flecha): el panel ya cambia de barbería desde su propio menú. No se agrega uno nuevo.
+- **Contador rojo** en la campana: ver D5.
+- **Barra de pestañas del celular:** en cada diseño la cuarta pestaña es la pantalla que se está mostrando (Promociones en uno, Equipo en otro). Parece un detalle del mockup: ver D2.
+
+## Reparto
+
+| # | Parte | Rama | Migración | Agente | Depende de |
+|---|---|---|---|---|---|
+| 1 | Avisos | `feat/r9-avisos` | — | Codex | — |
+| 2 | Equipo | `feat/r9-equipo` | — | Codex | — |
+| 3 | Promociones: lista y plantillas | `feat/r9-promociones-lista` | — | Codex | — |
+| 4 | Crear promoción en 3 pasos | `feat/r9-promociones-pasos` | — | Codex | 3 |
+
+Claude revisa cada parte con capturas en celular y computador, en al menos dos temas (uno oscuro y `clasico`). Las partes 1 a 3 no se tocan entre sí, pero van una a la vez para no pelear por el mismo árbol de trabajo.
+
+## Decisiones (aprobadas por el dueño el 30 dic 2026, todas como se proponían)
+
+- **D1. Interruptor de las promociones.** Hay tres estados (activa, pausada, apagada) y el interruptor tiene dos. Propuesta: el interruptor pasa de activa a pausada y al revés; «Editar» y «Apagar» van en el menú «…». Una apagada muestra «Reactivar» en lugar del interruptor.
+- **D2. Pestañas del celular.** Propuesta: se quedan como hoy (Inicio, Agenda, Barberos, Más), y «Más» se marca cuando la pantalla abierta está dentro de «Más». Alternativa: cambiar la cuarta pestaña según el rol, pero entonces Clientes, Servicios, Ajustes y Equipo necesitan otro lugar.
+- **D3. Pestañas por estado en Promociones.** Propuesta: quitarlas como en Stitch y ordenar activas, luego pausadas, luego apagadas. Si hay muchas apagadas, se agrupan al final bajo «Apagadas (N)» plegado.
+- **D4. Etiqueta del tipo de promoción** («Según el cliente», «Con ficha», «Para todos»). Stitch no la muestra. Propuesta: dejarla en el resumen como texto pequeño y no como etiqueta, para que el estado sea lo único resaltado.
+- **D5. Color del contador de avisos.** Stitch lo pone rojo (`danger`); hoy usa el color del tema (`accent`). Propuesta: rojo, que es lo que la gente reconoce como «sin leer», siempre que se lea bien en los cinco temas.
+- **D6. Plantillas nuevas.** Propuesta: agregar Primera visita, Te extrañamos (45 días) y Horas flojas (lunes a jueves, de 2:00 a 5:00 p. m., 20 %). Hay que confirmar esos valores por defecto.
+
+## Fuera de este plan
+
+- Partir la web en trozos para que cargue más rápido (B1 de la propuesta de deuda): conviene hacerlo antes o después, no mezclado.
+- Rediseñar Inicio, Agenda, Clientes, Servicios y Ajustes: Stitch todavía no tiene pantallas nuevas para ellas.
