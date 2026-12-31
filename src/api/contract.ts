@@ -781,7 +781,7 @@ export const PromotionBody = z.object({
   endMin: minute,
   maxUsesTotal: uses,
   maxUsesPerClient: uses,
-  stampServiceIds: promotionIdList("Elige al menos un servicio que sume sellos."),
+  stampServiceIds: promotionIdList("Elige al menos un servicio que dé sello."),
   stampsExpireMonths: promoInteger.min(1, "Elige de 1 a 36 meses.").max(36, "Elige de 1 a 36 meses.").nullable().default(null),
   stampsRewardOn: z.enum(["next", "completing"], "Elige cuándo dar el premio.").default("next"),
   redeemVisitEarnsStamp: z.boolean("Elige si el canje suma un sello.").default(false),
