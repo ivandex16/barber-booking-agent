@@ -112,6 +112,23 @@ test("No vino usa la ficha y la hora local, solo para dueño y administrador aut
   }
 });
 
+test("la fecha de la cita es la de Bogotá y se omite si la cita ya no existe", async () => {
+  const start = bogotaDateTime("2026-12-29", 21 * 60);
+  const a = await insertAppointment({ shopId: shop, barberId: "andres", serviceId: "corte", clientName: "Pedro",
+    clientPhone: "3001112222", start, end: new Date(start.getTime() + 1800000) });
+  await pool.query(
+    `WITH inserted AS (
+       INSERT INTO notifications (shop_id,kind,text,appointment_id)
+       VALUES ($1,'charge.void','A',$2), ($1,'charge.void','B','A99999') RETURNING shop_id,id
+     ) INSERT INTO notification_recipients (shop_id,notification_id,owner_id) SELECT shop_id,id,$3 FROM inserted`,
+    [shop, a.id, owner.id],
+  );
+  const { notifications } = await owner.inbox();
+  expect(notifications).toHaveLength(2);
+  expect(notifications.find((n) => n.appointmentId === a.id)?.appointmentDate).toBe("2026-12-29");
+  expect(notifications.find((n) => n.appointmentId === "A99999")).not.toHaveProperty("appointmentDate");
+});
+
 test("el barbero no puede listar ni marcar avisos", async () => {
   await barber.browser.get(path).expect(403);
   await barber.browser.post(read).send({ all: true }).expect(403);

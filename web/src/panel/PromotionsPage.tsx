@@ -1,5 +1,5 @@
 import { can } from "./permissions";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { Cake, ChevronRight, FilePlus, Pencil, Plus, Stamp } from "lucide-react";
 import { useState } from "react";
 import type { Promotion } from "@contract";
@@ -58,10 +58,22 @@ const groups = { active: "Activas", paused: "Pausadas", off: "Apagadas" };
 
 function PromotionList({ slug, manage, showResults }: { slug: string; manage: boolean; showResults: boolean }) {
   const list = usePromotions(slug);
-  const [tab, setTab] = useState<Status>("active");
-  const [sheet, setSheet] = useState<"choose" | Template | Promotion>();
-  const close = () => setSheet(undefined);
+  const { promo } = useSearch({ from: "/panel/$slug/promociones" });
+  const navigate = useNavigate({ from: "/panel/$slug/promociones" });
   const promotions = list.data?.promotions ?? [];
+  const linked = promotions.find((p) => p.id === promo);
+  const [selectedTab, setSelectedTab] = useState<Status>("active");
+  const [selectedSheet, setSheet] = useState<"choose" | Template | Promotion>();
+  const tab = linked?.status ?? selectedTab;
+  const sheet = selectedSheet ?? (manage ? linked : undefined);
+  const setTab = (status: Status) => {
+    setSelectedTab(status);
+    if (promo) void navigate({ search: {}, replace: true });
+  };
+  const close = (status = tab) => {
+    setSheet(undefined);
+    setTab(status);
+  };
   const [period, setPeriod] = useState<Period>("current");
   const results = usePromotionResults(slug, resultsRange(period), showResults);
   const manual = showResults && results.isSuccess && manualResultLine(results.data.manual);
@@ -122,10 +134,10 @@ function PromotionList({ slug, manage, showResults }: { slug: string; manage: bo
         ))}
       </div>}
       {manage && sheet === "choose" && (
-        <Sheet wrapTitle title="Nueva promoción" onClose={close}><Templates onSelect={setSheet} /></Sheet>
+        <Sheet wrapTitle title="Nueva promoción" onClose={() => close()}><Templates onSelect={setSheet} /></Sheet>
       )}
       {manage && sheet && sheet !== "choose" && (
-        <PromotionSheet slug={slug} initial={sheet} onClose={close} onSaved={(p) => { setTab(p.status); close(); }} />
+        <PromotionSheet slug={slug} initial={sheet} onClose={() => close()} onSaved={(p) => close(p.status)} />
       )}
     </>
   );

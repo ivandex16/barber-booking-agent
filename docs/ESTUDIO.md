@@ -1623,3 +1623,18 @@ Se eligió la segunda. Hay un detalle: para saber a quién avisar hay que leer e
 Y la base también cuida aquí: un aviso no se puede borrar ni editar. Lo único que se puede cambiar es la fecha en que se leyó, y ese permiso se da por columna, no por tabla.
 
 La idea para recordar: lo que cuenta que algo pasó debe guardarse junto con eso que pasó.
+
+## 83. El enlace guarda a dónde ir
+
+Hecha por Codex y revisada por Claude.
+
+Un aviso dice «Ana anuló un cobro». Lo útil es tocarlo y caer justo en esa cita. Había dos maneras:
+
+- **Guardarlo en la memoria de la pantalla:** el aviso le pasa la cita a la Agenda por dentro. Funciona, pero si recargas la página o usas «atrás», se pierde.
+- **Ponerlo en el enlace:** `/agenda?dia=2026-12-30&cita=A005`. La Agenda lee el enlace y abre esa cita. Recargar, volver atrás o compartir el enlace dan el mismo resultado.
+
+Se eligió el enlace, como ya se hacía con el día y la vista de la Agenda. Al cerrar la cita, el enlace se limpia para que no vuelva a abrirse sola.
+
+Un detalle de seguridad: que un enlace diga «abre esta cita» no da permiso para verla. La Agenda solo la abre si está entre las citas que la API ya le entregó, y Promociones solo abre la promoción a quien puede editarla. El enlace elige qué mostrar, no quién puede verlo.
+
+La idea para recordar: lo que una pantalla debe recordar entre recargas va en el enlace, y quien decide los permisos sigue siendo la API.

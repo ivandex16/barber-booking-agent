@@ -35,6 +35,7 @@ const promotions = [
   make(PromotionBody.parse({ name: "Martes de barba", conditionKind: "always", weekdays: [2],
     rewardKind: "amount", rewardValue: 5000, serviceIds: ["barba"], maxUsesPerClient: 1, walkInWithClientCap: "deny" }), "off"),
 ];
+export const samplePromotionIds = new Map(promotions.map((p) => [p.name, p.id]));
 const cutOffer = make(PromotionBody.parse({ name: "Corte especial", conditionKind: "always",
   rewardKind: "percent", rewardValue: 20, serviceIds: ["corte"], startMin: 540, endMin: 720 }), "active");
 export const offeredIds = new Map([["A010", cutOffer.id]]);

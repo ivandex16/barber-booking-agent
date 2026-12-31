@@ -1,7 +1,7 @@
 import { pool, withShop, type Db } from "./db";
 import { formatPesos, type NotificationKind, type NotificationsResponse, type Promotion, type ReadNotificationsBody } from "./contract";
 import type { Permission, Role } from "./permissions";
-import { TIME_ZONE } from "./time";
+import { TIME_ZONE, todayInBogota } from "./time";
 
 export type Actor = { id: string; name: string; role: Role };
 type Member = { id: string; role: Role; permissions: Permission[] };
@@ -73,24 +73,26 @@ export async function notify(db: Db, shopId: string, event: Event, audience: Aud
 }
 
 const inbox = `FROM notification_recipients r JOIN notifications n
-  ON n.shop_id = r.shop_id AND n.id = r.notification_id
-  WHERE r.shop_id = $1 AND r.owner_id = $2 AND n.created_at >= now() - interval '30 days'`;
+  ON n.shop_id = r.shop_id AND n.id = r.notification_id`;
+const recipient = `WHERE r.shop_id = $1 AND r.owner_id = $2 AND n.created_at >= now() - interval '30 days'`;
 
 export function listNotifications(shopId: string, ownerId: string): Promise<NotificationsResponse> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<{
       id: string; kind: NotificationKind; text: string; created_at: Date; read_at: Date | null; unread: number;
-      appointment_id: string | null; promotion_id: string | null; barber_id: string | null;
+      appointment_id: string | null; start_at: Date | null; promotion_id: string | null; barber_id: string | null;
     }>(
-      `SELECT n.id, n.kind, n.text, n.created_at, r.read_at, n.appointment_id, n.promotion_id, n.barber_id,
+      `SELECT n.id, n.kind, n.text, n.created_at, r.read_at, n.appointment_id, a.start_at, n.promotion_id, n.barber_id,
               (count(*) FILTER (WHERE r.read_at IS NULL) OVER ())::int AS unread
-       ${inbox} ORDER BY n.created_at DESC, n.id DESC LIMIT 100`, [shopId, ownerId],
+       ${inbox} LEFT JOIN appointments a ON a.shop_id = n.shop_id AND a.id = n.appointment_id
+       ${recipient} ORDER BY n.created_at DESC, n.id DESC LIMIT 100`, [shopId, ownerId],
     );
     return {
       unread: rows[0]?.unread ?? 0,
       notifications: rows.map((r) => ({
         id: r.id, kind: r.kind, text: r.text, createdAt: r.created_at.toISOString(), readAt: r.read_at?.toISOString() ?? null,
         ...(r.appointment_id && { appointmentId: r.appointment_id }),
+        ...(r.start_at && { appointmentDate: todayInBogota(r.start_at) }),
         ...(r.promotion_id && { promotionId: r.promotion_id }),
         ...(r.barber_id && { barberId: r.barber_id }),
       })),
@@ -107,7 +109,7 @@ export function readNotifications(shopId: string, ownerId: string, body: ReadNot
       [shopId, ownerId, "ids" in body ? body.ids : null],
     );
     const { rows } = await db.query<{ unread: number }>(
-      `SELECT count(*)::int AS unread ${inbox} AND r.read_at IS NULL`, [shopId, ownerId],
+      `SELECT count(*)::int AS unread ${inbox} ${recipient} AND r.read_at IS NULL`, [shopId, ownerId],
     );
     return rows[0]!;
   });
