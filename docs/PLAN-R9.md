@@ -84,6 +84,24 @@ Ya funciona desde R8. El diseño nuevo cambia el aspecto:
 
 **Revisión de Claude · 31 dic 2026.** Aprobada sin correcciones. 779 pruebas en 56 suites en una sola corrida en `revision_r9p3_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px en oro y clásico, y prueba propia en el navegador de pausar, reactivar y apagar. Un detalle menor queda para la parte 4: el interruptor debe llevar el nombre de la promoción en su etiqueta. Sin migración.
 
+#### Avance de Codex · Promociones como Stitch
+
+- En `fix/promociones-stitch` ajusté las filas, las seis plantillas, el resumen y los descuentos puntuales. El panel comparte el menú de 36/40 px y el interruptor verde o gris de 44 × 24 px. La tarjeta resume el premio y la condición. Editar conserva la regla completa. Del contrato solo exporté dos formateadores. Sin cambios de API ni migraciones.
+- Pasaron 787 pruebas en 58 suites con `promos_stitch_test`, TypeScript en la raíz (sin React ni TSX de la web en `--listFiles`), la compilación de raíz, los tipos y la compilación de web. Vite conserva el aviso de 500 kB. Con Playwright comprobé los tres periodos, la posición al pausar, cancelar el apagado, apagar y reactivar con movimiento reducido en móvil y normal en escritorio.
+- Comparé 25 capturas en oro de `.playwright-mcp/promos-stitch/` con la referencia HTML de Stitch. Usé 360 × 800 y 1280 × 800 en vez de los anchos de referencia de 390 y 1440. La simulación vacía se abre con `vacia@example.invalid`. Norte permite comprobar la vista sin gestión.
+
+| Capturas | Diferencias respecto a Stitch |
+| --- | --- |
+| Lista, menú y pausada | Una columna, sin icono en móvil. Se conservan la campana, el botón flotante, el subtítulo en móvil y las opciones originales del periodo. Por decisión del dueño se añaden cobrados y clientes nuevos. A 360 px el detalle puede ocupar dos líneas. El aviso de pausa es temporal. |
+| Apagadas y puntuales | El grupo plegable muestra Reactivar. El periodo y el recuento son breves también en escritorio. La API no da roles para las personas. |
+| Vacía y hoja Nueva promoción | Las frases describen las reglas aprobadas. No se anuncian los tres pasos hasta la parte 4. La hoja conserva una columna en ambos tamaños. En móvil se desplaza la lista para ver las últimas plantillas. |
+| Sin gestión, con y sin promociones | La referencia muestra al dueño. En Norte se ocultan controles de gestión, resultados y plantillas según permisos. El aviso vacío no invita a crear. |
+| Equipo, Ajustes, Servicios y Barberos a 360 px | La referencia solo especifica el interruptor. Revisé ambos estados y el deshabilitado, incluidos Horario, Datos, servicios y Ausencias. En Ajustes el servidor local de WhatsApp no respondió, sin impedir revisar el interruptor. Horario desborda hasta 398 px por la fila de horas, también al volver a 40 px el ancho del interruptor en el navegador. Queda fuera de este cambio. |
+
+- Ajuste tras la revisión de Claude. Con permiso de gestión, «Nueva promoción» también aparece en el encabezado de la lista vacía en escritorio. Los importes y el número de clientes nuevos permanecen junto a la palabra que los acompaña.
+
+**Revisión de Claude · 31 dic 2026 (Promociones como Stitch).** Aprobada con dos correcciones que hizo Codex: «Nueva promoción» vuelve al título con la lista vacía, como en Stitch, y las cifras no se separan de su palabra en el celular. 787 pruebas en 58 suites en una sola corrida en `revision_promos_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios. Claude comparó las capturas con las pantallas de Stitch de lista y plantillas, en celular y computador. Diferencia aceptada: las tarjetas conservan el radio de 20 px de todo el panel (Stitch usa 12 px). Sin migración.
+
 ### Crear promoción en 3 pasos
 
 Hoy es un formulario largo en una hoja. Stitch lo parte en tres pantallas con barra de progreso, «Paso N de 3», volver y un botón fijo abajo («Continuar» / «Guardar promoción»):

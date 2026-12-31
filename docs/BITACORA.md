@@ -1878,3 +1878,25 @@ Hecha por Codex y revisada por Claude. Solo web: sin cambios en la API ni migrac
 - **Corregido en la revisión:** la regla de fichas libres estaba dentro de `TeamPage.tsx` y se había probado con un script suelto; pasó a `teamRules.ts` con pruebas que quedan en el repositorio. Al botón flotante le faltaba el contorno de foco con teclado; ahora usa el mismo de `Button`.
 - **Contraste en clásico (no aplica):** Codex vio poco contraste al forzar «clásico» en toda la página, porque `.panel` fija los colores de oro. El panel siempre usa oro, y la vista previa de temas en Ajustes trae su propio color de texto, así que ningún usuario lo ve.
 - **No se encontraron pantallas de Equipo en `design/stitch/`.** Se siguió el plan, que se escribió mirando Stitch en línea.
+
+## 2026-12-31 · Promociones igual a Stitch: lista y plantillas (rama `fix/promociones-stitch`)
+
+Hecha por Codex y revisada por Claude. El dueño notó que la pantalla de Promociones no se parecía al diseño de Stitch. La parte 3 de R9 tenía el contenido correcto, pero el plan no decía cómo acomodarlo y la revisión no lo comparó con Stitch. Solo web: sin cambios en la API ni migración.
+
+- **Lista en una sola columna.** En computador, cada promoción es una fila con su icono en un cuadro, el nombre, la insignia y una frase corta. A la derecha van «N usos este mes», «$X descontados» y, en letra pequeña, «$Y cobrados · N clientes nuevos»: el dueño pidió conservar esas cifras, adaptadas al diseño. Luego el interruptor y el menú «…». En celular, el nombre y la frase van arriba con el menú, y abajo los usos con el interruptor.
+- **Frase corta** (decisión del dueño): sale de `promotionPhrase` en `web/src/panel/promotionCard.ts`, con pruebas en `tests/promotion-card.test.ts`. La regla completa sigue en la vista previa de Editar. Del contrato solo se exportaron `promotionDays` y `promotionTime`.
+- **Interruptor verde cuando está activo y gris cuando no, en todo el panel** (decisión del dueño). Mide 44 × 24 px, como en Stitch.
+- **Menú «…» con borde** (36 px en celular, 40 en computador) y opciones con icono, en todo el panel.
+- **Encabezado con subtítulo** (`PageHeader` tiene `description`), resumen del periodo en una fila delgada (`Select` tiene `hideLabel`) y descuentos puntuales con el total arriba a la derecha y una fila por persona.
+- **Plantillas como tarjetas:** con la lista vacía hay un aviso con icono y 6 tarjetas, en 3 columnas en computador con «Usar plantilla →» y una por fila en celular. La hoja «Nueva promoción» usa las mismas tarjetas.
+- Se conservan las animaciones de la parte 3 (la tarjeta no se mueve al pausar y se desvanece al apagar), los permisos, la campana y el botón flotante.
+- Pasaron `npx tsc --noEmit` y `npm run build` en la raíz (sin React ni TSX de la web), y en `web/` el chequeo de tipos y `npm run build` (sigue el aviso de 500 kB). **787 pruebas en 58 suites en una sola corrida** en la base de Claude (`revision_promos_test`), y las de promociones otra vez tras los ajustes (48/48). CRLF y `git diff --check` limpios.
+- Claude comparó las 25 capturas de `.playwright-mcp/promos-stitch/` con las pantallas de Stitch «Promociones Lista» y «Promociones Plantillas», en celular y computador, y revisó el interruptor nuevo en los permisos de Equipo.
+
+### Revisión (Promociones como Stitch)
+
+- **Sin hallazgos de seguridad.** No hay cambios en la API ni en los permisos: el interruptor, el menú y las plantillas siguen saliendo solo con `promotions.manage`, y las cifras con `promotions.results`.
+- **Corregido en la revisión:** con la lista vacía, el botón «Nueva promoción» del título no salía en computador; ahora sale, como en Stitch. En celular, «4 clientes nuevos» se partía en dos renglones; ahora las cifras van pegadas a su palabra.
+- **Diferencia aceptada:** las tarjetas mantienen el radio de 20 px de todo el panel; Stitch usa 12 px en esta pantalla.
+- **Pendiente aparte (ya existía):** en la ficha de un barbero, la pestaña Horario se sale de la pantalla a unos 398 px de ancho. No viene de este cambio.
+- **Lección para los planes:** desde ahora, cada plan de pantalla dice cómo se acomoda según Stitch (columnas, orden y posición de cada dato), y la revisión compara las capturas lado a lado con Stitch antes de aprobar.

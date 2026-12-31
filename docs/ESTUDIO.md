@@ -1726,3 +1726,17 @@ Tres detalles hacen que funcione bien:
 Es un solo componente (`Fab`) que usan siete páginas, y cada una lo muestra solo si la persona tiene permiso para esa acción.
 
 Otra lección de esta parte: una regla que se prueba con un script que luego se borra no queda protegida. Por eso la regla de «barberos sin acceso» se sacó a un archivo propio (`teamRules.ts`) con pruebas que corren cada vez.
+
+## 90. Qué lleva y cómo se acomoda
+
+Hecha por Codex y revisada por Claude.
+
+En la parte 3 de R9, el plan de Promociones decía **qué** llevaba cada tarjeta: nombre, estado, resumen, usos, interruptor y menú. No decía **cómo** se acomodaba: una sola columna, el icono a la izquierda, las cifras a la derecha. Codex hizo lo que pedía el plan y dejó la cuadrícula de dos columnas que ya existía. La revisión comprobó que todo funcionara, pero no comparó la pantalla con Stitch. El dueño lo notó al verla.
+
+Al rehacerla salieron tres ideas útiles:
+
+- **Una referencia exacta vale más que una descripción.** Esta vez Codex recibió el HTML de Stitch con la equivalencia entre sus colores y los nuestros (`primary` es `accent`, `on-surface` es `text`). Así no tuvo que adivinar tamaños ni espacios.
+- **Adaptar no es copiar.** Stitch no muestra lo cobrado ni los clientes nuevos, y el dueño no quiso perder esos datos. Se agregaron como una línea pequeña debajo del descontado: el diseño se respeta y la información se conserva.
+- **Un componente compartido cambia en todas partes.** Pasar el interruptor de dorado a verde se hizo en `Toggle`, una sola vez, y por eso cambió en Equipo, Ajustes, Servicios y Barberos. Fue una decisión del dueño, y luego se revisó cada lugar.
+
+La idea para recordar: cuando hay un diseño de referencia, el plan debe decir dónde va cada cosa, y la revisión debe poner las capturas al lado del diseño.

@@ -256,12 +256,13 @@ export function PanelFrame({
 }
 
 /** Encabezado de página: fecha o contexto arriba, título grande, acciones a la derecha. */
-export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; title: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: ReactNode; description?: ReactNode; title: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className={`flex flex-wrap justify-between gap-4 ${description ? "items-center max-lg:gap-y-0" : "items-end"}`}>
       <div className="min-w-0">
         {eyebrow && <p className="text-xs font-medium text-muted first-letter:uppercase">{eyebrow}</p>}
         <h1 className="mt-1 font-heading text-[32px] leading-9 tracking-[0.02em] uppercase lg:text-[40px] lg:leading-[44px]">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       <div className={`flex-wrap items-center gap-3 ${actions ? "flex" : "hidden lg:flex"}`}>
         <DesktopNoticeBell />
@@ -272,6 +273,6 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; t
 }
 
 /** Contenedor del contenido de cada página (márgenes iguales en todas). */
-export function PageBody({ children }: { children: ReactNode }) {
-  return <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-5 lg:px-8 lg:py-8">{children}</main>;
+export function PageBody({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
+  return <main className={`mx-auto flex w-full max-w-[1280px] flex-col px-4 py-5 lg:px-8 lg:py-8 ${compact ? "gap-4 lg:gap-6" : "gap-6"}`}>{children}</main>;
 }
