@@ -34,10 +34,15 @@ export function AgendaPage() {
 
   const agenda = useAgenda(slug, from, to);
   const [selectedId, setSelectedId] = useState<string>();
-  const selected = agenda.data?.appointments.find((a) => a.id === selectedId);
+  const selected = agenda.data?.appointments.find((a) =>
+    selectedId ? a.id === selectedId : a.id === search.cita && a.start.slice(0, 10) === day);
+  const close = () => {
+    setSelectedId(undefined);
+    if (search.cita) void navigate({ search: (s) => ({ ...s, cita: undefined }), replace: true });
+  };
   const [creating, setCreating] = useState(false);
 
-  const go = (dia: string) => void navigate({ search: (s) => ({ ...s, dia }) });
+  const go = (dia: string) => void navigate({ search: (s) => ({ ...s, dia, cita: undefined }) });
   const setView = (vista: "dia" | "semana") => void navigate({ search: (s) => ({ ...s, vista }) });
   const step = view === "dia" ? 1 : 7;
   const title = view === "dia" ? longDateLabel(day) : `${dayNumber(from)} – ${dayNumber(to)} de ${monthLabel(to)}`;
@@ -125,7 +130,7 @@ export function AgendaPage() {
             </Button>
           </div>}
 
-          {selected && <AppointmentSheet slug={slug} appointment={selected} shop={shop} onClose={() => setSelectedId(undefined)} />}
+          {selected && <AppointmentSheet slug={slug} appointment={selected} shop={shop} onClose={close} />}
           {can(shop, "appointments.create") && creating && agenda.data && (
             <NewAppointmentSheet
               slug={slug}

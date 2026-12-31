@@ -999,7 +999,8 @@ export const NotificationsResponse = ReadNotificationsResponse.extend({
   notifications: z.array(z.object({
     id: z.uuid(), kind: NotificationKind, text: z.string().min(1),
     createdAt: z.iso.datetime(), readAt: z.iso.datetime().nullable(),
-    appointmentId: z.string().optional(), promotionId: z.uuid().optional(), barberId: z.string().optional(),
+    appointmentId: z.string().optional(), appointmentDate: z.iso.date().optional(),
+    promotionId: z.uuid().optional(), barberId: z.string().optional(),
   })).max(100),
 });
 export type NotificationsResponse = z.infer<typeof NotificationsResponse>;

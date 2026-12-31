@@ -72,6 +72,7 @@ const agendaRoute = createRoute({
   validateSearch: z.object({
     dia: z.iso.date().optional(),
     vista: z.enum(["dia", "semana"]).optional(),
+    cita: z.string().optional(),
   }),
   component: AgendaPage,
 });
@@ -80,7 +81,12 @@ const inicioRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel
 const clientsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes", component: ClientsPage });
 const clientRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/clientes/$clientId", component: ClientPage });
 const barbersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/barberos", component: BarbersPage });
-const promotionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/promociones", component: PromotionsPage });
+const promotionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/panel/$slug/promociones",
+  validateSearch: z.object({ promo: z.uuid().optional() }),
+  component: PromotionsPage,
+});
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
 const myRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/mis-citas", component: MyAppointmentsPage });
 const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/equipo", component: TeamPage });

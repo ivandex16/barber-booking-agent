@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AcceptInvitationBody,
   NewInvitationBody,
+  NotificationsResponse,
+  ReadNotificationsBody,
   UpdateMemberBody,
   ChargeBody,
   ClientDetailResponse,
@@ -105,6 +107,30 @@ export function useLogout() {
   const qc = useQueryClient();
   // Al salir se borra TODO lo guardado en caché: el siguiente dueño en este navegador no ve nada del anterior.
   return useMutation({ mutationFn: panelApi.logout, onSuccess: () => qc.clear() });
+}
+
+export function useNotifications(slug: string, ownerId: string | undefined, enabled: boolean) {
+  const qc = useQueryClient();
+  const queryKey = ["notifications", slug, ownerId];
+  const inbox = useQuery({
+    queryKey, queryFn: () => panelApi.notifications(slug), enabled, retry,
+    refetchInterval: 60_000, refetchOnWindowFocus: "always",
+  });
+  const read = useMutation({
+    mutationFn: (body: ReadNotificationsBody) => panelApi.readNotifications(slug, body),
+    scope: { id: queryKey.join(":") },
+    meta: { error: "No pudimos marcar los avisos como leídos." },
+    onSuccess: async ({ unread }, body) => {
+      await qc.cancelQueries({ queryKey });
+      const readAt = new Date().toISOString();
+      qc.setQueryData<NotificationsResponse>(queryKey, (data) => data && ({
+        unread,
+        notifications: data.notifications.map((n) =>
+          !n.readAt && ("all" in body || body.ids.includes(n.id)) ? { ...n, readAt } : n),
+      }));
+    },
+  });
+  return { inbox, read };
 }
 
 export function useAgenda(slug: string, from: string, to: string) {

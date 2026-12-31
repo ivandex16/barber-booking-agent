@@ -1709,6 +1709,24 @@ Hecha por Codex y revisada por Claude. Migración 29, ya en Neon `develop` (resp
 - La base solo deja editar `read_at`; verificado en Neon que `api_user` y `app_user` no pueden borrar ni cambiar otras columnas.
 - Los textos no llevan nombre ni celular del cliente. **Observación (baja):** el motivo del descuento puntual lo escribe el administrador y va tal cual en el aviso del dueño; si escribe ahí el nombre del cliente, el dueño lo verá. El dueño ya puede ver a ese cliente, así que no se cambia.
 
+## 2026-12-30 · R8, parte 2. Campana y lista de avisos en el panel (rama `feat/r8-avisos-panel`)
+
+Hecha por Codex y revisada por Claude. Sin migración.
+
+- **Campana** (`Bell` de Lucide) con el número de no leídos, que muestra «9+» desde 10. En el celular va en la barra de arriba; en el computador, en el menú lateral junto a la marca, porque el escritorio no tiene barra de arriba. Se actualiza cada 60 s y al volver a la pestaña.
+- **Lista** en la hoja lateral de siempre (`Sheet`): los no leídos resaltados con un punto, un icono por tipo, la hora en Bogotá («Hoy, 9:30 a. m.», «Ayer…», «29 dic…») y «Marcar todo como leído». Tiene estado vacío («No tienes avisos nuevos.»), de carga y de error con «Reintentar».
+- **Tocar un aviso** lo marca como leído y lleva a la cita (la Agenda abre ese día con la cita abierta, `?cita=`), a la promoción (`?promo=`, que se abre solo a quien puede editarla) o a la ficha del barbero.
+- **La API agrega `appointmentDate`**, el día de la cita en Bogotá, leído con un `LEFT JOIN` dentro del mismo `withShop`. Si la cita ya no existe, no viene.
+- **El barbero** no ve la campana y su sesión no pide avisos.
+- **Corregido en la revisión:** el número de la campana usaba el color de fondo (`text-bg`) sobre el acento. Ahora usa `text-on-accent`, que se lee bien en todos los temas.
+- Pasaron `npx tsc --noEmit`, `npm run build` y **769 pruebas en 56 suites en una sola corrida** en la base de Claude (`revision_campana_test`), con 5 nuevas. El compilador de la raíz no carga React ni TSX. En `web/` pasaron el chequeo de tipos y `npm run build`. CRLF y `git diff --check` limpios. Claude revisó las capturas de campana, lista, lista vacía, cita abierta desde el aviso y «Mis citas» del barbero, a 360 y 1280 px en oro y clásico.
+
+### Revisión de seguridad (parte 2 de R8)
+
+- **Sin hallazgos altos ni medios.**
+- La fecha de la cita se lee dentro del aislamiento por barbería; el contador de no leídos sigue filtrando por la cuenta de la sesión.
+- Los enlaces `?cita=` y `?promo=` no abren nada que la persona no pudiera abrir antes: la cita debe estar en la agenda que la API ya le entrega, y la promoción solo se abre a quien tiene `promotions.manage`.
+
 ## Pendientes técnicos (deuda)
 
 

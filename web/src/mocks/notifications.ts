@@ -1,4 +1,6 @@
 import { http, HttpResponse } from "msw";
+import { mockAppointments } from "./fixtures";
+import { samplePromotionIds } from "./promotions";
 import { ReadNotificationsBody, type NotificationsResponse } from "@contract";
 import { currentAccount, mockShopAccess } from "./mfa";
 
@@ -13,10 +15,10 @@ function inbox(slug: unknown) {
   const existing = inboxes.get(key);
   if (existing) return existing;
   const samples: Omit<Notices[number], "id" | "createdAt" | "readAt">[] = [
-    { kind: "promotion.activated", text: "Promoción activa: Descuento del día · $2.000 de descuento." },
-    { kind: "promotion.paused", text: "Se pausó la promoción Sellos." },
-    { kind: "promotion.off", text: "Se apagó la promoción Martes de barba." },
-    { kind: "promotion.updated", text: "Cambiaron las condiciones de Cumpleaños: 20 % de descuento." },
+    { kind: "promotion.activated", promotionId: samplePromotionIds.get("Descuento del día"), text: "Promoción activa: Descuento del día · $2.000 de descuento." },
+    { kind: "promotion.paused", promotionId: samplePromotionIds.get("Sellos"), text: "Se pausó la promoción Sellos." },
+    { kind: "promotion.off", promotionId: samplePromotionIds.get("Martes de barba"), text: "Se apagó la promoción Martes de barba." },
+    { kind: "promotion.updated", promotionId: samplePromotionIds.get("Cumpleaños"), text: "Cambiaron las condiciones de Cumpleaños: 20 % de descuento." },
   ];
   if (shop.role === "owner") {
     samples.unshift(
@@ -35,6 +37,7 @@ function inbox(slug: unknown) {
   }
   const notices = samples.map((sample, index) => ({
     ...sample, id: crypto.randomUUID(), createdAt: new Date(Date.now() - (index + 1) * 3600000).toISOString(),
+    appointmentDate: mockAppointments.find((a) => a.id === sample.appointmentId)?.start.slice(0, 10),
     readAt: index < 3 ? null : new Date().toISOString(),
   }));
   inboxes.set(key, notices);

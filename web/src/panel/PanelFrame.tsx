@@ -9,7 +9,8 @@ import { BadgePercent, CalendarDays, ChevronRight, ChevronsUpDown, Contact, Elli
 import { useState, type ReactNode } from "react";
 import { ROLES, type OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
-import { isUnauthenticated, useLogout, useMe, useProfile } from "./hooks";
+import { isUnauthenticated, useLogout, useMe, useNotifications, useProfile } from "./hooks";
+import { NoticeBell, NoticeSheet } from "./NoticeSheet";
 import { PanelLoading } from "./PanelHome";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
@@ -58,6 +59,8 @@ export function PanelFrame({
   const logoUrl = useProfile(slug, !!activeShop && activeShop.role !== "barber").data?.logoUrl ?? null; // fase 5c: el logo de la barbería, si subió uno
   const navigate = useNavigate();
   const [more, setMore] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const notices = useNotifications(slug, me.data?.id, !!activeShop && activeShop.role !== "barber");
 
   if (me.isPending) return <PanelLoading />;
   if (isUnauthenticated(me.error)) return <Navigate to="/panel/entrar" search={{ next: `/panel/${slug}/${section}` }} replace />;
@@ -121,11 +124,13 @@ export function PanelFrame({
 
   return (
     <div className="flex min-h-dvh">
+      {noticesOpen && <NoticeSheet shop={shop} notices={notices} onClose={() => setNoticesOpen(false)} />}
       {/* ---------- Computador: menú lateral ---------- */}
       <aside className="sticky top-0 hidden h-dvh overflow-y-auto w-[248px] shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
         <div className="flex flex-col gap-6">
-          <div className="px-1">
+          <div className="flex items-center justify-between pl-1">
             <Brand />
+            <NoticeBell unread={notices.inbox.data?.unread ?? 0} onOpen={() => setNoticesOpen(true)} />
           </div>
           {shopSwitcher}
           <nav aria-label="Navegación principal" className="flex flex-col gap-1">
@@ -173,7 +178,8 @@ export function PanelFrame({
             {logoUrl ? <img src={logoUrl} alt="" className="size-8 shrink-0 rounded-[var(--radius-sm)] object-contain" /> : <Brand compact />}
             <span className="truncate text-sm font-semibold">{shop.name}</span>
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-2">
+            <NoticeBell unread={notices.inbox.data?.unread ?? 0} onOpen={() => setNoticesOpen(true)} />
             <span className="text-xs text-muted">{ROLES[shop.role].label}</span>
             <Avatar name={me.data.name} size="sm" />
           </span>

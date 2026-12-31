@@ -100,6 +100,15 @@ El barbero no recibe avisos en esta versión: no ve precios ni promociones.
 - Simulaciones (`web/src/mocks/`) con avisos de cada tipo.
 - Capturas a 360 y 1280 px en oro y clásico: campana con contador, lista con leídos y no leídos, lista vacía.
 
+**Avance de Codex · 30 dic 2026.** Implementada la parte 2 en `feat/r8-avisos-panel`. El panel muestra la campana en la barra del celular y junto a la marca en el menú de escritorio. La hoja permite leer un aviso o todos y abrir la cita, la promoción o la ficha del barbero según el acceso. La API incluye la fecha de Bogotá si la cita existe. Sin migración.
+
+- En PostgreSQL local (`campana_test`) pasaron 769 pruebas en 56 suites. Pasaron los tipos y la compilación de la raíz y de `web/`. El listado de TypeScript de la raíz no incluyó React ni TSX de la web. Vite mantiene la advertencia por el tamaño del paquete principal.
+- Revisadas 24 capturas con simulaciones en `.playwright-mcp/r8p2/`, a 360 y 1280 px en oro y clásico. Para clásico se cambió el tema del contenedor solo en el navegador de prueba. Marcar todo conserva los avisos leídos. El estado vacío se probó con una respuesta sin avisos.
+- Se comprobó la actualización al minuto y al volver a la pestaña, el reintento tras un error, la apertura y el cierre de cita y promoción, el cambio de barbería, la consulta sin permiso para editar promociones ni ver el celular y «Mis citas» sin campana ni solicitudes de avisos.
+- Pendiente la revisión de Claude.
+
+**Revisión de Claude · 30 dic 2026.** Aprobada con una corrección: el número de la campana pasa de `text-bg` a `text-on-accent`. 769 pruebas en 56 suites en una sola corrida en `revision_campana_test`; tipos y compilación de la raíz y de `web/`, CRLF y `git diff --check` limpios; capturas revisadas a 360 y 1280 px. Sin hallazgos altos ni medios (detalle en la bitácora). Sin migración.
+
 ## Fuera de este plan
 
 - Avisos por WhatsApp o correo (WhatsApp necesita plantilla aprobada por Meta).
