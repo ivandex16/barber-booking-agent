@@ -5,6 +5,8 @@ import { TopBar } from "../components/TopBar";
 import { DEMO_CHAT_URL, whatsappLink } from "../config";
 
 const MESSAGES: Record<string, { title: string; body: string }> = {
+  CLIENT_LINK_EXPIRED: { title: "Tu enlace venció", body: "Escribe *mis citas* por WhatsApp y te mandamos otro." },
+  NO_CLIENT_TOKEN: { title: "Abre tu enlace", body: "Para ver tus citas, abre el enlace que te enviamos por WhatsApp." },
   NO_TOKEN: { title: "Abre tu enlace", body: "Para reservar, abre el enlace que te enviamos por WhatsApp." },
   SESSION_EXPIRED: { title: "Tu enlace venció", body: "Los enlaces duran 30 minutos. Escríbenos por WhatsApp y te mandamos uno nuevo." },
   SESSION_USED: { title: "Ya reservaste", body: "Este enlace ya se usó para una cita. Si quieres otra, escríbenos por WhatsApp." },
@@ -12,10 +14,10 @@ const MESSAGES: Record<string, { title: string; body: string }> = {
   NETWORK: { title: "Sin conexión", body: "No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo." },
 };
 
-export function SessionProblem({ error, onRetry }: { error: unknown | "NO_TOKEN"; onRetry?: () => void }) {
+export function SessionProblem({ error, onRetry, clientLink = false }: { clientLink?: boolean; error: unknown | "NO_TOKEN"; onRetry?: () => void }) {
   const code = error === "NO_TOKEN" ? "NO_TOKEN" : error instanceof ApiError && error.status < 500 ? error.code : "NETWORK";
-  const msg = MESSAGES[code] ?? MESSAGES.SESSION_NOT_FOUND!;
-  const wa = whatsappLink("Hola, necesito un enlace nuevo para reservar");
+  const msg = MESSAGES[clientLink && code === "NO_TOKEN" ? "NO_CLIENT_TOKEN" : code] ?? MESSAGES.SESSION_NOT_FOUND!;
+  const wa = whatsappLink(clientLink ? "mis citas" : "Hola, necesito un enlace nuevo para reservar");
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -23,7 +25,7 @@ export function SessionProblem({ error, onRetry }: { error: unknown | "NO_TOKEN"
       <main className="flex flex-1 flex-col justify-center gap-4 px-5">
         <h1 className="font-heading text-2xl leading-[0.95] uppercase">{msg.title}</h1>
         <p className="text-muted">{msg.body}</p>
-        {import.meta.env.DEV && code === "NO_TOKEN" && (
+        {import.meta.env.DEV && !clientLink && code === "NO_TOKEN" && (
           <p className="text-sm text-muted">Desarrollo: prueba con <a className="text-accent underline" href="?t=demo">?t=demo</a>.</p>
         )}
       </main>

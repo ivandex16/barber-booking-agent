@@ -1865,3 +1865,15 @@ Lo que hace que sea seguro no es solo el token, sino lo que la API **no** acepta
 Mover una cita tiene su propio cuidado: se **bloquea la fila** (`FOR UPDATE`) para que dos cambios a la vez no se pisen, se revisan las mismas reglas que en una reserva nueva y, si la hora nueva ya la tomó otro, toda la transacción se deshace. La cita original nunca queda a medias.
 
 La idea para recordar: una llave sin contraseña puede ser segura si lo que abre es poco, dura poco y todo lo demás se comprueba del lado del servidor.
+
+## 99. Un mismo botón atrás para dos pantallas
+
+Hecha por Codex y revisada por Claude.
+
+En el celular, el botón atrás sale de la página si la aplicación no hace nada. La reserva ya tenía una pieza que lo evita: cada vez que se avanza un paso, guarda una entrada en el historial del navegador, y cuando el usuario pulsa atrás, vuelve al paso anterior en vez de salir.
+
+«Mis citas» necesitaba lo mismo con otros pasos (lista, hora, confirmar). En lugar de copiar la pieza, se separó en una **versión general** que recibe la lista de pasos en orden. La reserva la usa con sus cinco pasos y Mis citas con sus tres. Así, si mañana se corrige algo del botón atrás, se corrige en las dos pantallas.
+
+El riesgo de este tipo de cambio es romper lo que ya funcionaba. Por eso, además de las pruebas, se recorrió una reserva entera hacia adelante y hacia atrás en el navegador antes de darla por buena.
+
+La idea para recordar: cuando dos pantallas necesitan el mismo comportamiento, se comparte la pieza y se prueba otra vez la pantalla vieja, no solo la nueva.

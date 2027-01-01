@@ -38,6 +38,12 @@ Por decisión del coordinador, reciben avisos el dueño y los administradores co
 
 **Revisión de Claude · 1 ene 2027 (parte 1).** Aprobada sin correcciones. En su propia base (`revision_d1_test`) pasaron 819 pruebas en 61 suites, con la versión final y las 12 de D1 (solo las citas propias; otra barbería y otro celular responden «no existe»; enlace vencido; cobrada intacta; mover conserva el código y recalcula la promoción; hora inválida o carrera perdida dejan la cita original; avisos sin autor y sin barbero; registro enmascarado; gancho; límite de intentos). Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude revisó que la cita se bloquee antes de cambiarla, que un choque de horario deshaga toda la transacción y que el teléfono no salga en ninguna respuesta. Migración 32 aplicada en Neon `develop` el 1 ene 2027.
 
+### Avance de Codex · Parte 2
+
+Lista la página pública de Mis citas con cancelación y cambio de hora, el plazo en Ajustes y las simulaciones de los avisos. La API pública indica si cada cita admite cambios y omite la duración del plazo, así que el saludo evita dar una cifra. Pasaron 162 pruebas en 15 suites de la web, tipos y compilaciones. Capturas en `.playwright-mcp/d1p2/`. Quedan la revisión de Claude y la parte 3 de WhatsApp.
+
+**Revisión de Claude · 1 ene 2027 (parte 2).** Aprobada sin correcciones. En su propia base (`revision_d1p2_test`) pasaron 824 pruebas en 62 suites. Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios; archivo principal en 493,61 kB y Mis citas aparte en 7,43 kB. Claude recorrió en Edge una reserva completa hacia adelante y con atrás/adelante del navegador (barbero, servicio, hora, resumen y vuelta), porque el historial ahora es un gancho compartido, y confirmó que sigue igual. En Mis citas, «Cambiar hora» y atrás vuelven a la lista, y un segundo atrás sale de la página; los enlaces `vencido` y `vacio` muestran su pantalla. Revisó que las acciones dependan de `canChange` y que el servidor siga siendo quien decide; que un choque de horario devuelva al paso de la hora con aviso; que un enlace vencido al confirmar muestre la pantalla de vencido; y que el número de WhatsApp use el prefijo 57 como el resto del panel. Se revisaron las capturas en los tres temas.
+
 ## Reparto
 
 | # | Parte | Rama | Migración | Agente | Depende de |

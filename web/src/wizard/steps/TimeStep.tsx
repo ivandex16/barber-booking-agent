@@ -43,6 +43,7 @@ export function TimeStep({
   notice,
   onChooseDate,
   onChooseTime,
+  onBack,
   onChangeBarber,
   onChangeService,
 }: {
@@ -54,8 +55,9 @@ export function TimeStep({
   notice?: string;
   onChooseDate: (date: string) => void;
   onChooseTime: (start: string) => void;
-  onChangeBarber: () => void;
-  onChangeService: () => void;
+  onBack?: () => void;
+  onChangeBarber?: () => void;
+  onChangeService?: () => void;
 }) {
   const today = todayInBogota();
   const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(today, i));
@@ -80,7 +82,8 @@ export function TimeStep({
 
   return (
     <StepLayout
-      step={3}
+      step={onBack ? 1 : 3}
+      total={onBack ? 2 : undefined}
       footer={
         <>
           {offer && (
@@ -99,10 +102,10 @@ export function TimeStep({
         title={barber.name}
         imageUrl={barber.photoUrl}
         initial={barber.name}
-        actions={[
+        actions={onBack ? [{ label: "Volver a mis citas", onClick: onBack }] : onChangeBarber && onChangeService ? [
           { label: "Cambiar barbero", onClick: onChangeBarber },
           { label: "Cambiar servicio", onClick: onChangeService },
-        ]}
+        ] : []}
       />
       <h1 className="font-heading text-2xl leading-[0.95] uppercase">¿Cuándo vienes?</h1>
       {notice && (
@@ -139,7 +142,7 @@ export function TimeStep({
       </section>
 
       {!date ? (
-        <p className="text-muted">{barber.name} no atiende en los próximos {DAYS_SHOWN} días. Elige otro barbero.</p>
+        <p className="text-muted">{barber.name} no atiende en los próximos {DAYS_SHOWN} días.{onChangeBarber && " Elige otro barbero."}</p>
       ) : (
         <TimeGrid
           key={date /* reinicia la animación al cambiar de día */}
