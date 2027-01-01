@@ -203,8 +203,12 @@ export async function listServices(shopId: string, opts: { includeInactive?: boo
   });
 }
 
-export async function findBarber(shopId: string, id: string): Promise<Barber | undefined> {
-  return withShop(shopId, async (db) => {
+function inShop<T>(shopId: string, tx: Db | undefined, read: (db: Db) => Promise<T>) {
+  return tx ? read(tx) : withShop(shopId, read);
+}
+
+export async function findBarber(shopId: string, id: string, tx?: Db): Promise<Barber | undefined> {
+  return inShop(shopId, tx, async (db) => {
     const { rows } = await db.query<Barber>(`SELECT ${BARBER_COLUMNS} FROM barbers WHERE shop_id = $1 AND id = $2`, [
       shopId,
       id,
@@ -213,8 +217,8 @@ export async function findBarber(shopId: string, id: string): Promise<Barber | u
   });
 }
 
-export async function findService(shopId: string, id: string): Promise<Service | undefined> {
-  return withShop(shopId, async (db) => {
+export async function findService(shopId: string, id: string, tx?: Db): Promise<Service | undefined> {
+  return inShop(shopId, tx, async (db) => {
     const { rows } = await db.query<Service>(`SELECT ${SERVICE_COLUMNS} FROM services WHERE shop_id = $1 AND id = $2`, [
       shopId,
       id,
@@ -421,11 +425,13 @@ export async function lockAppointment(db: Db, shopId: string, id: string) {
   return lock.rowCount ? findAppointment(shopId, id, db) : undefined;
 }
 
-export async function appointmentsByPhone(shopId: string, clientPhone: string): Promise<Appointment[]> {
-  return withShop(shopId, async (db) => {
+export async function appointmentsByPhone(shopId: string, clientPhone: string, upcoming?: { db: Db; now: Date }): Promise<Appointment[]> {
+  return inShop(shopId, upcoming?.db, async (db) => {
     const { rows } = await db.query<Appointment>(
-      `${fromAppointments} WHERE a.shop_id = $1 AND a.client_phone = $2 ORDER BY a.start_at`,
-      [shopId, clientPhone],
+      `${fromAppointments} WHERE a.shop_id = $1 AND a.client_phone = $2
+       AND ($3::timestamptz IS NULL OR (a.status = 'booked' AND ch.charged_at IS NULL AND a.start_at > $3))
+       ORDER BY a.start_at`,
+      [shopId, clientPhone, upcoming?.now ?? null],
     );
     return rows;
   });
@@ -451,8 +457,8 @@ export async function bookedForBarber(shopId: string, barberId: string, from: Da
 const HOURS_COLUMNS = `barber_id AS "barberId", weekday, start_min AS "startMin", end_min AS "endMin"`;
 
 /** Tramos de horario. Con barberId, solo los de ese barbero; con weekday, solo los de ese día. */
-export async function listHours(shopId: string, filter: { barberId?: string; weekday?: number } = {}): Promise<HoursRange[]> {
-  return withShop(shopId, async (db) => {
+export async function listHours(shopId: string, filter: { barberId?: string; weekday?: number } = {}, tx?: Db): Promise<HoursRange[]> {
+  return inShop(shopId, tx, async (db) => {
     const { rows } = await db.query<HoursRange>(
       `SELECT ${HOURS_COLUMNS} FROM barber_hours
        WHERE shop_id = $1 AND ($2::text IS NULL OR barber_id = $2) AND ($3::smallint IS NULL OR weekday = $3)
@@ -483,8 +489,8 @@ export async function replaceHours(
 const TIME_OFF_COLUMNS = `id, barber_id AS "barberId", start_at AS "start", end_at AS "end", reason`;
 
 /** Ausencias que tocan [from, to). Con barberId, solo las de ese barbero. */
-export async function timeOffBetween(shopId: string, from: Date, to: Date, barberId?: string): Promise<TimeOff[]> {
-  return withShop(shopId, async (db) => {
+export async function timeOffBetween(shopId: string, from: Date, to: Date, barberId?: string, tx?: Db): Promise<TimeOff[]> {
+  return inShop(shopId, tx, async (db) => {
     const { rows } = await db.query<TimeOff>(
       `SELECT ${TIME_OFF_COLUMNS} FROM barber_time_off
        WHERE shop_id = $1 AND ($2::text IS NULL OR barber_id = $2) AND start_at < $4 AND end_at > $3
@@ -866,6 +872,7 @@ async function seedDb(db: pg.PoolClient): Promise<void> {
     DELETE FROM no_show_reports;
     DELETE FROM appointment_charges;
     DELETE FROM booking_sessions;
+    DELETE FROM client_links;
     DELETE FROM appointments;
     DELETE FROM promotions;
     DELETE FROM clients;
@@ -911,7 +918,7 @@ async function seedDb(db: pg.PoolClient): Promise<void> {
      JOIN (VALUES ('carlos', '{2,3,4,5,6}'::int[]), ('andres', '{2,3,4,5}'::int[]), ('luis', '{3,4,5,6}'::int[])) AS demo (id, days)
        ON demo.id = b.id, unnest(demo.days) AS d`,
   );
-  await db.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL, promotions_enabled = false`);
+  await db.query(`UPDATE shops SET appointment_seq = 0, logo_url = NULL, promotions_enabled = false, client_change_cutoff_min = DEFAULT`);
   await db.query(`UPDATE barbers SET photo_url = '/img/barbers/' || id || '.webp'`);
   await db.query(`UPDATE services SET image_url = '/img/services/' || id || '.webp'`);
   // Perfil de la demo (db/11-shop-profile.sql) como recién instalada.

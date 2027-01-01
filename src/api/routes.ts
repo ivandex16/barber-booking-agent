@@ -8,7 +8,8 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { ofertasPorHora } from "./promotions.service";
 import { type AppointmentView, listarHorarios } from "./booking.service";
-import { SessionBookingBody, SessionParams } from "./contract";
+import { ClientAppointmentParams, ClientMoveBody, SessionBookingBody, SessionParams } from "./contract";
+import { cancelarCitaCliente, moverCitaCliente, verCitasDelCliente, type ClientChangedEvent } from "./client-links.service";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
 import { perfilPublico } from "./profile.service";
@@ -53,6 +54,7 @@ async function shopFor(req: Request, res: Response): Promise<string | null> {
 }
 
 export interface RouterOptions {
+  onClientChanged?: (event: ClientChangedEvent, shopId: string) => void | Promise<void>;
   /**
    * Se llama DESPUÉS de responder 201 a una reserva hecha con un enlace de WhatsApp (A5):
    * ahí se manda la confirmación al chat. Si falla, la reserva no se ve afectada.
@@ -131,6 +133,34 @@ export function createRouter(options: RouterOptions = {}): Router {
         .then((shopId) => shopId && options.onSessionBooked!(appointment, shopId))
         .catch((err) => console.error("[api] onSessionBooked falló:", err));
     }
+  });
+
+  // Solo el enlace personal autoriza estas operaciones. No se acepta un celular en la petición.
+  router.use("/client-links", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  router.get("/client-links/:token", async (req, res) => {
+    const params = parse(SessionParams, req.params, res);
+    if (params) send(res, await verCitasDelCliente(params.token));
+  });
+
+  function respondChange(res: Response, result: Awaited<ReturnType<typeof cancelarCitaCliente>>) {
+    send(res, result);
+    if (result.ok && options.onClientChanged) {
+      void Promise.resolve().then(() => options.onClientChanged!(result.event, result.shopId))
+        .catch(() => console.error("[api] onClientChanged falló."));
+    }
+  }
+  router.post("/client-links/:token/appointments/:id/cancel", async (req, res) => {
+    const params = parse(ClientAppointmentParams, req.params, res);
+    if (params) respondChange(res, await cancelarCitaCliente(params.token, params.id));
+  });
+  router.post("/client-links/:token/appointments/:id/move", async (req, res) => {
+    const params = parse(ClientAppointmentParams, req.params, res);
+    if (!params) return;
+    const body = parse(ClientMoveBody, req.body, res);
+    if (body) respondChange(res, await moverCitaCliente(params.token, params.id, body.start));
   });
 
   return router;

@@ -162,6 +162,25 @@ export const AppointmentResponse = z.object({
 });
 export type AppointmentResponse = z.infer<typeof AppointmentResponse>;
 
+// D1. El id de la cita es su código visible (A001). El teléfono nunca sale por estas rutas.
+export const ClientAppointmentParams = SessionParams.extend({ id: AppointmentResponse.shape.id });
+export const ClientMoveBody = BookingSlot.pick({ start: true }).strict();
+export type ClientMoveBody = z.infer<typeof ClientMoveBody>;
+export const ClientAppointment = AppointmentResponse.pick({
+  id: true, barber: true, barberPhotoUrl: true, service: true, priceCOP: true, start: true, end: true,
+}).extend({ code: z.string(), barberId: z.string(), serviceId: z.string(), canChange: z.boolean() });
+export type ClientAppointment = z.infer<typeof ClientAppointment>;
+export const ClientLinkResponse = z.object({
+  shop: PublicShop.pick({ slug: true, name: true, address: true, theme: true }),
+  clientName: z.string().nullable(),
+  appointments: z.array(ClientAppointment),
+});
+export type ClientLinkResponse = z.infer<typeof ClientLinkResponse>;
+export const ClientCancelResponse = z.object({ id: AppointmentResponse.shape.id, status: z.literal("cancelled") });
+export type ClientCancelResponse = z.infer<typeof ClientCancelResponse>;
+export const ClientMoveResponse = ClientAppointment.extend({ offer: BookingOffer.nullable() });
+export type ClientMoveResponse = z.infer<typeof ClientMoveResponse>;
+
 // ---------------------------------------------------------------------------
 // Panel del dueño (fase 2 de PLAN-SAAS.md): cuentas y sesión.
 // La sesión va en una cookie httpOnly: la web nunca ve ni guarda el token.
@@ -599,7 +618,10 @@ export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;
 // ---------------------------------------------------------------------------
 
 /** GET …/profile: lo público más el horario escrito tal cual (vacío = automático). */
-export const ShopProfileResponse = PublicShop.extend({ hoursNote: z.string().nullable() });
+const ClientChangeCutoff = z.int().min(0).max(2880);
+export const ShopProfileResponse = PublicShop.extend({
+  hoursNote: z.string().nullable(), clientChangeCutoffMin: ClientChangeCutoff,
+});
 export type ShopProfileResponse = z.infer<typeof ShopProfileResponse>;
 
 /** Texto opcional: "" o solo espacios = borrar (null). */
@@ -613,6 +635,7 @@ const optionalText = (max: number) =>
 
 /** PATCH …/profile: solo lo que cambia. Teléfonos en 10 dígitos; redes sin @ (se quita si viene). */
 const ProfileFields = {
+    clientChangeCutoffMin: ClientChangeCutoff,
     name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
     address: optionalText(160),
     mapsUrl: optionalText(500).refine((v) => v === null || /^https:\/\/\S+$/.test(v), "El enlace del mapa debe empezar por https://"),
@@ -1002,6 +1025,7 @@ export function promotionSummary(
 
 // R8. El contador incluye también los no leídos que no caben en la lista.
 export const NotificationKind = z.enum([
+  "appointment.client_cancelled", "appointment.client_moved",
   "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotion.deleted",
   "promotions.enabled", "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
 ]);

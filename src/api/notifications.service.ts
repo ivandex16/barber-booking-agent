@@ -26,8 +26,21 @@ export async function prepareNotice(shopId: string, actor: Actor | undefined, ki
   if (ids.length) return { actor, ids };
 }
 
-export type Audience = Awaited<ReturnType<typeof prepareNotice>>;
+export type Audience = { actor: Actor | null; ids: string[] } | undefined;
+
+export async function clientChangeAudience(shopId: string): Promise<Audience> {
+  const { rows } = await pool.query<Member>(
+    "SELECT owner_id AS id, role, permissions FROM shop_members WHERE shop_id = $1", [shopId],
+  );
+  const ids = rows.filter((m) => m.role === "owner" || (m.role === "staff" &&
+    (m.permissions.includes("appointments.create") || m.permissions.includes("appointments.cancel"))))
+    .map((m) => m.id);
+  return { actor: null, ids };
+}
+
 type Event =
+  | ({ appointmentId: string; barberId: string; barberName: string; clientName: string | null; start: Date } &
+     ({ kind: "appointment.client_cancelled" } | { kind: "appointment.client_moved"; newStart: Date }))
   | { kind: "promotion.activated" | "promotion.paused" | "promotion.off" | "promotion.updated"; promotion: Promotion }
   | { kind: "promotion.deleted"; promotionName: string }
   | { kind: "promotions.enabled" | "promotions.disabled" }
@@ -40,8 +53,14 @@ const hour = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, hour: "nume
 const day = new Intl.DateTimeFormat("es-CO", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 const percent = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 
+const when = (date: Date) => `${day.format(date).replace(" de ", " ")}, ${hour.format(date)}`;
+
 function message(e: Event, name: string): string {
   switch (e.kind) {
+    case "appointment.client_cancelled":
+      return `${e.clientName || "Un cliente"} canceló su cita del ${when(e.start)}, con ${e.barberName}.`;
+    case "appointment.client_moved":
+      return `${e.clientName || "Un cliente"} cambió su cita con ${e.barberName}: del ${when(e.start)}, al ${when(e.newStart)}`;
     case "promotion.activated": return `${name} activó la promoción ${e.promotion.name} · ${e.promotion.summary}`;
     case "promotion.paused": return `${name} pausó la promoción ${e.promotion.name}.`;
     case "promotion.off": return `${name} apagó la promoción ${e.promotion.name}.`;
@@ -60,7 +79,7 @@ function message(e: Event, name: string): string {
 
 export async function notify(db: Db, shopId: string, event: Event, audience: Audience) {
   if (!audience?.ids.length) return;
-  const chars = Array.from(message(event, audience.actor.name));
+  const chars = Array.from(message(event, audience.actor?.name ?? ""));
   const text = chars.length > 300 ? chars.slice(0, 299).join("") + "…" : chars.join("");
   await db.query(
     `WITH notice AS (
@@ -69,7 +88,7 @@ export async function notify(db: Db, shopId: string, event: Event, audience: Aud
      )
      INSERT INTO notification_recipients (shop_id, notification_id, owner_id)
      SELECT shop_id, id, unnest($8::uuid[]) FROM notice`,
-    [shopId, event.kind, audience.actor.id, text, "appointmentId" in event ? event.appointmentId : null,
+    [shopId, event.kind, audience.actor?.id ?? null, text, "appointmentId" in event ? event.appointmentId : null,
       "promotion" in event ? event.promotion.id : null, "barberId" in event ? event.barberId : null, audience.ids],
   );
 }

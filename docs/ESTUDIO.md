@@ -1848,3 +1848,20 @@ Antes de cada prueba, `resetDb()` deja la base como recién instalada. Lo hacía
 Lo otro que se ganó fue **no abrir una conexión nueva cada vez**: abrir una conexión también cuesta, y ahora cada archivo de pruebas reutiliza la misma.
 
 La idea para recordar: «más rápido» depende del tamaño. Antes de cambiar algo por velocidad, se mide con los datos reales.
+
+## 98. Un enlace como llave
+
+Hecha por Codex y revisada por Claude.
+
+El cliente de una barbería no tiene cuenta ni contraseña. Para que pueda ver y cambiar sus citas, el bot le manda un **enlace con un token**: 32 bytes al azar, tantos que adivinarlo es imposible en la práctica. Quien tiene el enlace actúa en nombre de ese celular en esa barbería, durante 24 horas. Es la misma idea de los enlaces para restablecer la contraseña: la llave es algo que solo llegó a tu WhatsApp.
+
+Lo que hace que sea seguro no es solo el token, sino lo que la API **no** acepta:
+
+- **Nunca recibe el celular.** Sale del enlace. Así nadie puede cambiar el número en la petición y ver las citas de otro.
+- **Cada cita se revisa contra el enlace.** Los códigos de cita (A001, A002…) son fáciles de adivinar, pero si la cita no es de ese celular y de esa barbería, la respuesta es la misma que si no existiera: no da pistas.
+- **Límite de intentos** por IP, por si alguien prueba tokens a lo loco.
+- **Vence y se borra.** A las 24 horas deja de servir, y a los 30 días desaparece de la base, igual que los enlaces de reservar.
+
+Mover una cita tiene su propio cuidado: se **bloquea la fila** (`FOR UPDATE`) para que dos cambios a la vez no se pisen, se revisan las mismas reglas que en una reserva nueva y, si la hora nueva ya la tomó otro, toda la transacción se deshace. La cita original nunca queda a medias.
+
+La idea para recordar: una llave sin contraseña puede ser segura si lo que abre es poco, dura poco y todo lo demás se comprueba del lado del servidor.

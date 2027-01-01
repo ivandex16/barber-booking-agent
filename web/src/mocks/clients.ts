@@ -35,7 +35,7 @@ const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
 
 export const clientHandlers = [
   // El marco del panel también pide el perfil para mostrar el logo.
-  http.get(`${shop}/profile`, () => HttpResponse.json(ShopProfileResponse.parse({ ...mockShop, hoursNote: null }))),
+  http.get(`${shop}/profile`, () => HttpResponse.json(ShopProfileResponse.parse({ ...mockShop, hoursNote: null, clientChangeCutoffMin: 120 }))),
 
   http.post(`${base}/search`, async ({ request, params }) => {
     const parsed = ClientSearchBody.safeParse(await request.json());

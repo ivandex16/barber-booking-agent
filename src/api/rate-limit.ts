@@ -71,6 +71,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
     { id: "forgot", match: is("POST", /^\/auth\/password\/forgot\/?$/), perIp: { limit: 5, windowMs: 60 * 60_000 } },
     { id: "reset", match: is("POST", /^\/auth\/password\/reset\/?$/), perIp: { limit: 10, windowMs: 60 * 60_000 }, global: { group: "auth-cpu", limit: 60, windowMs: 60_000 } },
     { id: "slots", match: is("GET", /^\/slots\/?$/), perIp: { limit: 120, windowMs: 60_000 } },
+    { id: "client-links", match: (req) => /^\/client-links\//i.test(req.path), perIp: { limit: 60, windowMs: 60_000 } },
     { id: "sessions", match: (req) => /^\/sessions\//.test(req.path), perIp: { limit: 60, windowMs: 60_000 } },
   ],
 };
