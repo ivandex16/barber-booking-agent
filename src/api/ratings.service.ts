@@ -35,6 +35,32 @@ export async function sendRatingLink(shopId: string, event: ChargedEvent, send?:
   }
 }
 
+export function claimPendingRating(shopId: string, phone: string): Promise<{ token: string } | undefined> {
+  return withShop(shopId, async (db) => {
+    if (phone === ERASED_PHONE || !/^3\d{9}$/.test(phone)) return;
+    const { rows } = await db.query<{ token: string }>(
+      `UPDATE rating_links SET sent_at = now()
+       WHERE shop_id = $1 AND sent_at IS NULL AND token = (
+         SELECT l.token FROM rating_links l
+         JOIN shops s ON s.id = l.shop_id AND s.ask_rating
+         JOIN appointments a ON a.shop_id = l.shop_id AND a.id = l.appointment_id
+         JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
+         WHERE l.shop_id = $1 AND a.client_phone = $2 AND ch.charged_at IS NOT NULL
+           AND l.sent_at IS NULL AND l.used_at IS NULL AND l.expires_at > now()
+           AND NOT EXISTS (SELECT 1 FROM appointment_ratings r WHERE r.shop_id = a.shop_id AND r.appointment_id = a.id)
+         ORDER BY a.start_at DESC, a.id DESC LIMIT 1 FOR UPDATE OF l SKIP LOCKED
+       ) RETURNING token`, [shopId, phone],
+    );
+    return rows[0];
+  });
+}
+
+export async function releasePendingRating(shopId: string, token: string): Promise<void> {
+  await withShop(shopId, (db) => db.query(
+    "UPDATE rating_links SET sent_at = NULL WHERE shop_id = $1 AND token = $2 AND used_at IS NULL", [shopId, token],
+  ));
+}
+
 const missing = { ok: false, code: "NOT_FOUND", message: "Ese enlace no existe." } as const;
 type Response = RatingLinkResponse | { rated: true };
 

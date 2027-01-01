@@ -2,13 +2,13 @@
 
 import type { ClientPromotion } from "../src/api/contract";
 import { cardText, type Stamps } from "../src/whatsapp/clientCard";
-import { BUTTONS, createBot, LINK_LIMIT_TEXT, type BarbershopInfo } from "../src/whatsapp/bot";
+import { BUTTONS, createBot, LINK_LIMIT_TEXT, type BarbershopInfo, type BotDeps } from "../src/whatsapp/bot";
 import type { InboundMessage } from "../src/whatsapp/inbound";
 
 const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-15, Cartagena", hours: "Martes a sábado, 9 a 7" };
 const TOKEN = "t".repeat(43);
 
-function setup() {
+function setup(options: Pick<BotDeps, "pendingRating" | "releaseRating" | "assistant"> = {}) {
   const sent: Array<{ kind: string; m: any }> = [];
   const ok = async () => ({ messageId: "wamid.out" });
   const wa = {
@@ -20,7 +20,7 @@ function setup() {
   const createClientLink = jest.fn(async () => ({ token: TOKEN }));
   const allowLink = jest.fn(async () => true);
   const log = jest.fn();
-  const bot = createBot({ wa, createSession, createClientLink, allowLink, webUrl: "https://reservas.filo.example/", shop, log });
+  const bot = createBot({ wa, createSession, createClientLink, allowLink, webUrl: "https://reservas.filo.example/", shop, log, ...options });
   return { bot, sent, wa, createSession, createClientLink, allowLink, log };
 }
 
@@ -54,6 +54,51 @@ describe("saludo", () => {
 
   test("los títulos de los botones caben en el límite de Meta (20)", () => {
     for (const b of Object.values(BUTTONS)) expect(b.title.length).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("calificación pendiente", () => {
+  test("hola recibe primero el saludo y luego el botón personal", async () => {
+    const pendingRating = jest.fn(async () => ({ token: TOKEN }));
+    const { bot, sent } = setup({ pendingRating });
+    await bot(msg({}));
+    expect(pendingRating).toHaveBeenCalledWith("3001234567");
+    expect(sent).toMatchObject([
+      { kind: "buttons", m: { body: expect.stringContaining("¡Hola") } },
+      { kind: "cta", m: { to: "573001234567", buttonText: "Calificar", url: "https://reservas.filo.example/calificar?t=" + TOKEN } },
+    ]);
+  });
+
+  test("espera a que se resuelva la confirmación y omite celulares extranjeros", async () => {
+    let pending = false;
+    const assistant = {
+      hasPending: () => pending,
+      handleText: async () => { pending = true; },
+      handleButton: async () => { pending = false; return true; },
+    };
+    const pendingRating = jest.fn(async () => ({ token: TOKEN }));
+    const { bot, sent } = setup({ pendingRating, assistant });
+    await bot(msg({ from: "14155550123" }));
+    await bot(msg({ text: "Corte mañana" }));
+    expect(pendingRating).not.toHaveBeenCalled();
+    await bot(msg({ kind: "button", buttonId: "confirm:yes" }));
+    expect(sent.at(-1)!.m.buttonText).toBe("Calificar");
+  });
+
+  test.each(["reclamar", "enviar", "liberar"])("un fallo al %s conserva el saludo y protege el enlace", async (step) => {
+    const error = new Error("Meta /calificar?t=" + TOKEN);
+    const pendingRating = jest.fn(async () => ({ token: TOKEN }));
+    const releaseRating = jest.fn(async () => {});
+    const { bot, sent, wa, log } = setup({ pendingRating, releaseRating });
+    if (step === "reclamar") pendingRating.mockRejectedValueOnce(error);
+    else wa.sendCtaUrl.mockRejectedValueOnce(error);
+    if (step === "liberar") releaseRating.mockRejectedValueOnce(error);
+    await bot(msg({}));
+    expect(sent).toMatchObject([{ kind: "buttons", m: { body: expect.stringContaining("¡Hola") } }]);
+    if (step === "reclamar") expect(releaseRating).not.toHaveBeenCalled();
+    else expect(releaseRating).toHaveBeenCalledWith(TOKEN);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("57******4567"));
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/Meta|calificar\?|573001234567|t{43}/);
   });
 });
 

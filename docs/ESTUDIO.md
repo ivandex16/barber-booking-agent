@@ -1938,3 +1938,15 @@ Así se gana todo lo que el navegador ya sabe hacer con ese control:
 Para mostrar promedios como 3,7 se usa otra pieza: cinco estrellas vacías con una copia rellena encima, recortada hasta el 70 % en la cuarta.
 
 La idea para recordar: antes de dibujar un control nuevo, pregúntate qué control del navegador ya hace eso y vístelo; así la accesibilidad viene incluida.
+
+## 104. Apartar antes de enviar
+
+Hecha por Codex y revisada por Claude.
+
+Cuando el cliente vuelve a escribir, el bot revisa si tiene una calificación pendiente y se la manda. Pero WhatsApp puede entregar dos mensajes casi al mismo tiempo, y cada uno se atiende por separado. Si los dos preguntan «¿hay algo pendiente?» antes de que alguno lo marque, los dos dicen que sí y el cliente recibe el botón repetido.
+
+La solución es **apartar** en vez de preguntar: una sola orden a la base de datos que dice «márcalo como enviado, pero solo si nadie lo ha marcado, y dime cuál fue». La base atiende esa orden de una en una, así que solo uno de los dos mensajes lo consigue; el otro recibe «nada».
+
+¿Y si después el envío falla? Se deshace el apartado (vuelve a quedar pendiente) y se intenta en el próximo mensaje.
+
+La idea para recordar: cuando dos cosas pueden pasar a la vez, no preguntes y luego actúes; aparta y actúa en un solo paso.

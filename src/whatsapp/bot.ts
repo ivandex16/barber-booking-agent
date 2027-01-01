@@ -57,6 +57,8 @@ export function barbershopFromEnv(env: NodeJS.ProcessEnv = process.env): Barbers
 export interface BotDeps {
   createClientLink: (phone: string) => Promise<{ token: string }>;
   clientCard?: ClientCard;
+  pendingRating?: (phone: string) => Promise<{ token: string } | undefined>;
+  releaseRating?: (token: string) => Promise<void>;
   renderStampCard?: (p: Stamps, shop: BarbershopInfo, firstName: string | null) => Promise<Uint8Array>;
   hasActiveStamps?: () => Promise<boolean>;
   /** SEC-06: tope de enlaces por celular. Sin esto no hay tope (la demo tiene sus propios límites). */
@@ -152,6 +154,15 @@ export function createBookingLinkSender(
 
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 
+export function ratingButton(to: string, webUrl: string, token: string) {
+  return {
+    to,
+    body: "¿Cómo te fue? Califica tu experiencia de 1 a 5 estrellas. El enlace es solo para ti y vence en 7 días.",
+    buttonText: "Calificar",
+    url: webUrl.replace(/\/$/, "") + "/calificar?t=" + token,
+  };
+}
+
 export function createBot(deps: BotDeps) {
   const log = deps.log ?? ((line: string) => console.info(line));
   const { wa } = deps;
@@ -174,7 +185,7 @@ export function createBot(deps: BotDeps) {
   const sendClientLink = createClientLinkSender({ ...deps, log });
   const sendBookingLink = (msg: InboundMessage) => sendLink(msg.from, msg.profileName);
 
-  return async function onMessage(msg: InboundMessage): Promise<void> {
+  async function respond(msg: InboundMessage): Promise<void> {
     if (msg.kind === "button") {
       if (deps.assistant && (await deps.assistant.handleButton(msg))) return; // ✅ / ❌ de una confirmación
       switch (msg.buttonId) {
@@ -252,5 +263,24 @@ export function createBot(deps: BotDeps) {
       return;
     }
     await deps.assistant.handleText(msg); // texto libre → agente de Gemini (A7)
+  }
+
+  return async function onMessage(msg: InboundMessage): Promise<void> {
+    await respond(msg);
+    try {
+      if (!deps.pendingRating || deps.assistant?.hasPending(msg.from)) return;
+      const phone = fromWhatsAppId(msg.from);
+      if (!phone) return;
+      const link = await deps.pendingRating(phone);
+      if (!link) return;
+      try {
+        await wa.sendCtaUrl(ratingButton(msg.from, deps.webUrl, link.token));
+      } catch {
+        await deps.releaseRating?.(link.token);
+        log(`[bot] no se pudo enviar la calificación a ${maskPhone(msg.from)}`);
+      }
+    } catch {
+      log(`[bot] no se pudo gestionar la calificación de ${maskPhone(msg.from)}`);
+    }
   };
 }
