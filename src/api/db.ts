@@ -162,8 +162,8 @@ export async function withShop<T>(shopId: string, fn: (db: Db) => Promise<T>): P
 }
 
 /** Cierra las conexiones. Sin esto, Node (o Jest) se queda esperando al terminar. */
-export function closeDb(): Promise<void> {
-  return pool.end();
+export async function closeDb(): Promise<void> {
+  await Promise.all([pool.end(), adminPool?.end()]);
 }
 
 // ---------------------------------------------------------------------------
@@ -830,6 +830,8 @@ export async function deleteCharge(db: Db, shopId: string, id: string) {
 // Solo para pruebas
 // ---------------------------------------------------------------------------
 
+let adminPool: pg.Pool | undefined;
+
 /**
  * Borra todas las citas (y sesiones y mensajes de WhatsApp), reinicia los contadores (la siguiente vuelve
  * a ser A001) y deja solo la barbería 'filo' con sus datos de ejemplo (las pruebas crean otras).
@@ -837,19 +839,54 @@ export async function deleteCharge(db: Db, shopId: string, id: string) {
 export async function resetDb(): Promise<void> {
   // Vaciar tablas es cosa del dueño: las pruebas entran como api_user y le pasan ADMIN_DATABASE_URL.
   const adminUrl = process.env.ADMIN_DATABASE_URL;
-  const db = adminUrl ? new Pool({ connectionString: adminUrl, max: 1 }) : pool;
+  if (adminUrl && !adminPool) {
+    adminPool = new Pool({ connectionString: adminUrl, max: 1 });
+    guardPool(adminPool);
+  }
+  const client = await (adminPool ?? pool).connect();
+  let broken = false;
   try {
-    await seedDb(db);
+    await client.query('BEGIN');
+    await seedDb(client);
+    await client.query('COMMIT');
+  } catch (err) {
+    broken = await rollbackFailed(client);
+    throw err;
   } finally {
-    if (db !== pool) await db.end();
+    client.release(broken);
   }
 }
 
-async function seedDb(db: pg.Pool): Promise<void> {
-  // Los avisos enlazan citas y cuentas. Todas las referencias se vacían juntas.
-  await db.query(`TRUNCATE notification_recipients, notifications, no_show_reports, appointment_charges, promotions, appointments, clients, booking_sessions,
-    whatsapp_inbound, owner_mfa, mfa_recovery_codes, mfa_challenges, owner_sessions, password_resets, login_failures,
-    usage_counters, member_invitations, shop_members, owners, shop_whatsapp, audit_log`);
+async function seedDb(db: pg.PoolClient): Promise<void> {
+  // Son pocas filas. DELETE evita recrear los archivos de cada tabla y sus índices.
+  // Primero los hijos: las sesiones y los cobros apuntan a citas, y las citas a clientes y promociones.
+  await db.query(`
+    DELETE FROM notification_recipients;
+    DELETE FROM notifications;
+    DELETE FROM no_show_reports;
+    DELETE FROM appointment_charges;
+    DELETE FROM booking_sessions;
+    DELETE FROM appointments;
+    DELETE FROM promotions;
+    DELETE FROM clients;
+    DELETE FROM whatsapp_inbound;
+    DELETE FROM owner_mfa;
+    DELETE FROM mfa_recovery_codes;
+    DELETE FROM mfa_challenges;
+    DELETE FROM owner_sessions;
+    DELETE FROM password_resets;
+    DELETE FROM login_failures;
+    DELETE FROM usage_counters;
+    DELETE FROM member_invitations;
+    DELETE FROM shop_members;
+    DELETE FROM owners;
+    DELETE FROM shop_whatsapp;
+    DELETE FROM audit_log;
+    DELETE FROM barber_services;
+    DELETE FROM service_components;
+    DELETE FROM barber_hours;
+    DELETE FROM barber_time_off;
+  `);
   await db.query(`DELETE FROM barbers WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM services WHERE shop_id <> (SELECT id FROM shops WHERE slug = 'filo')`);
   await db.query(`DELETE FROM shops WHERE slug <> 'filo'`);
@@ -863,13 +900,11 @@ async function seedDb(db: pg.Pool): Promise<void> {
      FROM (VALUES ('corte', 'Corte', 30, 25000), ('barba', 'Barba', 20, 15000), ('corte-barba', 'Corte + barba', 50, 35000)) AS d (id, name, duration, price)
      WHERE s.id = d.id`,
   );
-  await db.query(`TRUNCATE barber_services, service_components`);
   await db.query(
     `INSERT INTO service_components (shop_id, service_id, component_id)
      SELECT shop_id, 'corte-barba', id FROM services WHERE id IN ('corte', 'barba')`,
   );
   await db.query(`INSERT INTO barber_services (shop_id, barber_id, service_id) SELECT b.shop_id, b.id, s.id FROM barbers b JOIN services s ON s.shop_id = b.shop_id`);
-  await db.query(`TRUNCATE barber_hours, barber_time_off`);
   await db.query(
     `INSERT INTO barber_hours (shop_id, barber_id, weekday, start_min, end_min)
      SELECT b.shop_id, b.id, d, 540, 1140 FROM barbers b

@@ -1833,3 +1833,18 @@ Tres detalles que hacen que funcione bien:
 - **Pensar en la siguiente versión.** Cada trozo tiene un nombre con una huella (`TeamPage-Bx3k.js`). Al publicar, los nombres cambian y los viejos desaparecen. Si alguien tenía la web abierta, al navegar pediría un archivo que ya no existe. La salida es recargar la página una vez para traer la versión nueva, con una marca para no recargar en bucle.
 
 La idea para recordar: el usuario no debería pagar, en datos ni en espera, por pantallas que no va a abrir.
+
+## 97. Vaciar una tabla: TRUNCATE o DELETE
+
+Hecha por Codex y revisada por Claude.
+
+Antes de cada prueba, `resetDb()` deja la base como recién instalada. Lo hacía con `TRUNCATE`, que parece lo más rápido: no revisa fila por fila, tira la tabla entera. Pero para hacerlo Postgres **crea archivos nuevos** para la tabla y cada índice, y borra los viejos. Con tablas grandes vale la pena; con tablas de tres filas, lo caro es justamente eso, tocar el disco. Con 25 tablas y cientos de pruebas, eran unos 400 ms cada vez, y con la máquina ocupada bastaba para pasar el límite de 5 s.
+
+`DELETE` hace lo contrario: marca las filas como borradas sin tocar los archivos. Para pocas filas tarda menos de un milisegundo. Dos cosas que cambian al pasar de uno a otro:
+
+- **El orden importa.** `TRUNCATE` de varias tablas a la vez no se queja de las relaciones entre ellas; `DELETE` sí. Hay que borrar primero los hijos (cobros, sesiones) y después los padres (citas, clientes).
+- **Todo junto o nada.** Con una sola transacción, si algo falla a la mitad se deshace todo y la base no queda a medio limpiar.
+
+Lo otro que se ganó fue **no abrir una conexión nueva cada vez**: abrir una conexión también cuesta, y ahora cada archivo de pruebas reutiliza la misma.
+
+La idea para recordar: «más rápido» depende del tamaño. Antes de cambiar algo por velocidad, se mide con los datos reales.
