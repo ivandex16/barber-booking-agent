@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { panelApi } from "../api/panel";
@@ -9,7 +9,7 @@ import { DaySelector } from "./DaySelector";
 import { Button, Card, FormError, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
 import { errorText } from "./AuthPages";
-import { inBarberRange, reportState } from "./myAppointments";
+import { barberDay, reportState } from "./myAppointments";
 
 export function MyAppointmentsPage() {
   const { slug } = useParams({ from: "/panel/$slug/mis-citas" });
@@ -21,8 +21,9 @@ export function MyAppointmentsPage() {
 function Schedule({ slug, account, barberId }: { slug: string; account: string; barberId: string }) {
   const now = useMinuteClock();
   const today = todayInBogota(now);
-  const [selected, setSelected] = useState(today);
-  const day = inBarberRange(selected, today) ? selected : today;
+  const { dia } = useSearch({ from: "/panel/$slug/mis-citas" });
+  const navigate = useNavigate({ from: "/panel/$slug/mis-citas" });
+  const day = barberDay(dia, today);
   const [confirm, setConfirm] = useState<string>();
   const query = useQuery({
     queryKey: ["my-appointments", account, slug, barberId, day],
@@ -39,7 +40,7 @@ function Schedule({ slug, account, barberId }: { slug: string; account: string; 
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-heading text-[length:var(--text-xl)] uppercase">Mis citas</h1>
-        <DaySelector today={today} day={day} min={today} max={addDays(today, 7)} go={setSelected} />
+        <DaySelector today={today} day={day} min={today} max={addDays(today, 7)} go={(dia) => void navigate({ search: { dia } })} />
       </div>
       <p className="text-sm font-semibold first-letter:uppercase">{day === addDays(today, 1) && "Mañana · "}{longDateLabel(day)}</p>
       {query.isPending && <Skeleton className="h-32" />}

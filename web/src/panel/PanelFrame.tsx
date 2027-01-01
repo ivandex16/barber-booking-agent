@@ -69,7 +69,7 @@ export function PanelFrame({
   const navigate = useNavigate();
   const [more, setMore] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
-  const notices = useNotifications(slug, me.data?.id, !!activeShop && activeShop.role !== "barber");
+  const notices = useNotifications(slug, me.data?.id, !!activeShop, activeShop?.barberId);
 
   useNoticeToasts(activeShop, me.data?.id, notices, noticesOpen, setNoticesOpen);
 
@@ -120,12 +120,16 @@ export function PanelFrame({
     </label>
   );
 
+  const bell = { unread: notices.inbox.data?.unread ?? 0, onOpen: () => setNoticesOpen(true) };
+  const sheet = noticesOpen && <NoticeSheet shop={shop} notices={notices} onClose={() => setNoticesOpen(false)} />;
   if (section === "mis-citas") {
     return (
       <div className="mx-auto min-h-dvh max-w-[var(--content-max)]">
-        <header className="flex items-center gap-3 border-b border-border p-4">
+        {sheet}
+        <header className="flex items-center gap-2 border-b border-border p-4">
           <div className="min-w-0 flex-1">{shopSwitcher}</div>
           <span className="max-w-1/3 truncate text-sm font-semibold">{me.data.name}</span>
+          <NoticeBell {...bell} />
           <Button variant="quiet" aria-label="Salir" onClick={exit}><LogOut className="size-5" /></Button>
         </header>
         <main className="flex flex-col gap-4 p-4">{children({ shop, me: me.data })}</main>
@@ -133,11 +137,9 @@ export function PanelFrame({
     );
   }
 
-  const bell = { unread: notices.inbox.data?.unread ?? 0, onOpen: () => setNoticesOpen(true) };
-
   return (
     <div className="flex min-h-dvh">
-      {noticesOpen && <NoticeSheet shop={shop} notices={notices} onClose={() => setNoticesOpen(false)} />}
+      {sheet}
       {/* ---------- Computador: menú lateral ---------- */}
       <aside className="sticky top-0 hidden h-dvh overflow-y-auto w-[248px] shrink-0 flex-col justify-between border-r border-border bg-surface p-5 lg:flex">
         <div className="flex flex-col gap-6">

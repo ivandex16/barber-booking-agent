@@ -1892,3 +1892,19 @@ Dos cuidados para no pisar a la IA:
 - **Respetar la conversación.** Si el bot está esperando un Sí/No, la palabra «cancelar» puede significar «no, mejor no»: en ese caso el texto va al asistente.
 
 La idea para recordar: lo predecible se resuelve con reglas simples; la IA se guarda para lo que de verdad necesita entender.
+
+## 101. Filtrar por quién eres hoy, no solo por a quién se envió
+
+Hecha por Codex y revisada por Claude.
+
+Cada aviso se guarda una vez y se anota a quién va dirigido (una fila por destinatario). Lo natural sería mostrarle a cada cuenta sus filas y listo. Pero una cuenta puede cambiar: alguien que fue administrador y ahora es barbero, o un barbero que pasó a otra ficha. Sus filas viejas siguen ahí, con avisos de promociones o de otro barbero que ya no le corresponden.
+
+Por eso, cuando entra un barbero, la consulta pide tres cosas a la vez:
+
+- que la fila sea para su cuenta;
+- que el aviso sea de su ficha actual;
+- que sea de los dos tipos que le tocan (cancelación o cambio del cliente).
+
+Lo mismo vale para «marcar como leído»: aunque envíe el identificador de un aviso ajeno, el filtro lo ignora.
+
+La idea para recordar: quién puede ver algo se decide con lo que la persona es ahora, no solo con lo que se guardó cuando se creó el dato.

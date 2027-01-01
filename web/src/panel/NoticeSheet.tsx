@@ -56,7 +56,7 @@ let history: NoticeHistory | undefined;
 export function useNoticeToasts(shop: PanelShop | undefined, ownerId: string | undefined, notices: Notices,
   listOpen: boolean, setOpen: (open: boolean) => void) {
   const open = useOpenNotice(shop, notices, setOpen);
-  const key = shop && shop.role !== "barber" ? ownerId + ":" + shop.id : undefined;
+  const key = shop ? [ownerId, shop.id, shop.barberId].join(":") : undefined;
   const { data, isFetchedAfterMount } = notices.inbox;
   useEffect(() => {
     if (history?.scope !== key) history = undefined;

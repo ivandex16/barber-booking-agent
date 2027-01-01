@@ -6,7 +6,7 @@ import {
 } from "./booking.service";
 import type { ClientAppointment, ClientCancelResponse, ClientLinkResponse, ClientMoveResponse } from "./contract";
 import { appointmentsByPhone, lockAppointment, pool, withShop, type Appointment, type Db } from "./db";
-import { clientChangeAudience, notify } from "./notifications.service";
+import { notify, prepareClientChange } from "./notifications.service";
 import { guardarOferta } from "./promotions.service";
 import { ERASED_PHONE } from "./retention";
 import { FALLBACK_CLIENT_NAME } from "./sessions.service";
@@ -82,7 +82,7 @@ type ChangeResult = { ok: false; code: ErrorCode; message: string }
 async function change(token: string, id: string, now: Date, start?: string): Promise<ChangeResult> {
   const shopId = await linkShop(token);
   if (!shopId) return missing;
-  const audience = await clientChangeAudience(shopId);
+  const clientChangeAudience = await prepareClientChange(shopId);
   try {
     const result = await withShop<ChangeResult>(shopId, async (db) => {
       const link = await readLink(db, token, now);
@@ -95,6 +95,7 @@ async function change(token: string, id: string, now: Date, start?: string): Pro
       if (!canChange(a.start, now, cutoff)) return {
         ok: false, code: "CHANGE_CUTOFF", message: "Ya no se puede cambiar por aquí. Escríbenos por WhatsApp.",
       };
+      const audience = clientChangeAudience(a.barberId);
       const notice = { appointmentId: id, barberId: a.barberId, barberName: a.barberName,
         clientName: knownName(a.clientName), start: a.start };
       const previousStart = toView(a, phone).start;

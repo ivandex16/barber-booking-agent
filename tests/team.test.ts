@@ -395,7 +395,7 @@ describe("El barbero y los avisos", () => {
     await browser.post(path).expect(404);
   });
 
-  test("todas las rutas registradas del panel salvo las dos propias dan 403", async () => {
+  test("el barbero solo tiene acceso a sus dos rutas propias y a los avisos", async () => {
     const browser = await barber();
     let checked = 0;
     for (const router of [createAuthRouter(), createPanelRouter()]) {
@@ -404,8 +404,11 @@ describe("El barbero y los avisos", () => {
         const url = route.path.replace(":slug", "filo").replace(/:\w+/g, "A001");
         for (const method of Object.keys((route as typeof route & { methods: Record<string, boolean> }).methods) as ("get" | "post" | "patch" | "put" | "delete")[]) {
           const own = (method === "get" && url === mine) || (method === "post" && url === report("A001"));
-          const response = await (own ? owner.browser : browser)[method](url);
-          expect([method, url, response.status]).toEqual([method, url, 403]);
+          const list = method === "get" && url === base + "/notifications";
+          const read = method === "post" && url === base + "/notifications/read";
+          const req = (own ? owner.browser : browser)[method](url);
+          const response = await (read ? req.send({ all: true }) : req);
+          expect([method, url, response.status]).toEqual([method, url, list || read ? 200 : 403]);
           checked++;
         }
       }

@@ -1,4 +1,5 @@
 import type { NotificationsResponse, OwnerResponse } from "../../../src/api/contract";
+import { barberDay } from "./myAppointments";
 import { addDays, clockLabelWithPeriod, dayNumber, monthLabel, nowMinutesInBogota, todayInBogota } from "../dates";
 
 export type Notice = NotificationsResponse["notifications"][number];
@@ -61,9 +62,13 @@ export function noticeTime(createdAt: string, now: Date) {
   return `${day}, ${clockLabelWithPeriod(nowMinutesInBogota(instant))}`;
 }
 
-export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentId" | "appointmentDate" | "promotionId" | "barberId">>, shop: Shop) {
-  if (shop.role === "barber") return;
+export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentId" | "appointmentDate" | "promotionId" | "barberId">>, shop: Shop, now?: Date) {
   const params = { slug: shop.slug };
+  if (shop.role === "barber") {
+    if (notice.kind !== "appointment.client_cancelled" && notice.kind !== "appointment.client_moved") return;
+    const dia = barberDay(notice.appointmentDate, todayInBogota(now));
+    return { to: "/panel/$slug/mis-citas", params, search: { dia } } as const;
+  }
   if (notice.appointmentId) {
     const search = notice.appointmentDate ? { dia: notice.appointmentDate, cita: notice.appointmentId } : {};
     return { to: "/panel/$slug/agenda", params, search } as const;

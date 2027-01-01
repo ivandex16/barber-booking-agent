@@ -109,9 +109,9 @@ export function useLogout() {
   return useMutation({ mutationFn: panelApi.logout, onSuccess: () => qc.clear() });
 }
 
-export function useNotifications(slug: string, ownerId: string | undefined, enabled: boolean) {
+export function useNotifications(slug: string, ownerId: string | undefined, enabled: boolean, barberId?: string) {
   const qc = useQueryClient();
-  const queryKey = ["notifications", slug, ownerId];
+  const queryKey = ["notifications", slug, ownerId, barberId];
   const inbox = useQuery({
     queryKey, queryFn: () => panelApi.notifications(slug), enabled, retry,
     refetchInterval: 60_000, refetchOnWindowFocus: "always",

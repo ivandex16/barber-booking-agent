@@ -71,7 +71,7 @@ export const mfaHandlers = [
     const [, slug, section] = new URL(request.url).pathname.match(/\/shops\/([^/]+)(?:\/([^/]+))?/) ?? [];
     const shop = mockShopAccess(slug);
     if (!shop && session) return error(404, "SHOP_NOT_FOUND", "No encontramos esa barbería.");
-    if ((shop?.role === "barber") !== (section === "my")) return error(403, "FORBIDDEN", "No tienes acceso a esta sección.");
+    if (section !== "notifications" && (shop?.role === "barber") !== (section === "my")) return error(403, "FORBIDDEN", "No tienes acceso a esta sección.");
   }),
   http.get("/api/panel/api/shops/:slug", ({ params }) => {
     if (!session) return noSession();
