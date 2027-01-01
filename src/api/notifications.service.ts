@@ -28,14 +28,18 @@ export async function prepareNotice(shopId: string, actor: Actor | undefined, ki
 
 export type Audience = { actor: Actor | null; ids: string[] } | undefined;
 
-export async function clientChangeAudience(shopId: string): Promise<Audience> {
-  const { rows } = await pool.query<Member>(
-    "SELECT owner_id AS id, role, permissions FROM shop_members WHERE shop_id = $1", [shopId],
+// Consultamos el equipo antes de withShop y elegimos al barbero al bloquear la cita.
+export async function prepareClientChange(shopId: string) {
+  const { rows } = await pool.query<Member & { barber_id: string | null }>(
+    "SELECT owner_id AS id, role, permissions, barber_id FROM shop_members WHERE shop_id = $1", [shopId],
   );
-  const ids = rows.filter((m) => m.role === "owner" || (m.role === "staff" &&
-    (m.permissions.includes("appointments.create") || m.permissions.includes("appointments.cancel"))))
-    .map((m) => m.id);
-  return { actor: null, ids };
+  return function clientChangeAudience(barberId: string): Audience {
+    const ids = rows.filter((m) => {
+      if (m.role === "barber") return m.barber_id === barberId;
+      return m.role === "owner" || m.permissions.includes("appointments.create") || m.permissions.includes("appointments.cancel");
+    }).map((m) => m.id);
+    return { actor: null, ids };
+  };
 }
 
 type Event =
@@ -95,9 +99,12 @@ export async function notify(db: Db, shopId: string, event: Event, audience: Aud
 
 const inbox = `FROM notification_recipients r JOIN notifications n
   ON n.shop_id = r.shop_id AND n.id = r.notification_id`;
-const recipient = `WHERE r.shop_id = $1 AND r.owner_id = $2 AND n.created_at >= now() - interval '30 days'`;
+// Una cuenta puede volver a la barbería con otro rol o vinculada a otra ficha.
+const addressed = `r.shop_id = $1 AND r.owner_id = $2
+  AND ($3::text IS NULL OR (n.barber_id = $3 AND n.kind IN ('appointment.client_cancelled', 'appointment.client_moved')))`;
+const recipient = `WHERE ${addressed} AND n.created_at >= now() - interval '30 days'`;
 
-export function listNotifications(shopId: string, ownerId: string): Promise<NotificationsResponse> {
+export function listNotifications(shopId: string, ownerId: string, barberId?: string): Promise<NotificationsResponse> {
   return withShop(shopId, async (db) => {
     const { rows } = await db.query<{
       id: string; kind: NotificationKind; text: string; created_at: Date; read_at: Date | null; unread: number;
@@ -106,7 +113,7 @@ export function listNotifications(shopId: string, ownerId: string): Promise<Noti
       `SELECT n.id, n.kind, n.text, n.created_at, r.read_at, n.appointment_id, a.start_at, n.promotion_id, n.barber_id,
               (count(*) FILTER (WHERE r.read_at IS NULL) OVER ())::int AS unread
        ${inbox} LEFT JOIN appointments a ON a.shop_id = n.shop_id AND a.id = n.appointment_id
-       ${recipient} ORDER BY n.created_at DESC, n.id DESC LIMIT 100`, [shopId, ownerId],
+       ${recipient} ORDER BY n.created_at DESC, n.id DESC LIMIT 100`, [shopId, ownerId, barberId],
     );
     return {
       unread: rows[0]?.unread ?? 0,
@@ -121,16 +128,17 @@ export function listNotifications(shopId: string, ownerId: string): Promise<Noti
   });
 }
 
-export function readNotifications(shopId: string, ownerId: string, body: ReadNotificationsBody) {
+export function readNotifications(shopId: string, ownerId: string, body: ReadNotificationsBody, barberId?: string) {
   return withShop(shopId, async (db) => {
     await db.query(
-      `UPDATE notification_recipients SET read_at = now()
-       WHERE shop_id = $1 AND owner_id = $2 AND read_at IS NULL
-         AND ($3::uuid[] IS NULL OR notification_id = ANY($3))`,
-      [shopId, ownerId, "ids" in body ? body.ids : null],
+      `UPDATE notification_recipients r SET read_at = now()
+       FROM notifications n
+       WHERE n.shop_id = r.shop_id AND n.id = r.notification_id AND ${addressed} AND r.read_at IS NULL
+         AND ($4::uuid[] IS NULL OR r.notification_id = ANY($4))`,
+      [shopId, ownerId, barberId, "ids" in body ? body.ids : null],
     );
     const { rows } = await db.query<{ unread: number }>(
-      `SELECT count(*)::int AS unread ${inbox} ${recipient} AND r.read_at IS NULL`, [shopId, ownerId],
+      `SELECT count(*)::int AS unread ${inbox} ${recipient} AND r.read_at IS NULL`, [shopId, ownerId, barberId],
     );
     return rows[0]!;
   });

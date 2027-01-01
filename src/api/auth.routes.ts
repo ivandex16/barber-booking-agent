@@ -102,7 +102,9 @@ export async function requireOwner(req: Request, res: Response, next: NextFuncti
 export const requireShop = shopGuard(false);
 export const requireBarber = shopGuard(true);
 
-function shopGuard(barber: boolean) {
+export const requireShopMember = shopGuard(null);
+
+function shopGuard(barber: boolean | null) {
   return (req: Request, res: Response, next: NextFunction) => {
     const owner = res.locals.owner as OwnerView;
     const shop = owner.shops.find((s) => s.slug === req.params.slug);
@@ -110,7 +112,7 @@ function shopGuard(barber: boolean) {
       res.status(404).json({ error: "SHOP_NOT_FOUND", message: "No encontramos esa barbería en tu cuenta." });
       return;
     }
-    if ((shop.role === "barber") !== barber) {
+    if (barber !== null && (shop.role === "barber") !== barber) {
       res.status(403).json({ error: "FORBIDDEN", message: "No tienes acceso a esta sección." });
       return;
     }

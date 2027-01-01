@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { addDays, todayInBogota } from "../dates";
 import { mockAppointments } from "./fixtures";
 import { samplePromotionIds } from "./promotions";
 import { ReadNotificationsBody, type NotificationsResponse } from "@contract";
@@ -12,11 +13,32 @@ const inboxes = new Map<string, Notices>();
 
 function inbox(slug: unknown) {
   const shop = mockShopAccess(slug);
-  if (!shop || shop.role === "barber" || currentAccount() === "vacia@example.invalid") return [];
+  if (!shop || currentAccount() === "vacia@example.invalid") return [];
   const key = currentAccount() + ":" + shop.id;
   const existing = inboxes.get(key);
   if (existing) return existing;
-  const samples: Omit<Notices[number], "id" | "createdAt" | "readAt">[] = [
+  const notices = samplesFor(shop).map((sample, index) => ({
+    ...sample, id: crypto.randomUUID(), createdAt: new Date(Date.now() - (index + 1) * 3600000).toISOString(),
+    appointmentDate: sample.appointmentDate ?? mockAppointments.find((a) => a.id === sample.appointmentId)?.start.slice(0, 10),
+    readAt: index < 3 || currentAccount() === "muchos@example.invalid" ? null : new Date().toISOString(),
+  }));
+  inboxes.set(key, notices);
+  return notices;
+}
+
+type Sample = Omit<Notices[number], "id" | "createdAt" | "readAt">;
+function samplesFor(shop: NonNullable<ReturnType<typeof mockShopAccess>>): Sample[] {
+  if (shop.role === "barber") {
+    if (shop.slug !== "sur" || shop.barberId !== "andres") return [];
+    const today = todayInBogota();
+    return [
+      { kind: "appointment.client_cancelled", appointmentId: "A035", barberId: "andres", appointmentDate: addDays(today, 2),
+        text: "Tomás canceló su cita de pasado mañana a las 3:00 p. m. con Andrés." },
+      { kind: "appointment.client_moved", appointmentId: "A034", barberId: "andres", appointmentDate: addDays(today, 1),
+        text: "Mateo cambió su cita con Andrés de hoy a las 4:00 p. m. para mañana a las 10:00 a. m." },
+    ];
+  }
+  const samples: Sample[] = [
     { kind: "promotion.activated", promotionId: samplePromotionIds.get("Descuento del día"), text: "Ana activó la promoción Descuento del día · $2.000 de descuento." },
     { kind: "promotion.paused", promotionId: samplePromotionIds.get("Sellos"), text: "Ana pausó la promoción Sellos." },
     { kind: "promotion.off", promotionId: samplePromotionIds.get("Martes de barba"), text: "Ana apagó la promoción Martes de barba." },
@@ -43,13 +65,7 @@ function inbox(slug: unknown) {
       { kind: "appointment.client_moved", appointmentId: "A009", text: "Mateo cambió la hora de su cita con Andrés." },
     );
   }
-  const notices = samples.map((sample, index) => ({
-    ...sample, id: crypto.randomUUID(), createdAt: new Date(Date.now() - (index + 1) * 3600000).toISOString(),
-    appointmentDate: mockAppointments.find((a) => a.id === sample.appointmentId)?.start.slice(0, 10),
-    readAt: index < 3 || currentAccount() === "muchos@example.invalid" ? null : new Date().toISOString(),
-  }));
-  inboxes.set(key, notices);
-  return notices;
+  return samples;
 }
 
 const unread = (items: Notices) => items.filter((item) => !item.readAt).length;

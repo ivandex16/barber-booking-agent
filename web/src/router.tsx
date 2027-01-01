@@ -115,7 +115,10 @@ const editPromotionRoute = createRoute({
   component: EditPromotionPage,
 });
 const servicesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/servicios", component: ServicesPage });
-const myRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/mis-citas", component: MyAppointmentsPage });
+const myRoute = createRoute({
+  getParentRoute: () => rootRoute, path: "/panel/$slug/mis-citas", component: MyAppointmentsPage,
+  validateSearch: z.object({ dia: z.iso.date().optional().catch(undefined) }),
+});
 const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/equipo", component: TeamPage });
 const invitationRoute = createRoute({ getParentRoute: () => rootRoute, path: "/invitacion/$token", component: InvitationPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/panel/$slug/ajustes", component: SettingsPage });

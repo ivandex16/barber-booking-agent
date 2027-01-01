@@ -154,9 +154,32 @@ test("la fecha de la cita es la de Bogotá y se omite si la cita ya no existe", 
   expect(notifications.find((n) => n.appointmentId === "A99999")).not.toHaveProperty("appointmentDate");
 });
 
-test("el barbero no puede listar ni marcar avisos", async () => {
-  await barber.browser.get(path).expect(403);
-  await barber.browser.post(read).send({ all: true }).expect(403);
+test("el barbero solo ve y marca los avisos de su cuenta y ficha actuales", async () => {
+  const own = randomUUID(), foreign = randomUUID(), previous = randomUUID(), promo = randomUUID();
+  await pool.query(
+    `INSERT INTO notifications (shop_id,id,kind,barber_id,text) VALUES
+     ($1,$2,'appointment.client_moved','andres','A'), ($1,$3,'appointment.client_cancelled','andres','B'),
+     ($1,$4,'appointment.client_cancelled','carlos','C'), ($1,$5,'promotion.off',NULL,'D')`,
+    [shop, own, foreign, previous, promo],
+  );
+  await pool.query(
+    `INSERT INTO notification_recipients (shop_id,notification_id,owner_id) VALUES
+     ($1,$2,$6), ($1,$2,$7), ($1,$3,$7), ($1,$4,$6), ($1,$5,$6)`,
+    [shop, own, foreign, previous, promo, barber.id, owner.id],
+  );
+  expect(await barber.inbox()).toMatchObject({ unread: 1, notifications: [{ id: own }] });
+  await barber.browser.post(read).send({ ids: [foreign, previous] }).expect(200, { unread: 1 });
+  await barber.browser.post(read).send({ all: true }).expect(200, { unread: 0 });
+  expect((await barber.inbox()).notifications[0]?.readAt).not.toBeNull();
+  expect((await owner.inbox()).unread).toBe(2);
+  expect((await pool.query("SELECT notification_id FROM notification_recipients WHERE read_at IS NOT NULL")).rows)
+    .toEqual([{ notification_id: own }]);
+});
+
+test("los avisos de otra barbería siguen ocultos al barbero", async () => {
+  await pool.query("INSERT INTO shops (slug,name) VALUES ('norte','Norte')");
+  await barber.browser.get(path.replace("/filo/", "/norte/")).expect(404);
+  await barber.browser.post(read.replace("/filo/", "/norte/")).send({ all: true }).expect(404);
 });
 
 test("descuento y anulación: solo acciones válidas del administrador, sin datos del cliente", async () => {

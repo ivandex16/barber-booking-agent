@@ -60,7 +60,7 @@
 
 import express, { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
-import { requireBarber, requireOwner, requireShop } from "./auth.routes";
+import { requireBarber, requireOwner, requireShop, requireShopMember } from "./auth.routes";
 import type { OwnerShop, OwnerView } from "./auth.service";
 import { audit } from "./audit";
 import { marcarFalta, quitarFalta, actualizarBarbero, agregarAusencia, borrarAusencia, cambiarHorario, crearBarbero, listarBarberosPanel } from "./barbers.service";
@@ -153,12 +153,13 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   const allowed = (...keys: Permission[]) => [...guard, requirePermission(...keys)];
   const customer = (...keys: Permission[]) => [...allowed(...keys), protectPhone];
 
-  router.get(`${base}/notifications`, ...guard, async (_req, res) => {
-    res.json(await listNotifications(shopIdOf(res), res.locals.owner.id));
+  const member = [requireOwner, requireShopMember];
+  router.get(`${base}/notifications`, ...member, async (_req, res) => {
+    res.json(await listNotifications(shopIdOf(res), res.locals.owner.id, res.locals.shop.barberId));
   });
-  router.post(`${base}/notifications/read`, ...guard, async (req, res) => {
+  router.post(`${base}/notifications/read`, ...member, async (req, res) => {
     const body = parse(ReadNotificationsBody, req.body, res);
-    if (body) res.json(await readNotifications(shopIdOf(res), res.locals.owner.id, body));
+    if (body) res.json(await readNotifications(shopIdOf(res), res.locals.owner.id, body, res.locals.shop.barberId));
   });
 
   const barberOnly = [requireOwner, requireBarber];

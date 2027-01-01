@@ -135,7 +135,7 @@ test("dos cambios a la misma hora dejan intacta la cita que perdió la carrera",
   expect((await pool.query("SELECT action FROM audit_log")).rows).toEqual([{ action: "appointment.client_move" }]);
 });
 
-test("avisos de agenda sin autor, sin entrega a barberos, registro enmascarado", async () => {
+test("avisos sin autor para agenda y el barbero de la cita, registro enmascarado", async () => {
   const owner = await member("owner");
   const create = await member("staff", ["appointments.create"]);
   const cancel = await member("staff", ["appointments.cancel"]);
@@ -144,15 +144,17 @@ test("avisos de agenda sin autor, sin entrega a barberos, registro enmascarado",
   const other = await member("barber", [], "andres");
   await moverCitaCliente(token, id, at(6, 10), now);
   await cancelarCitaCliente(token, id, now);
-  for (const account of [owner, create, cancel]) {
-    expect((await listNotifications(shop, account)).notifications).toMatchObject([
-      { appointmentId: id, barberId: "carlos", kind: "appointment.client_cancelled",
+  for (const account of [owner, create, cancel, barber]) {
+    const { notifications } = await listNotifications(shop, account);
+    expect(JSON.stringify(notifications)).not.toContain(phone);
+    expect(notifications).toMatchObject([
+      { appointmentId: id, appointmentDate: "2038-01-06", barberId: "carlos", kind: "appointment.client_cancelled",
         text: "Laura canceló su cita del 6 ene, 10:00 a. m., con Carlos." },
-      { appointmentId: id, barberId: "carlos", kind: "appointment.client_moved",
+      { appointmentId: id, appointmentDate: "2038-01-06", barberId: "carlos", kind: "appointment.client_moved",
         text: "Laura cambió su cita con Carlos: del 5 ene, 3:00 p. m., al 6 ene, 10:00 a. m." },
     ]);
   }
-  for (const account of [without, barber, other]) expect((await listNotifications(shop, account)).unread).toBe(0);
+  for (const account of [without, other]) expect((await listNotifications(shop, account)).unread).toBe(0);
   expect((await pool.query("SELECT actor_id FROM notifications")).rows).toEqual([{ actor_id: null }, { actor_id: null }]);
   expect((await pool.query("SELECT action,owner_id,shop_id,target FROM audit_log ORDER BY id")).rows).toEqual(
     ["move", "cancel"].map((verb) => ({ action: "appointment.client_" + verb, owner_id: null, shop_id: shop, target: id + " 310•••0001" })),
@@ -178,6 +180,13 @@ test("HTTP valida, responde sin teléfono y llama al gancho una vez por éxito",
   expect(cancelled.body).toEqual(ClientCancelResponse.parse(cancelled.body));
   await app.post(base + "/cancel").expect(409);
   expect(onClientChanged).toHaveBeenCalledTimes(2);
+});
+
+test("si el barbero no tiene cuenta, el dueño sigue recibiendo ambos avisos", async () => {
+  const owner = await member("owner");
+  expect((await moverCitaCliente(token, id, at(6, 10), now)).ok).toBe(true);
+  expect((await cancelarCitaCliente(token, id, now)).ok).toBe(true);
+  expect((await listNotifications(shop, owner)).unread).toBe(2);
 });
 
 test("sin nombre usa Un cliente y un fallo del gancho no revierte la cancelación", async () => {
