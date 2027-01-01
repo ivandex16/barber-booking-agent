@@ -80,7 +80,8 @@ import { MAX_IMAGE_BYTES } from "./images";
 import { conectarWhatsApp, desconectarWhatsApp, estadoWhatsApp } from "./whatsapp.service";
 import { ConnectWhatsAppBody, SetupBody } from "./contract";
 import { completarAlta, saltarAlta } from "./setup.service";
-import { UpdateShopProfileBody } from "./contract";
+import { latestRatings, ratingsSummary, type OnCharged } from "./ratings.service";
+import { RatingsQuery, RatingsSummaryQuery, UpdateShopProfileBody } from "./contract";
 import { httpStatusFor } from "./http-errors";
 import { CancelarCitaArgs, ListarHorariosArgs } from "./schemas";
 
@@ -127,39 +128,55 @@ function requirePermission(...keys: Permission[]) {
 
 // Agenda, citas, fichas y conflictos de horario. El teléfono del perfil comercial sigue siendo público.
 // Incluye citas anidadas en historial, cobros y respuestas de escritura.
-function protectPhone(_req: Request, res: Response, next: NextFunction) {
-  if (!(res.locals.shop as OwnerShop).permissions.includes("clients.view_phone")) {
-    const json = res.json.bind(res);
-    res.json = (value) => json(hidePhone(value));
-  }
-  next();
+function canViewRatings(shop: OwnerShop) {
+  return shop.role === "owner" || (shop.role === "staff" && shop.permissions.includes("ratings.view"));
 }
 
-function hidePhone(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(hidePhone);
-  if (!value || typeof value !== "object" || value instanceof Date) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-    [key, key === "phone" || key === "clientPhone" ? null : hidePhone(item)]));
+function protectCustomer(_req: Request, res: Response, next: NextFunction) {
+  const shop = res.locals.shop as OwnerShop;
+  const phone = shop.permissions.includes("clients.view_phone");
+  const ratings = canViewRatings(shop);
+  function redact(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(redact);
+    if (!value || typeof value !== "object" || value instanceof Date) return value;
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => ratings || key !== "rating")
+      .map(([key, item]) => [key, !phone && (key === "phone" || key === "clientPhone") ? null : redact(item)]));
+  }
+  if (!phone || !ratings) {
+    const json = res.json.bind(res);
+    res.json = (value) => json(redact(value));
+  }
+  next();
 }
 
 const BarberParams = z.object({ barberId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40) });
 const TimeOffParams = BarberParams.extend({ timeOffId: z.uuid() });
 
-export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
+export function createPanelRouter(webUrl = "http://localhost:5173", onCharged?: OnCharged): Router {
   const router = Router();
   const base = "/panel/api/shops/:slug";
   const guard = [requireOwner, requireShop];
   const ownerOnly = [...guard, requirePermission()];
   const allowed = (...keys: Permission[]) => [...guard, requirePermission(...keys)];
-  const customer = (...keys: Permission[]) => [...allowed(...keys), protectPhone];
+  const customer = (...keys: Permission[]) => [...allowed(...keys), protectCustomer];
+
+  router.get(`${base}/ratings/summary`, ...allowed("ratings.view"), async (req, res) => {
+    const q = parse(RatingsSummaryQuery, req.query, res);
+    if (q) res.json(await ratingsSummary(shopIdOf(res), q.desde, q.hasta));
+  });
+  router.get(`${base}/ratings`, ...allowed("ratings.view"), async (req, res) => {
+    const q = parse(RatingsQuery, req.query, res);
+    if (q) res.json(await latestRatings(shopIdOf(res), q.limit));
+  });
 
   const member = [requireOwner, requireShopMember];
   router.get(`${base}/notifications`, ...member, async (_req, res) => {
-    res.json(await listNotifications(shopIdOf(res), res.locals.owner.id, res.locals.shop.barberId));
+    res.json(await listNotifications(shopIdOf(res), res.locals.owner.id, res.locals.shop.barberId, canViewRatings(res.locals.shop)));
   });
   router.post(`${base}/notifications/read`, ...member, async (req, res) => {
     const body = parse(ReadNotificationsBody, req.body, res);
-    if (body) res.json(await readNotifications(shopIdOf(res), res.locals.owner.id, body, res.locals.shop.barberId));
+    if (body) res.json(await readNotifications(shopIdOf(res), res.locals.owner.id, body, res.locals.shop.barberId, canViewRatings(res.locals.shop)));
   });
 
   const barberOnly = [requireOwner, requireBarber];
@@ -228,7 +245,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     res.status(204).end();
   });
 
-  router.get(`${base}/agenda`, ...guard, protectPhone, async (req, res) => {
+  router.get(`${base}/agenda`, ...guard, protectCustomer, async (req, res) => {
     const q = parse(AgendaQuery, req.query, res);
     if (!q) return;
     res.json(await agenda(shopIdOf(res), q.from, q.to));
@@ -279,11 +296,11 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
     if (!body) return;
     const shop = res.locals.shop as OwnerShop;
     // ownerFromSession vuelve a cargar los permisos y el tope en cada petición.
-    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop, body, new Date(), noticeActor(res));
+    const result = await cobrarCita(shop.id, args.appointmentId, (res.locals.owner as OwnerView).id, shop, body, new Date(), noticeActor(res), onCharged);
     await done(req, res, result, "appointment.charge", args.appointmentId, 201);
   });
 
-  router.delete(`${base}/appointments/:appointmentId/charge`, ...allowed("charges.void"), protectPhone, async (req, res) => {
+  router.delete(`${base}/appointments/:appointmentId/charge`, ...allowed("charges.void"), protectCustomer, async (req, res) => {
     const args = parse(CancelarCitaArgs, req.params, res);
     if (!args) return;
     const result = await anularCobro(shopIdOf(res), args.appointmentId, (res.locals.shop as OwnerShop).role, new Date(), noticeActor(res));
@@ -394,7 +411,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
   });
 
   const dayOff = `${base}/barbers/:barberId/day-off`;
-  router.post(dayOff, ...allowed("barbers.manage", "barbers.day_off"), protectPhone, async (req, res) => {
+  router.post(dayOff, ...allowed("barbers.manage", "barbers.day_off"), protectCustomer, async (req, res) => {
     const p = parse(BarberParams, req.params, res);
     if (p) await done(req, res, await marcarFalta(shopIdOf(res), p.barberId, new Date(), noticeActor(res)), "time_off.add", p.barberId, 201);
   });
@@ -438,7 +455,8 @@ export function createPanelRouter(webUrl = "http://localhost:5173"): Router {
 
   // --- Ajustes de la barbería (fase 5b) ----------------------------------------------------
   router.get(`${base}/profile`, ...guard, async (_req, res) => {
-    res.json(await perfilPanel(shopIdOf(res)));
+    const { askRating, ...profile } = await perfilPanel(shopIdOf(res));
+    res.json(res.locals.shop.permissions.includes("profile.manage") ? { ...profile, askRating } : profile);
   });
 
   router.patch(`${base}/profile`, ...allowed("profile.manage"), async (req, res) => {

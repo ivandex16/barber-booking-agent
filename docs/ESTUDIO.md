@@ -1908,3 +1908,17 @@ Por eso, cuando entra un barbero, la consulta pide tres cosas a la vez:
 Lo mismo vale para «marcar como leído»: aunque envíe el identificador de un aviso ajeno, el filtro lo ignora.
 
 La idea para recordar: quién puede ver algo se decide con lo que la persona es ahora, no solo con lo que se guardó cuando se creó el dato.
+
+## 102. Primero guardar, después avisar
+
+Hecha por Codex y revisada por Claude.
+
+Al cobrar una cita pasan dos cosas: se guarda el cobro en la base de datos y se le manda al cliente el enlace para calificar. El orden importa.
+
+Todo lo que se guarda va dentro de una **transacción**: o se guarda todo, o nada. El enlace se crea ahí adentro, junto con el cobro. Si algo falla (por ejemplo, la promoción ya no aplica), la transacción se deshace y el enlace desaparece con ella.
+
+El mensaje de WhatsApp, en cambio, no se puede «deshacer». Por eso se manda **después** de que la transacción terminó bien. Si se mandara antes y el cobro fallara, el cliente recibiría un enlace para calificar un servicio que la barbería no registró.
+
+Y al revés: si WhatsApp falla, el cobro ya está guardado y no se toca. El enlace queda pendiente para ofrecerlo más tarde.
+
+La idea para recordar: lo que se puede deshacer va adentro de la transacción; lo que sale al mundo (mensajes, correos, pagos) va después, y su fallo no debe romper lo ya guardado.

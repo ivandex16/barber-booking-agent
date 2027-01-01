@@ -365,6 +365,7 @@ export const MyAppointmentsResponse = z.object({ appointments: z.array(MyAppoint
  * ALREADY_CANCELLED, PROMOTION_UNAVAILABLE o DISCOUNTS_OFF, 422 NOT_STARTED o INVALID_DISCOUNT.
  * Cancelar y marcar «No vino» también devuelven 409 ALREADY_CHARGED si hay cobro. */
 export const PanelAppointment = z.object({
+  rating: z.int().min(1).max(5).optional(),
   noShowReport: ReportResponse.extend({ reportedBy: z.string() }).nullish(),
   offered: z.object({ summary: z.string(), discountCOP: z.int().positive() }).nullable(),
   charge: Charge.extend({
@@ -620,6 +621,7 @@ export type UpdateServiceBody = z.infer<typeof UpdateServiceBody>;
 /** GET …/profile: lo público más el horario escrito tal cual (vacío = automático). */
 const ClientChangeCutoff = z.int().min(0).max(2880);
 export const ShopProfileResponse = PublicShop.extend({
+  askRating: z.boolean().optional(),
   hoursNote: z.string().nullable(), clientChangeCutoffMin: ClientChangeCutoff,
 });
 export type ShopProfileResponse = z.infer<typeof ShopProfileResponse>;
@@ -635,6 +637,7 @@ const optionalText = (max: number) =>
 
 /** PATCH …/profile: solo lo que cambia. Teléfonos en 10 dígitos; redes sin @ (se quita si viene). */
 const ProfileFields = {
+    askRating: z.boolean(),
     clientChangeCutoffMin: ClientChangeCutoff,
     name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
     address: optionalText(160),
@@ -1025,7 +1028,7 @@ export function promotionSummary(
 
 // R8. El contador incluye también los no leídos que no caben en la lista.
 export const NotificationKind = z.enum([
-  "appointment.client_cancelled", "appointment.client_moved",
+  "appointment.client_cancelled", "appointment.client_moved", "rating.low",
   "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotion.deleted",
   "promotions.enabled", "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
 ]);
@@ -1045,3 +1048,31 @@ export const NotificationsResponse = ReadNotificationsResponse.extend({
   })).max(100),
 });
 export type NotificationsResponse = z.infer<typeof NotificationsResponse>;
+
+// R5. El enlace es privado y nunca forma parte de las respuestas.
+export const RatingBody = z.strictObject({
+  stars: z.int().min(1).max(5),
+  comment: z.string().trim().min(1).max(500).optional(),
+});
+export type RatingBody = z.infer<typeof RatingBody>;
+export const RatingLinkResponse = z.object({
+  shop: PublicShop.pick({ slug: true, name: true, theme: true }),
+  barber: z.string(), service: z.string(), start: BogotaDateTime, rated: z.boolean(),
+});
+export type RatingLinkResponse = z.infer<typeof RatingLinkResponse>;
+export const RatingCreatedResponse = z.object({ rated: z.literal(true) });
+export const RatingsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(10) });
+export const RatingsSummaryQuery = z.object({ desde: z.iso.date(), hasta: z.iso.date() })
+  .refine(({ desde, hasta }) => desde <= hasta, "Revisa el intervalo de fechas.");
+const RatingStats = z.object({ average: z.number().min(1).max(5).nullable(), count: z.int().nonnegative() });
+export const RatingsSummaryResponse = RatingStats.extend({
+  byBarber: z.array(RatingStats.extend({ barberId: z.string(), barberName: z.string() })),
+});
+export type RatingsSummaryResponse = z.infer<typeof RatingsSummaryResponse>;
+export const RatingsResponse = z.object({
+  ratings: z.array(z.object({
+    appointmentId: z.string(), clientName: z.string(), barberId: z.string(), barberName: z.string(),
+    serviceName: z.string(), stars: RatingBody.shape.stars, comment: z.string().nullable(), createdAt: z.iso.datetime(),
+  })),
+});
+export type RatingsResponse = z.infer<typeof RatingsResponse>;

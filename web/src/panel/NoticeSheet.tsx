@@ -12,6 +12,7 @@ import { Button, Empty, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
 
 const icons = {
+  "rating.low": Bell,
   "appointment.client_cancelled": CalendarOff, "appointment.client_moved": Bell,
   "promotion.activated": BadgePercent, "promotion.paused": BadgePercent,
   "promotion.off": BadgePercent, "promotion.updated": BadgePercent, "promotion.deleted": BadgePercent,

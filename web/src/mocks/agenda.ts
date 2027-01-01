@@ -5,6 +5,7 @@ import { type MyAppointment, ResolveReportBody, AgendaQuery, AgendaResponse, Cha
 import { manualActors, mockAbsences, mockOffers, offeredIds, redemptions } from "./promotions";
 import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
 import { catalog, mockAppointments, promotionSettings } from "./fixtures";
+import { mockRating } from "./ratings";
 import { hidePhone, mockOwner, mockShopAccess } from "./mfa";
 
 const shop = "/api/panel/api/shops/:slug";
@@ -69,7 +70,7 @@ export const agendaHandlers = [
         ...b, active: true, hours: b.workDays.map((weekday) => ({ weekday, start: "09:00", end: "19:00" })),
       })),
       appointments: mockAppointments.filter((a) => inRange(a.start)).map((a) => ({
-        ...a, noShowReport: a.noShowReport ?? null, clientPhone: hidePhone(params.slug) ? null : a.clientPhone,
+        ...a, rating: mockRating(params.slug, a.id), noShowReport: a.noShowReport ?? null, clientPhone: hidePhone(params.slug) ? null : a.clientPhone,
       })),
       earlierCharges: mockAppointments.flatMap((a) => a.start < from && a.charge && inRange(a.charge.chargedAt) ? [a.charge] : []),
     }));

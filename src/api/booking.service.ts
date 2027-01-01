@@ -35,10 +35,13 @@ import {
   type HoursRange,
   type Service,
 } from "./db";
+import { createRatingLink, sendRatingLink, type ChargedEvent, type OnCharged } from "./ratings.service";
 import { todayInBogota, bogotaDateTime, formatBogota, toBogotaParts, weekdayOf } from "./time";
 
 export type ErrorCode =
   | "NOT_FOUND"
+  | "ALREADY_RATED"
+  | "LINK_EXPIRED"
   | "CLIENT_LINK_EXPIRED"
   | "CHANGE_CUTOFF"
   | "INVALID_INPUT"
@@ -461,7 +464,7 @@ type AppointmentAction =
   | { type: "cancel"; actor?: string }
   | { type: "dismiss"; actor: string }
   | { type: "no_show"; now: Date; actor?: string; requireReport: boolean }
-  | { type: "charge"; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody; sender?: Actor }
+  | { type: "charge"; link?: ChargedEvent; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody; sender?: Actor }
   | { type: "void"; role: Role; now: Date; sender?: Actor };
 
 /** La cita es el punto común de bloqueo, incluso cuando aún no existe una fila de cobro. */
@@ -487,6 +490,7 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
         return fail("VOID_OLD", VOID_OLD_MESSAGE);
       }
       await deleteCharge(db, shopId, id);
+      await db.query("DELETE FROM rating_links WHERE shop_id = $1 AND appointment_id = $2 AND used_at IS NULL", [shopId, id]);
       await notify(db, shopId, {
         kind: "charge.void", appointmentId: id, service: a.serviceName, total: a.totalCOP!, chargedAt: a.chargedAt,
       }, audience);
@@ -516,6 +520,7 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       if (promotionId && !offer) {
         return fail("PROMOTION_UNAVAILABLE", "Esta promoción ya no aplica. Revisa la sugerencia.");
       }
+      action.link = await createRatingLink(db, shopId, a);
       const charge = await insertCharge(db, shopId, a, action.chargedBy, offer, manual);
       await closeReport(db, shopId, id, "dismissed", action.chargedBy);
       if (manual) await notify(db, shopId, {
@@ -547,6 +552,7 @@ export async function cancelarCita(
 /** Lo que ve el panel de una cita: con ids (para las acciones) además de los nombres. */
 export function toPanel(a: Appointment): PanelAppointment {
   return {
+    ...(a.rating && { rating: a.rating }),
     noShowReport: null,
     offered: a.offeredSummary !== null && a.offeredDiscountCOP !== null
       ? { summary: a.offeredSummary, discountCOP: a.offeredDiscountCOP } : null,
@@ -655,10 +661,14 @@ export function dismissReport(shopId: string, id: string, actor: string) {
   return changeFromPanel(shopId, id, { type: "dismiss", actor });
 }
 
-export function cobrarCita(
+export async function cobrarCita(
   shopId: string, appointmentId: string, chargedBy: string, access: ChargeAccess, body: ChargeBody, now = new Date(), sender?: Actor,
+  onCharged?: OnCharged,
 ) {
-  return changeFromPanel(shopId, appointmentId, { type: "charge", chargedBy, access, body, now, sender });
+  const action: AppointmentAction = { type: "charge", chargedBy, access, body, now, sender };
+  const result = await changeFromPanel(shopId, appointmentId, action);
+  if (result.ok && action.link) void sendRatingLink(shopId, action.link, onCharged);
+  return result;
 }
 
 export function anularCobro(shopId: string, appointmentId: string, role: Role, now = new Date(), sender?: Actor) {

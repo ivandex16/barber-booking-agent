@@ -31,3 +31,7 @@ Al reservar a las **11:00** el simulador responde 409 (hora ocupada).
 | `@contract` | Alias a `../src/api/contract.ts`: los mismos tipos que la API |
 
 `zod` no se instala aquí: se usa el de la raíz del repo (el contrato lo importa desde allí). Por eso hace falta `npm install` también en la raíz.
+
+## Calificaciones simuladas (R5)
+
+Con MSW activo, prueba GET y POST en `/api/ratings/:token`. Usa `ok` para calificar una vez, `usado` para una cita ya calificada y `vencido` para un enlace caducado. Al recargar se reinicia la simulación. El perfil de Filo incluye `askRating` apagado al inicio. El dueño puede consultar `/api/panel/api/shops/filo/ratings?limit=3` y `/api/panel/api/shops/filo/ratings/summary?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`.

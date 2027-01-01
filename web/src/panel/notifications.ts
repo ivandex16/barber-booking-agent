@@ -22,6 +22,7 @@ export function idsToMarkOnClose(snapshot: NoticeSnapshot, notices: Notice[]) {
 type Shop = Pick<OwnerResponse["shops"][number], "slug" | "role" | "promotionsEnabled">;
 
 const titles: Record<Notice["kind"], string> = {
+  "rating.low": "Calificación baja",
   "appointment.client_cancelled": "Cita cancelada",
   "appointment.client_moved": "Cita cambiada",
   "promotion.activated": "Promoción activada",
