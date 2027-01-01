@@ -8,7 +8,8 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { ofertasPorHora } from "./promotions.service";
 import { type AppointmentView, listarHorarios } from "./booking.service";
-import { ClientAppointmentParams, ClientMoveBody, SessionBookingBody, SessionParams } from "./contract";
+import { ratingLink, type OnCharged } from "./ratings.service";
+import { RatingBody, ClientAppointmentParams, ClientMoveBody, SessionBookingBody, SessionParams } from "./contract";
 import { cancelarCitaCliente, moverCitaCliente, verCitasDelCliente, type ClientChangedEvent } from "./client-links.service";
 import { pool } from "./db";
 import { catalogo } from "./catalog.service";
@@ -54,6 +55,7 @@ async function shopFor(req: Request, res: Response): Promise<string | null> {
 }
 
 export interface RouterOptions {
+  onCharged?: OnCharged;
   onClientChanged?: (event: ClientChangedEvent, shopId: string) => void | Promise<void>;
   /**
    * Se llama DESPUÉS de responder 201 a una reserva hecha con un enlace de WhatsApp (A5):
@@ -136,10 +138,20 @@ export function createRouter(options: RouterOptions = {}): Router {
   });
 
   // Solo el enlace personal autoriza estas operaciones. No se acepta un celular en la petición.
-  router.use("/client-links", (_req, res, next) => {
+  router.use(["/client-links", "/ratings"], (_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
+  router.get("/ratings/:token", async (req, res) => {
+    const params = parse(SessionParams, req.params, res);
+    if (params) send(res, await ratingLink(params.token, req.query.shop?.toString()));
+  });
+  router.post("/ratings/:token", async (req, res) => {
+    const params = parse(SessionParams, req.params, res);
+    const body = params && parse(RatingBody, req.body, res);
+    if (params && body) send(res, await ratingLink(params.token, req.query.shop?.toString(), body), 201);
+  });
+
   router.get("/client-links/:token", async (req, res) => {
     const params = parse(SessionParams, req.params, res);
     if (params) send(res, await verCitasDelCliente(params.token));

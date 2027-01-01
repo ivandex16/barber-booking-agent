@@ -32,6 +32,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
     case "NOT_OFFERED":
       return 422;
     case "CONFLICT":
+    case "ALREADY_RATED":
     case "CHANGE_CUTOFF":
       return 409;
     case "DISCOUNTS_OFF":
@@ -45,6 +46,7 @@ export function httpStatusFor(code: ErrorCode | SessionErrorCode): number {
     case "SESSION_NOT_FOUND":
       return 404;
     case "SESSION_EXPIRED":
+    case "LINK_EXPIRED":
     case "CLIENT_LINK_EXPIRED":
     case "SESSION_USED":
       return 410;

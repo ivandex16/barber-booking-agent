@@ -197,6 +197,20 @@ describe("cada mensaje lo atiende la barbería del número", () => {
     expect(sent).toHaveLength(0);
   });
 
+  test("calificar usa un botón de la línea de la barbería y señala si no hay línea", async () => {
+    await saveNumber(NORTE, { phoneNumberId: "111111111111", token: TOKEN, displayPhone: null, verifiedName: null });
+    const { sent, fetchFn } = fakeGraph();
+    const rt = createShopRuntimes({ lines: metaLines(env, fetchFn), env, log: quiet });
+    const event = { phone: "3100000001", token: "x".repeat(43) };
+    await rt.onCharged(event, NORTE);
+    expect(sent[0]!.url).toContain("/111111111111/messages");
+    expect(sent[0]!.body).toMatchObject({ type: "interactive", interactive: { type: "cta_url",
+      action: { parameters: { display_text: "Calificar", url: expect.stringContaining("/calificar?t=" + event.token) } } } });
+    const filo = (await pool.query("SELECT id FROM shops WHERE slug='filo'")).rows[0].id;
+    await expect(rt.onCharged(event, filo)).rejects.toThrow("WhatsApp");
+    expect(sent).toHaveLength(1);
+  });
+
   test("el cambio sale de Norte, sin línea solo registra y un fallo de envío no se propaga", async () => {
     await saveNumber(NORTE, { phoneNumberId: "111111111111", token: TOKEN, displayPhone: null, verifiedName: null });
     const { sent, fetchFn } = fakeGraph();

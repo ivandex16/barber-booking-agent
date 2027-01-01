@@ -13,6 +13,7 @@ export const PERMISSIONS = [
   { key: "promotions.manage", label: "Crear, editar y pausar promociones", initial: false, active: true },
   { key: "services.manage", label: "Editar servicios y precios", initial: false, active: true },
   { key: "barbers.manage", label: "Editar barberos y horarios fijos", initial: false, active: true },
+  { key: "ratings.view", label: "Ver calificaciones", initial: false, active: true },
   { key: "profile.manage", label: "Editar perfil e imágenes", initial: false, active: true },
 ] as const;
 

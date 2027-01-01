@@ -2,7 +2,8 @@
 import { http, HttpResponse } from "msw";
 import { ClientDetailResponse, ClientSearchBody, ClientSearchResponse, NewClientBody, ShopProfileResponse, UpdateClientBody, UpdateShopProfileBody } from "@contract";
 import { clients, mockAppointments, mockShop, newClient } from "./fixtures";
-import { hidePhone } from "./mfa";
+import { mockRating } from "./ratings";
+import { hidePhone, mockShopAccess } from "./mfa";
 import { mockProgress } from "./promotions";
 
 const shop = "/api/panel/api/shops/:slug";
@@ -23,6 +24,7 @@ function withVisits(client: ClientDetailResponse): ClientDetailResponse {
 
 function detail(client: ClientDetailResponse, slug: unknown) {
   const data = withVisits(client);
+  data.history = data.history.map((a) => ({ ...a, rating: mockRating(slug, a.id) }));
   if (hidePhone(slug)) {
     data.phone = null;
     data.history = data.history.map((a) => ({ ...a, clientPhone: null }));
@@ -34,13 +36,17 @@ function detail(client: ClientDetailResponse, slug: unknown) {
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 const profiles = new Map<string, ShopProfileResponse>();
-const profile = (slug: string) => profiles.get(slug) ?? ShopProfileResponse.parse({ ...mockShop, slug, hoursNote: null, clientChangeCutoffMin: 120 });
+const profile = (slug: string) => profiles.get(slug) ?? ShopProfileResponse.parse({ ...mockShop, slug, hoursNote: null, askRating: false, clientChangeCutoffMin: 120 });
 
 export const clientHandlers = [
   // El marco del panel también pide el perfil para mostrar el logo.
-  http.get(`${shop}/profile`, ({ params }) => HttpResponse.json(profile(String(params.slug)))),
+  http.get(`${shop}/profile`, ({ params }) => {
+    const { askRating, ...rest } = profile(String(params.slug));
+    return HttpResponse.json(mockShopAccess(params.slug)?.permissions.includes("profile.manage") ? { ...rest, askRating } : rest);
+  }),
   http.patch(`${shop}/profile`, async ({ params, request }) => {
     const slug = String(params.slug);
+    if (!mockShopAccess(slug)?.permissions.includes("profile.manage")) return HttpResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     const changes = UpdateShopProfileBody.parse(await request.json());
     const next = ShopProfileResponse.parse({ ...profile(slug), ...changes });
     profiles.set(slug, next);

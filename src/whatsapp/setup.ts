@@ -23,6 +23,7 @@ import type { Router } from "express";
 import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
 import { findAppointment, pool } from "../api/db";
+import type { OnCharged } from "../api/ratings.service";
 import { crearEnlaceCliente, type ClientChangedEvent } from "../api/client-links.service";
 import { haySellosActivos, promocionesDeCita, tarjetaDeCliente } from "../api/promotions.service";
 import { crearSesion } from "../api/sessions.service";
@@ -46,6 +47,7 @@ export interface WhatsAppSetup {
   simulator?: Router;
   /** Confirmación por WhatsApp al reservar desde la web (A5), desde el número de esa barbería. */
   onSessionBooked?: (appointment: AppointmentView, shopId: string) => Promise<void>;
+  onCharged?: OnCharged;
   onClientChanged?: ShopRuntimes["onClientChanged"];
   mode: "simulator" | "demo" | "meta" | "off";
   /** Si el texto libre va al agente de Gemini (A7). */
@@ -153,6 +155,7 @@ export function metaLines(env: NodeJS.ProcessEnv, fetchFn?: typeof fetch): LineD
 export interface ShopRuntimes {
   onMessage: (msg: InboundMessage) => Promise<void>;
   onSessionBooked: (appointment: AppointmentView, shopId: string) => Promise<void>;
+  onCharged: OnCharged;
   onClientChanged: (event: ClientChangedEvent, shopId: string) => Promise<void>;
   /** Simulador: "Limpiar" olvida todas las conversaciones de todas las barberías (o las de un cliente). */
   reset: () => void;
@@ -240,6 +243,16 @@ export function createShopRuntimes(options: {
       if (!line) return log(`[whatsapp] la barbería de la cita ${appointment.id} no tiene WhatsApp conectado: no se confirma por ahí`);
       await runtime(line).notify(appointment);
     },
+    async onCharged({ phone, token }, shopId) {
+      const line = await lines.byShop(shopId);
+      if (!line) throw new Error("La barbería no tiene WhatsApp conectado.");
+      await line.wa.sendCtaUrl({
+        to: toWhatsAppId(phone),
+        body: "¿Cómo te fue? Califica tu experiencia de 1 a 5 estrellas. El enlace es solo para ti y vence en 7 días.",
+        buttonText: "Calificar",
+        url: webUrl.replace(/\/$/, "") + "/calificar?t=" + token,
+      });
+    },
     async onClientChanged(event, shopId) {
       const { id, clientPhone } = event.appointment;
       try {
@@ -291,6 +304,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
       simulator: sim.router,
       webhook: createWhatsAppWebhook({ ...config, onMessage: runtimes.onMessage }),
       onSessionBooked: runtimes.onSessionBooked,
+      onCharged: runtimes.onCharged,
       onClientChanged: runtimes.onClientChanged,
     };
   }
@@ -309,6 +323,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
     agent: runtimes.agent,
     webhook: createWhatsAppWebhook({ ...config, onMessage: runtimes.onMessage }),
     onSessionBooked: runtimes.onSessionBooked,
+    onCharged: runtimes.onCharged,
     onClientChanged: runtimes.onClientChanged,
   };
 }

@@ -15,6 +15,7 @@ const server = createApp({
   whatsappWebhook: whatsapp.webhook,
   whatsappSimulator: whatsapp.simulator,
   onSessionBooked: whatsapp.onSessionBooked,
+  onCharged: whatsapp.onCharged,
   onClientChanged: whatsapp.onClientChanged,
   auth: { webUrl: process.env.PUBLIC_WEB_URL },
 }).listen(port, (error?: Error) => {

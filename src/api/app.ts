@@ -41,7 +41,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(createRouter(options));
   app.use(createAuthRouter(options.auth));
-  app.use(createPanelRouter(options.auth?.webUrl));
+  app.use(createPanelRouter(options.auth?.webUrl, options.onCharged));
   // Fotos guardadas en la carpeta local (desarrollo, sin Neon Object Storage). Con S3 la carpeta no existe y no sirve nada.
   app.use("/uploads", express.static(LOCAL_UPLOADS_DIR, { fallthrough: true, index: false, dotfiles: "deny", maxAge: "1y", immutable: true }));
 
@@ -68,8 +68,8 @@ export function createApp(options: AppOptions = {}) {
       return;
     }
     // Los errores de Postgres pueden incluir filas completas. Nunca registrar enlaces ni correos.
-    if (/^\/client-links\//i.test(_req.path)) {
-      console.error("[api] error inesperado en Mis citas");
+    if (/^\/(?:client-links|ratings)\//i.test(_req.path)) {
+      console.error("[api] error inesperado en enlace privado");
     } else if (/^\/auth\/invitations|^\/panel\/api\/shops\/[^/]+\/team/i.test(_req.path)) {
       console.error("[api] error inesperado en equipo");
     } else {

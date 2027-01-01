@@ -34,7 +34,7 @@ export async function perfilPanel(shopId: string): Promise<ShopProfileResponse> 
 
 /** Lo que ve cualquiera (web de reservas, bot): sin el texto crudo del horario. */
 export async function perfilPublico(shopId: string): Promise<PublicShop> {
-  const { hoursNote: _hoursNote, clientChangeCutoffMin: _cutoff, ...rest } = await perfilPanel(shopId);
+  const { askRating: _ask, hoursNote: _hoursNote, clientChangeCutoffMin: _cutoff, ...rest } = await perfilPanel(shopId);
   return rest;
 }
 

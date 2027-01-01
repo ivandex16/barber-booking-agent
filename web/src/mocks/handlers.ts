@@ -3,6 +3,7 @@
 
 import { http, HttpResponse, delay } from "msw";
 import { mockCalendar } from "./promotions";
+import { ratingHandlers } from "./ratings";
 import { clientLinkHandlers } from "./client-links";
 import { AppointmentResponse, SessionBookingBody } from "@contract";
 import { catalog, CONFLICT_TIME, MOCK_TOKENS, mockShop, slotsFor } from "./fixtures";
@@ -18,6 +19,7 @@ function sessionError(token: string) {
 }
 
 export const handlers = [
+  ...ratingHandlers,
   ...clientLinkHandlers,
   http.get("/api/shop", () => HttpResponse.json({ ...mockShop, whatsapp: "3000000000" })),
   http.get("/api/catalog", async () => {

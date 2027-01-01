@@ -87,6 +87,7 @@ export interface Appointment {
   offeredSummary: string | null;
   offeredDiscountCOP: number | null;
   totalCOP: number | null;
+  rating?: number | null;
   chargedAt: Date | null;
 }
 
@@ -274,6 +275,7 @@ const APPOINTMENT_SELECT = `
          s.name         AS "serviceName",
          a.price_cop    AS "priceCOP",
          a.client_id    AS "clientId",
+         rat.stars AS rating,
          a.client_name  AS "clientName",
          a.client_phone AS "clientPhone",
          a.start_at     AS "start",
@@ -284,6 +286,7 @@ const APPOINTMENT_SELECT = `
          ch.manual_reason AS "manualReason", ch.total_cop AS "totalCOP", ch.charged_at AS "chargedAt",
          a.status
   FROM %SOURCE% a
+  LEFT JOIN appointment_ratings rat ON rat.shop_id = a.shop_id AND rat.appointment_id = a.id
   LEFT JOIN appointment_charges ch ON ch.shop_id = a.shop_id AND ch.appointment_id = a.id
   JOIN barbers b ON b.shop_id = a.shop_id AND b.id = a.barber_id
   JOIN services s ON s.shop_id = a.shop_id AND s.id = a.service_id`;
