@@ -2,6 +2,7 @@
 
 import { Navigate } from "@tanstack/react-router";
 import { isUnauthenticated, useMe } from "./hooks";
+import { PanelLoading } from "./PanelLoading";
 import { AuthLayout, FormError } from "./ui";
 import { errorText } from "./AuthPages";
 
@@ -16,12 +17,4 @@ export function PanelHome() {
   // Barbería recién creada (fase 7a): primero el asistente de bienvenida.
   if (first.role === "owner" && !first.setupDone) return <Navigate to="/panel/$slug/bienvenida" params={{ slug: first.slug }} replace />;
   return <Navigate to="/panel/$slug/inicio" params={{ slug: first.slug }} replace />;
-}
-
-export function PanelLoading() {
-  return (
-    <div className="flex min-h-dvh items-center justify-center" aria-busy="true">
-      <span className="size-8 animate-spin rounded-full border-2 border-accent border-t-transparent" aria-label="Cargando" />
-    </div>
-  );
 }

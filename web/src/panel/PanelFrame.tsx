@@ -11,7 +11,7 @@ import { ROLES, type OwnerResponse } from "@contract";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useLogout, useMe, useNotifications, useProfile } from "./hooks";
 import { NoticeBell, NoticeSheet, useNoticeToasts } from "./NoticeSheet";
-import { PanelLoading } from "./PanelHome";
+import { PanelLoading } from "./PanelLoading";
 import { AuthLayout, Avatar, Brand, Button, FormError, Sheet } from "./ui";
 
 export type PanelShop = OwnerResponse["shops"][number];

@@ -193,5 +193,5 @@ Claude revisa cada parte con capturas en celular y computador, en al menos dos t
 
 ## Fuera de este plan
 
-- Partir la web en trozos para que cargue más rápido (B1 de la propuesta de deuda): conviene hacerlo antes o después, no mezclado.
+- Partir la web en trozos para que cargue más rápido (B1 de la propuesta de deuda): conviene hacerlo antes o después, no mezclado. **Hecho el 1 ene 2027** en `perf/partir-web`, después de R9.
 - Rediseñar Inicio, Agenda, Clientes, Servicios y Ajustes: Stitch todavía no tiene pantallas nuevas para ellas.
