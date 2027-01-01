@@ -9,8 +9,8 @@ import { SetupBody, type ThemeId } from "@contract";
 import { cop } from "../format";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useMe, useSetup, useSkipSetup } from "./hooks";
-import { PanelLoading } from "./PanelHome";
 import { ThemePicker } from "./ThemePicker";
+import { PanelLoading } from "./PanelLoading";
 import { Brand, Button, controlClass, Field, FormError } from "./ui";
 
 type Barber = { name: string; specialty: string };

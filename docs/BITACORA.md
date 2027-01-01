@@ -1984,3 +1984,24 @@ Hecha por Codex y revisada por Claude. Solo web: `web/src/panel/BarberTabs.tsx`.
 - **Claude revisó las capturas** a 320, 360 y 1280 px, en el tema oscuro y en `clasico`, y **probó en el navegador** a 320 px con tres bloques en un día: la página no se desplaza de lado y los campos miden 87 px. Ausencias y Datos tampoco desbordan. En computador se ve igual que antes.
 - **Letra de 12 px en celular.** Se lee bien en las capturas. Si en un teléfono real se ve pequeña, la alternativa es dejar 14 px y pasar la papelera a otra línea en pantallas muy angostas.
 - Codex llegó a su límite de uso a mitad de la tarea y Orca lo reanudó solo cuando se restableció, sin perder trabajo.
+
+## 2027-01-01 · Partir la web en trozos (B1, rama `perf/partir-web`)
+
+Hecha por Codex y revisada por Claude. Solo web. Sin migración ni cambios de la API.
+
+- **Qué pasaba.** La compilación generaba un solo archivo JS de 750 kB (224 kB comprimido) y Vite avisaba que pasaba de 500 kB. Un cliente que abría la reserva desde el celular descargaba también todo el panel del dueño, porque `router.tsx` importaba todas las páginas de forma directa.
+- **Qué cambia.**
+  - Las 20 páginas del panel y la de invitación se cargan con `lazyRouteComponent` de TanStack Router: cada una baja cuando se abre (o antes, al pasar el dedo o el ratón por el enlace, con la precarga que ya existía). Las rutas, sus parámetros y los tipos no cambian.
+  - La reserva (`Wizard`) se queda en el archivo principal para pintar sin esperar otra descarga.
+  - Mientras baja una página, el router muestra `PanelLoading` (`defaultPendingComponent`), el mismo indicador que ya usaba el panel. Se movió de `PanelHome.tsx` a su propio archivo `panel/PanelLoading.tsx` para que la reserva no arrastre el panel solo por ese indicador.
+  - Las plantillas de promociones pasaron a `panel/promotionTemplates.ts`; `promotionForm.ts` las vuelve a exportar. Siguen en un solo lugar. Así la ruta «nueva promoción» valida la plantilla sin cargar todo el formulario.
+  - **Tras publicar una versión nueva**, una pestaña abierta puede pedir un trozo que ya no existe. `main.tsx` escucha `vite:preloadError` y recarga la página una sola vez, con una marca en `sessionStorage` compartida con la que usa TanStack, para no recargar dos veces ni entrar en un ciclo.
+- **Medidas (archivo principal, normal / comprimido):** antes 750 / 224 kB; ahora **492 / 154 kB (31 % menos)** y sin el aviso de 500 kB, sin subir el límite. La reserva descarga solo ese archivo y el CSS. Al entrar al panel se suman `PanelHome` y `AuthPages` (35 / 11 kB); las demás páginas pesan entre 3 y 47 kB cada una (Ajustes es la mayor, 47 / 16 kB).
+- **Comprobado:** tipos y compilación de raíz y `web/`, sin React en la raíz. Las 14 suites que usan archivos de `web/` (157 pruebas) en la base de Claude (`revision_partir_test`). CRLF y `git diff --check` limpios.
+
+### Revisión (partir la web)
+
+- **Sin hallazgos de seguridad.** No cambian permisos, la API ni la política de seguridad de Vercel: los trozos salen del mismo dominio, como pide `script-src 'self'`.
+- **Claude midió con la versión compilada** que `/` solo descarga el archivo principal y el CSS, y **probó en el navegador** con datos simulados entrar por un enlace directo a «Nueva promoción» (vuelve ahí tras iniciar sesión, con sus parámetros) y recorrer Agenda, Clientes, Barberos, Servicios, Ajustes, Equipo e Inicio. Solo fallaron el favicon y la consulta de WhatsApp en Ajustes, que ya fallaba con datos simulados.
+- **Codex probó la recarga tras publicar:** al renombrar el trozo de Equipo y navegar ahí, la página se recargó una sola vez.
+- **Para vigilar:** el archivo principal quedó en 492 kB, cerca del límite de 500. Si una función nueva lo pasa, el siguiente paso es separar React y TanStack en un trozo aparte (`build.rolldownOptions.output.codeSplitting`), no subir el límite.

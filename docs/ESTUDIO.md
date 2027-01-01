@@ -1817,3 +1817,19 @@ La pestaña es una **cuadrícula** (`grid`). Si no se le dice cuántas columnas 
 Con `grid-cols-1` la columna pasa a ser «una fracción del espacio disponible, aunque el contenido pida más». Ahí sí la tarjeta se ajusta a la pantalla y los campos se achican.
 
 La idea para recordar: cuando algo se desborda, no basta con mirar el elemento que se sale. Sube por sus contenedores, porque basta uno que no se encoja (una columna automática, un `flex` sin `min-w-0`) para que todo lo de adentro quede atrapado.
+
+## 96. Descargar solo lo que se va a usar
+
+Hecha por Codex y revisada por Claude.
+
+Cuando Vite compila la web, junta todo el código en archivos para el navegador. Si una pantalla importa otra de forma directa (`import { AgendaPage } from "./panel/AgendaPage"`), las dos terminan en el mismo archivo. Como `router.tsx` importaba todas las páginas, quien abría la reserva descargaba también el panel entero: 750 kB de los que usaba menos de dos tercios.
+
+La solución se llama **carga diferida** (*lazy loading*). En vez de importar la página arriba del archivo, se le dice al router «cuando alguien abra esta ruta, pide este archivo»: `lazyRouteComponent(() => import("./panel/AgendaPage"), "AgendaPage")`. Ese `import()` con paréntesis es la señal para que Vite saque la página a un trozo aparte.
+
+Tres detalles que hacen que funcione bien:
+
+- **Precargar con la intención.** El router ya bajaba los datos al pasar el dedo o el ratón por un enlace. Ahora también baja el trozo, así que al tocar casi nunca se espera.
+- **Cuidar lo que queda en el archivo principal.** Basta un import pequeño que arrastre uno grande para perder la ganancia. Por eso el indicador de carga y la lista de plantillas se movieron a archivos propios: la reserva los necesitaba, pero no lo que tenían al lado.
+- **Pensar en la siguiente versión.** Cada trozo tiene un nombre con una huella (`TeamPage-Bx3k.js`). Al publicar, los nombres cambian y los viejos desaparecen. Si alguien tenía la web abierta, al navegar pediría un archivo que ya no existe. La salida es recargar la página una vez para traer la versión nueva, con una marca para no recargar en bucle.
+
+La idea para recordar: el usuario no debería pagar, en datos ni en espera, por pantallas que no va a abrir.

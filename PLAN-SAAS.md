@@ -224,3 +224,5 @@ Avisos nuevos y anteriores · 31 dic 2026. La campana muestra solo los avisos si
 Eliminar promociones sin uso y avisos con nombre · 31 dic 2026. Una promoción que nunca se usó se puede eliminar desde el menú «…», con confirmación; las usadas solo se apagan, para no perder sus resultados. Los avisos de promociones dicen quién hizo el cambio («Ana apagó la promoción X»). Migración 31 (permiso de borrar, tipo de aviso nuevo y dos índices). Hecha por Codex y revisada por Claude.
 
 Horario del barbero en celular · 31 dic 2026. La pestaña Horario de un barbero ya no se sale de la pantalla en teléfonos angostos (hasta 320 px), incluso con varios bloques en un día. En computador se ve igual. Sin migración. Hecha por Codex y revisada por Claude.
+
+Partir la web en trozos (B1) · 1 ene 2027. La reserva descarga 154 kB comprimidos en vez de 224 (31 % menos): cada página del panel se baja solo cuando se abre. Si se publica una versión nueva con la web abierta, la página se recarga una vez sola. Sin migración. Hecha por Codex y revisada por Claude.

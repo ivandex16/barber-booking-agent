@@ -6,6 +6,21 @@ import { feedbackCache } from "./feedback";
 import "./index.css";
 import { applyTheme, initialTheme } from "./theme/themes";
 
+// Tras publicar, una pestaña abierta puede pedir un archivo que ya no existe.
+// Compartimos la marca con lazyRouteComponent para que el mismo fallo no recargue dos veces.
+window.addEventListener("vite:preloadError", (event) => {
+  const key = `tanstack_router_reload:${event.payload.message}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    // Si el navegador bloquea el almacenamiento, no podemos evitar un ciclo de recargas.
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 // El tema se aplica antes de pintar para que no "parpadee" el tema por defecto.
 applyTheme(initialTheme());
 

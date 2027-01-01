@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { errorText, LoginForm, MfaLoginStep } from "./AuthPages";
 import { isUnauthenticated, useInvitation, useLogout, useMe } from "./hooks";
 import { isMfaRequired } from "./mfa";
-import { PanelLoading } from "./PanelHome";
+import { PanelLoading } from "./PanelLoading";
 import { AuthLayout, Button, Field, FormError } from "./ui";
 
 export function InvitationPage() {

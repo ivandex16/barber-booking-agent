@@ -3,28 +3,34 @@
 //   - Panel del dueño: /panel/… (cuenta, agenda y barberos).
 // Vercel manda cualquier ruta a index.html (web/vercel.json); aquí se decide qué pantalla va.
 
-import { createRootRoute, createRoute, createRouter, Outlet, useLocation } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, useLocation } from "@tanstack/react-router";
 import { z } from "zod";
 import { ThemeSwitcher } from "./dev/ThemeSwitcher";
 import { Toaster } from "./toast";
-import { TeamPage } from "./panel/TeamPage";
-import { InvitationPage } from "./panel/InvitationPage";
-import { AgendaPage } from "./panel/AgendaPage";
-import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./panel/AuthPages";
-import { BarberPage } from "./panel/BarberPage";
-import { BarbersPage } from "./panel/BarbersPage";
-import { ClientPage } from "./panel/ClientPage";
-import { ClientsPage } from "./panel/ClientsPage";
-import { InicioPage } from "./panel/InicioPage";
-import { MyAppointmentsPage } from "./panel/MyAppointmentsPage";
-import { NewPromotionPage, EditPromotionPage } from "./panel/PromotionEditor";
-import { templates, type Template } from "./panel/promotionForm";
-import { PromotionsPage } from "./panel/PromotionsPage";
-import { ServicesPage } from "./panel/ServicesPage";
-import { SettingsPage } from "./panel/SettingsPage";
-import { SetupPage } from "./panel/SetupPage";
-import { PanelHome } from "./panel/PanelHome";
+import { templates, type Template } from "./panel/promotionTemplates";
+import { PanelLoading } from "./panel/PanelLoading";
 import { Wizard } from "./wizard/Wizard";
+
+const TeamPage = lazyRouteComponent(() => import("./panel/TeamPage"), "TeamPage");
+const InvitationPage = lazyRouteComponent(() => import("./panel/InvitationPage"), "InvitationPage");
+const AgendaPage = lazyRouteComponent(() => import("./panel/AgendaPage"), "AgendaPage");
+const ForgotPage = lazyRouteComponent(() => import("./panel/AuthPages"), "ForgotPage");
+const LoginPage = lazyRouteComponent(() => import("./panel/AuthPages"), "LoginPage");
+const RegisterPage = lazyRouteComponent(() => import("./panel/AuthPages"), "RegisterPage");
+const ResetPage = lazyRouteComponent(() => import("./panel/AuthPages"), "ResetPage");
+const BarberPage = lazyRouteComponent(() => import("./panel/BarberPage"), "BarberPage");
+const BarbersPage = lazyRouteComponent(() => import("./panel/BarbersPage"), "BarbersPage");
+const ClientPage = lazyRouteComponent(() => import("./panel/ClientPage"), "ClientPage");
+const ClientsPage = lazyRouteComponent(() => import("./panel/ClientsPage"), "ClientsPage");
+const InicioPage = lazyRouteComponent(() => import("./panel/InicioPage"), "InicioPage");
+const MyAppointmentsPage = lazyRouteComponent(() => import("./panel/MyAppointmentsPage"), "MyAppointmentsPage");
+const NewPromotionPage = lazyRouteComponent(() => import("./panel/PromotionEditor"), "NewPromotionPage");
+const EditPromotionPage = lazyRouteComponent(() => import("./panel/PromotionEditor"), "EditPromotionPage");
+const PromotionsPage = lazyRouteComponent(() => import("./panel/PromotionsPage"), "PromotionsPage");
+const ServicesPage = lazyRouteComponent(() => import("./panel/ServicesPage"), "ServicesPage");
+const SettingsPage = lazyRouteComponent(() => import("./panel/SettingsPage"), "SettingsPage");
+const SetupPage = lazyRouteComponent(() => import("./panel/SetupPage"), "SetupPage");
+const PanelHome = lazyRouteComponent(() => import("./panel/PanelHome"), "PanelHome");
 
 /** El panel siempre va en negro y dorado (diseño de Stitch, design/stitch); la reserva usa el tema elegido. */
 function Root() {
@@ -142,7 +148,11 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: "intent" });
+export const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  defaultPendingComponent: PanelLoading,
+});
 
 // Así useNavigate, Link y useSearch conocen las rutas y sus parámetros (errores de tipos si te equivocas).
 declare module "@tanstack/react-router" {
