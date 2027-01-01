@@ -1,5 +1,6 @@
 // /panel/:slug/clientes/:clientId — ficha editable e historial de solo lectura.
 import { useState } from "react";
+import { Stars } from "./Ratings";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Cake, ClipboardCheck, Pencil } from "lucide-react";
 import type { ClientDetailResponse, PanelAppointment } from "@contract";
@@ -68,6 +69,7 @@ function Appointments({ title, items, empty }: { title: string; items: PanelAppo
                 <div className="col-start-1 row-start-2 [overflow-wrap:anywhere] md:col-auto md:row-auto">
                   <p className="font-medium">{a.serviceName}</p>
                   <p className="text-muted">{a.barberName}</p>
+                  {a.rating && <Stars value={a.rating} />}
                 </div>
                 <span className="text-right font-medium tabular-nums">{cop(a.priceCOP)}</span>
                 <div className="justify-self-end"><StatusBadge status={status} /></div>

@@ -1,6 +1,7 @@
 // /panel/:slug/barberos/:barberId — un barbero: Horario, Ausencias y Datos (?tab=… en la URL).
 
 import { can } from "./permissions";
+import { BarberRating } from "./Ratings";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { errorText } from "./AuthPages";
@@ -45,6 +46,7 @@ export function BarberPage() {
                       <p className="text-sm text-muted">
                         {barber.specialty ?? "Sin especialidad"} · {barber.upcomingAppointments} {barber.upcomingAppointments === 1 ? "cita próxima" : "citas próximas"}
                       </p>
+                      {can(shop, "ratings.view") && <BarberRating slug={slug} barberId={barber.id} />}
                     </div>
                   </>
                 ) : (

@@ -1,7 +1,8 @@
 // /panel/:slug/inicio — resumen del día: citas, ingresos esperados, ocupación, "no vino" de la semana,
-// próximas citas, citas de la semana y cómo está el equipo hoy. Todo sale de la agenda de la semana.
+// próximas citas, citas de la semana, calificaciones y cómo está el equipo hoy.
 
 import { can } from "./permissions";
+import { RatingsCard } from "./Ratings";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowRight, Banknote, CalendarCheck, Gauge, Plus, UserX, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -231,6 +232,8 @@ export function InicioPage() {
                     })}
                   </div>
                 </Card>
+
+                {can(shop, "ratings.view") && <RatingsCard slug={slug} canEdit={can(shop, "profile.manage")} />}
 
                 <Card className="flex flex-col gap-4">
                   <header className="flex items-center justify-between gap-2">
