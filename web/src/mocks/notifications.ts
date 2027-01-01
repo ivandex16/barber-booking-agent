@@ -37,6 +37,12 @@ function inbox(slug: unknown) {
   if (shop.permissions.includes("appointments.no_show")) {
     samples.unshift({ kind: "no_show.report", appointmentId: "A005", text: "Andrés avisa que un cliente no vino (9:30 a. m.)." });
   }
+  if (shop.role === "owner" || shop.permissions.some((p) => p === "appointments.create" || p === "appointments.cancel")) {
+    samples.unshift(
+      { kind: "appointment.client_cancelled", appointmentId: "A008", text: "Tomás canceló su cita con Andrés." },
+      { kind: "appointment.client_moved", appointmentId: "A009", text: "Mateo cambió la hora de su cita con Andrés." },
+    );
+  }
   const notices = samples.map((sample, index) => ({
     ...sample, id: crypto.randomUUID(), createdAt: new Date(Date.now() - (index + 1) * 3600000).toISOString(),
     appointmentDate: mockAppointments.find((a) => a.id === sample.appointmentId)?.start.slice(0, 10),

@@ -19,6 +19,7 @@ function sessionError(token: string) {
 
 export const handlers = [
   ...clientLinkHandlers,
+  http.get("/api/shop", () => HttpResponse.json({ ...mockShop, whatsapp: "3000000000" })),
   http.get("/api/catalog", async () => {
     await delay(300); // latencia realista para ver los estados de carga
     return HttpResponse.json(catalog);

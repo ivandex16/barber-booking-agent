@@ -3,7 +3,7 @@
 
 import { can } from "./permissions";
 import { Link, useParams } from "@tanstack/react-router";
-import { AtSign, BadgePercent, Clock, MapPin, Palette, Phone, Store, UsersRound } from "lucide-react";
+import { AtSign, BadgePercent, CalendarClock, Clock, MapPin, Palette, Phone, Store, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
 import { errorText } from "./AuthPages";
@@ -14,7 +14,8 @@ import { WhatsAppCard } from "./WhatsAppCard";
 import { MfaCard } from "./MfaCard";
 import { ThemePicker } from "./ThemePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
-import { Button, Card, controlClass, Field, FormError, Skeleton, Toggle } from "./ui";
+import { cutoffOptions } from "./clientCutoff";
+import { Button, Card, ChoiceChips, controlClass, Field, FormError, Skeleton, Toggle } from "./ui";
 
 type Form = {
   name: string;
@@ -27,6 +28,7 @@ type Form = {
   tiktok: string;
   hoursNote: string;
   theme: ThemeId;
+  clientChangeCutoffMin: number;
 };
 
 const toForm = (p: ShopProfileResponse): Form => ({
@@ -40,6 +42,7 @@ const toForm = (p: ShopProfileResponse): Form => ({
   tiktok: p.tiktok ?? "",
   hoursNote: p.hoursNote ?? "",
   theme: p.theme,
+  clientChangeCutoffMin: p.clientChangeCutoffMin,
 });
 
 function Section({ icon: Icon, title, hint, children }: { icon: typeof Store; title: string; hint?: string; children: ReactNode }) {
@@ -176,6 +179,19 @@ export function SettingsPage() {
                       Hoy se muestra: <span className="text-text">{profile.data.hoursNote ? "(se armará al guardar)" : profile.data.hoursText}</span>
                     </p>
                   )}
+                </Section>
+
+                <Section icon={CalendarClock} title="Cambios de los clientes">
+                  <p className="text-sm">¿Hasta cuándo pueden cancelar o cambiar su cita?</p>
+                  <ChoiceChips
+                    label="Plazo para cancelar o cambiar la cita"
+                    options={cutoffOptions(original.clientChangeCutoffMin)}
+                    value={[form.clientChangeCutoffMin]}
+                    onChange={(next) => {
+                      const minutes = next.at(-1);
+                      if (minutes !== undefined) setForm({ ...form, clientChangeCutoffMin: minutes });
+                    }}
+                  />
                 </Section>
               </fieldset>
 

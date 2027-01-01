@@ -1,6 +1,6 @@
 // Fichas de la barbería de prueba. Los cambios duran hasta recargar la página.
 import { http, HttpResponse } from "msw";
-import { ClientDetailResponse, ClientSearchBody, ClientSearchResponse, NewClientBody, ShopProfileResponse, UpdateClientBody } from "@contract";
+import { ClientDetailResponse, ClientSearchBody, ClientSearchResponse, NewClientBody, ShopProfileResponse, UpdateClientBody, UpdateShopProfileBody } from "@contract";
 import { clients, mockAppointments, mockShop, newClient } from "./fixtures";
 import { hidePhone } from "./mfa";
 import { mockProgress } from "./promotions";
@@ -33,9 +33,19 @@ function detail(client: ClientDetailResponse, slug: unknown) {
 
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+const profiles = new Map<string, ShopProfileResponse>();
+const profile = (slug: string) => profiles.get(slug) ?? ShopProfileResponse.parse({ ...mockShop, slug, hoursNote: null, clientChangeCutoffMin: 120 });
+
 export const clientHandlers = [
   // El marco del panel también pide el perfil para mostrar el logo.
-  http.get(`${shop}/profile`, () => HttpResponse.json(ShopProfileResponse.parse({ ...mockShop, hoursNote: null, clientChangeCutoffMin: 120 }))),
+  http.get(`${shop}/profile`, ({ params }) => HttpResponse.json(profile(String(params.slug)))),
+  http.patch(`${shop}/profile`, async ({ params, request }) => {
+    const slug = String(params.slug);
+    const changes = UpdateShopProfileBody.parse(await request.json());
+    const next = ShopProfileResponse.parse({ ...profile(slug), ...changes });
+    profiles.set(slug, next);
+    return HttpResponse.json(next);
+  }),
 
   http.post(`${base}/search`, async ({ request, params }) => {
     const parsed = ClientSearchBody.safeParse(await request.json());

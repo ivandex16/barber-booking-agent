@@ -28,6 +28,8 @@ export type WizardAction =
   | { type: "slotTaken" }
   | { type: "booked" };
 
+export const SLOT_TAKEN = "Esa hora se acaba de ocupar. Elige otra, por favor.";
+
 export const initialWizard: WizardState = { step: "barber" };
 
 /** ¿Se puede mostrar ese paso con lo elegido hasta ahora? (evita pasos vacíos al usar atrás/adelante del navegador) */
@@ -67,7 +69,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return { ...state, step: "review", start: action.start, notice: undefined, returnToReview: false };
     case "slotTaken":
       // 409 al confirmar: otra persona tomó la hora. Se vuelve al paso 3 sin hora y con aviso.
-      return { ...state, step: "time", start: undefined, notice: "Esa hora se acaba de ocupar. Elige otra, por favor." };
+      return { ...state, step: "time", start: undefined, notice: SLOT_TAKEN };
     case "goTo":
       // Después de reservar no se vuelve atrás (el enlace ya se gastó). Y no se salta a un paso incompleto.
       if (state.step === "done" || !canShow(state, action.step)) return state;
