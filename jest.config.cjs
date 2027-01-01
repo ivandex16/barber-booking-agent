@@ -22,6 +22,6 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/tests/setup/close-db.ts'],
   // Todos los archivos comparten la misma base: corren uno tras otro, no en paralelo.
   maxWorkers: 1,
-  // Ninguna prueba puede tardar mucho: no hay Gemini real, y Postgres corre en local.
-  testTimeout: 5000,
+  // Margen para una máquina cargada. Las pruebas lentas se revisan por separado.
+  testTimeout: 15000,
 };

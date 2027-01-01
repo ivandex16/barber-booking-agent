@@ -2005,3 +2005,27 @@ Hecha por Codex y revisada por Claude. Solo web. Sin migración ni cambios de la
 - **Claude midió con la versión compilada** que `/` solo descarga el archivo principal y el CSS, y **probó en el navegador** con datos simulados entrar por un enlace directo a «Nueva promoción» (vuelve ahí tras iniciar sesión, con sus parámetros) y recorrer Agenda, Clientes, Barberos, Servicios, Ajustes, Equipo e Inicio. Solo fallaron el favicon y la consulta de WhatsApp en Ajustes, que ya fallaba con datos simulados.
 - **Codex probó la recarga tras publicar:** al renombrar el trozo de Equipo y navegar ahí, la página se recargó una sola vez.
 - **Para vigilar:** el archivo principal quedó en 492 kB, cerca del límite de 500. Si una función nueva lo pasa, el siguiente paso es separar React y TanStack en un trozo aparte (`build.rolldownOptions.output.codeSplitting`), no subir el límite.
+
+## A5 · Pruebas que no fallen por tiempo
+
+1 ene 2027 · Rama `test/pruebas-estables`.
+
+Con el equipo cargado, algunas pruebas agotaban los 5 segundos durante la preparación. Cada llamada a `resetDb()` abría un pool de administrador y ejecutaba varios `TRUNCATE`. PostgreSQL recreaba archivos incluso para tablas casi vacías.
+
+En `src/api/db.ts`, cada archivo de pruebas reutiliza un pool de administrador de una conexión. El borrado con `DELETE` empieza por las tablas hijas y comparte cliente y transacción con la restauración de Filo. Si falla, se revierte todo. `closeDb()` cierra ambos pools aunque nunca se haya abierto el de administrador. Jest da 15 segundos de margen para equipos cargados. Se mantienen scrypt y los límites específicos existentes.
+
+La prueba de `tests/reset-db.test.ts` crea una cita con cliente, una promoción, una cuenta y otra barbería con barbero. Comprueba que desaparecen y que vuelven el perfil, el contador, los precios, los barberos, las asignaciones, los componentes y los horarios de la demo.
+
+**Mediciones locales en `codex_estables_test`.** Los tiempos de `npm test` incluyen el arranque y la preparación de la base.
+
+| Medición | Antes | Después |
+| --- | --- | --- |
+| Media de 10 llamadas seguidas a `resetDb()`, incluida la primera | 208,8 ms | 73,8 ms |
+| `npm test` completo | 407,77 s (806 pruebas) | 204,41 s, 156,50 s y 198,74 s (807 pruebas cada vez) |
+| `npm test` con la compilación web en paralelo | Sin medir | 331,72 s (807 pruebas) |
+
+Las cuatro corridas pasaron. También pasaron ambas compilaciones y TypeScript, sin archivos de React ni TSX de la web en la compilación raíz.
+
+Las 18 tablas con `shop_id` ya estaban cubiertas. El borrado anterior conservaba la única secuencia, `audit_log_id_seq`, igual que ahora. La migración 04 reemplazó la secuencia de citas por `shops.appointment_seq`, que se vuelve a poner en cero.
+
+**Revisión de Claude · 1 ene 2027.** Aprobada sin correcciones. En su propia base (`revision_estables_test`) pasaron 807 pruebas en 60 suites en 150 s, y otra vez las 807 con la web compilándose al mismo tiempo (158 s), el caso que antes hacía fallar. Tipos y compilación de la raíz, sin React en la raíz, CRLF y `git diff --check` limpios. Revisó que el orden de borrado respete las relaciones, que la transacción se deshaga si algo falla y que `closeDb()` siga sirviendo fuera de las pruebas. Sin migración y sin cambios en la app.

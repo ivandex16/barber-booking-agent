@@ -226,3 +226,5 @@ Eliminar promociones sin uso y avisos con nombre · 31 dic 2026. Una promoción 
 Horario del barbero en celular · 31 dic 2026. La pestaña Horario de un barbero ya no se sale de la pantalla en teléfonos angostos (hasta 320 px), incluso con varios bloques en un día. En computador se ve igual. Sin migración. Hecha por Codex y revisada por Claude.
 
 Partir la web en trozos (B1) · 1 ene 2027. La reserva descarga 154 kB comprimidos en vez de 224 (31 % menos): cada página del panel se baja solo cuando se abre. Si se publica una versión nueva con la web abierta, la página se recarga una vez sola. Sin migración. Hecha por Codex y revisada por Claude.
+
+Pruebas que no fallen por tiempo (A5) · 1 ene 2027. La suite completa pasa de ~400 s a ~150 s y ya no falla con la máquina cargada: preparar cada prueba tarda 74 ms en vez de 209. Solo pruebas, sin migración. Hecha por Codex y revisada por Claude.
