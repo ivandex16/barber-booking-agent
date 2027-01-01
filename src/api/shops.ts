@@ -56,6 +56,7 @@ export const THEME_IDS = ["mafia", "oro", "menta", "electrico", "clasico"] as co
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export interface ShopProfileRow {
+  clientChangeCutoffMin: number;
   slug: string;
   name: string;
   address: string | null;
@@ -72,7 +73,8 @@ export interface ShopProfileRow {
 }
 
 const PROFILE_COLUMNS = `slug, name, address, maps_url AS "mapsUrl", phone, whatsapp, instagram, tiktok, about,
-                         hours_note AS "hoursNote", theme, logo_url AS "logoUrl"`;
+                         hours_note AS "hoursNote", theme, logo_url AS "logoUrl",
+                         client_change_cutoff_min AS "clientChangeCutoffMin"`;
 
 export async function findShopProfile(shopId: string): Promise<ShopProfileRow | undefined> {
   const { rows } = await pool.query<ShopProfileRow>(`SELECT ${PROFILE_COLUMNS} FROM shops WHERE id = $1`, [shopId]);
@@ -82,6 +84,7 @@ export async function findShopProfile(shopId: string): Promise<ShopProfileRow | 
 export type ShopProfileUpdate = Partial<Omit<ShopProfileRow, "slug" | "logoUrl">>;
 
 const PROFILE_FIELDS: Record<keyof ShopProfileUpdate, string> = {
+  clientChangeCutoffMin: "client_change_cutoff_min",
   name: "name",
   address: "address",
   mapsUrl: "maps_url",

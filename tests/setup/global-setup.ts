@@ -43,7 +43,17 @@ export default async function globalSetup(): Promise<void> {
       ) INSERT INTO shop_members (shop_id, owner_id, role)
         SELECT shops.id, previous.id, 'staff' FROM shops CROSS JOIN previous WHERE slug = 'filo'`);
     }
+    if (file === '32-client-links.sql') {
+      await db.query(`INSERT INTO notifications (shop_id,kind,text)
+        SELECT id,'promotion.deleted','Anterior' FROM shops WHERE slug = 'filo'`);
+    }
     await db.query(readFileSync(join(dir, file), 'utf8'));
+    if (file === '32-client-links.sql') {
+      const migrated = await db.query(`SELECT s.client_change_cutoff_min, n.kind FROM shops s
+        JOIN notifications n ON n.shop_id = s.id WHERE s.slug = 'filo'`);
+      assert.deepEqual(migrated.rows, [{ client_change_cutoff_min: 120, kind: 'promotion.deleted' }]);
+      await db.query("DELETE FROM notifications WHERE text = 'Anterior'");
+    }
     if (file === '27-team.sql') {
       const migrated = await db.query("SELECT permissions, discount_cap_pct FROM shop_members WHERE role = 'staff'");
       assert.deepEqual(migrated.rows, [{ permissions: STAFF_PERMISSIONS, discount_cap_pct: STAFF_CAP }]);

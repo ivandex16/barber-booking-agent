@@ -2,6 +2,11 @@
 
 import { pool } from "./db";
 
+export function auditClientChange(shopId: string, id: string, phone: string, change: "cancel" | "move") {
+  const masked = phone.slice(0, 3) + "•••" + phone.slice(-4);
+  return audit({ shopId, action: `appointment.client_${change}`, target: `${id} ${masked}` });
+}
+
 export interface AuditEntry {
   action: string;
   ownerId?: string | null;

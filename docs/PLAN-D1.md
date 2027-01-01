@@ -1,0 +1,63 @@
+# Plan D1: «Mis citas» para el cliente
+
+Estado: **aprobado** (1 ene 2027), con D1 a D6 tal como están abajo. Sale de la deuda anotada en la bitácora: «"Mis reservas" (ver y cancelar citas desde la web) junto con cancelar/mover desde WhatsApp».
+
+## Idea central
+
+El cliente pide «mis citas» por WhatsApp y recibe un enlace personal. Con él ve sus próximas citas en esa barbería y puede **cancelarlas o cambiarlas de hora** sin llamar. La barbería se entera por los avisos del panel y el cliente recibe la confirmación por WhatsApp.
+
+## Cómo llega el cliente
+
+- Escribe «mis citas», «cancelar» o «cambiar», o toca «Mis citas» en el menú del bot (D2). El bot responde con el enlace.
+- La confirmación de cada reserva suma la línea «¿Necesitas cambiarla? Escribe *mis citas*».
+
+## Qué ve en la web
+
+Página pública `/mis-citas` (reglas de `web/DESIGN.md`, con el tema de la barbería):
+
+- Sus citas pendientes en esa barbería: servicio, barbero con foto, día y hora, precio.
+- **Cancelar:** con confirmación; después, «Cita cancelada».
+- **Cambiar hora:** reutiliza el paso de elegir hora del asistente, con el mismo barbero y servicio (D5). Se mueve la misma cita (conserva su código), en una sola operación: si la hora nueva ya no está libre, la original sigue intacta.
+- No aparecen las cobradas, canceladas ni «No vino». Las que están dentro del plazo mínimo (D3) se ven, pero dicen «Para cambiarla, escríbenos» en lugar de los botones.
+- Enlace vencido: «El enlace venció. Escribe *mis citas* por WhatsApp para pedir otro.»
+
+## Por dentro
+
+- **Migración 32:** tabla `client_links` (token de 43 caracteres, `shop_id`, teléfono, vencimiento; se usa varias veces hasta que vence) con RLS y permiso para `api_user`; columna `shops.client_change_cutoff_min` (por defecto 120); dos tipos de aviso, `appointment.client_cancelled` y `appointment.client_moved`.
+- **API pública:** `GET /client-links/:token`, `POST /client-links/:token/appointments/:id/cancel`, `POST /client-links/:token/appointments/:id/move`. Cada una comprueba que la cita sea de ese teléfono y de esa barbería, y tiene límite de intentos.
+- **Mover** revalida todas las reglas de una reserva (horario, ausencias, cruce, pasado) y recalcula la promoción ofrecida para la hora nueva.
+- **Avisos del panel:** «Laura canceló su cita del 5 ene, 3:00 p. m., con Carlos.». Los reciben el dueño, los administradores con permiso de agenda y el barbero de esa cita.
+- **Registro:** `appointment.client_cancel` y `appointment.client_move`, sin cuenta y con el teléfono enmascarado (D6).
+- **WhatsApp:** tras cancelar o cambiar, el cliente recibe la confirmación. Va dentro de las 24 horas desde su último mensaje: no necesita plantilla de Meta.
+
+### Avance de Codex · Parte 1
+
+Migración 32 y API de consulta, cancelación y cambio de hora con enlace reutilizable de 24 horas. El perfil del panel acepta `clientChangeCutoffMin` (0 a 2880, por defecto 120). Las simulaciones se describen en `web/README.md`. La parte 3 puede usar `crearEnlaceCliente` y `onClientChanged(event, shopId)` con `event.type` (`cancel` o `move`), `appointment` y `previousStart`.
+
+Por decisión del coordinador, reciben avisos el dueño y los administradores con `appointments.create` o `appointments.cancel`. El barbero no recibe avisos y conserva el 403. Pendiente: **bandeja de avisos para el barbero, tarea aparte**. Quedan la página y el control de Ajustes (parte 2), el bot y los mensajes (parte 3).
+
+**Revisión de Claude · 1 ene 2027 (parte 1).** Aprobada sin correcciones. En su propia base (`revision_d1_test`) pasaron 819 pruebas en 61 suites, con la versión final y las 12 de D1 (solo las citas propias; otra barbería y otro celular responden «no existe»; enlace vencido; cobrada intacta; mover conserva el código y recalcula la promoción; hora inválida o carrera perdida dejan la cita original; avisos sin autor y sin barbero; registro enmascarado; gancho; límite de intentos). Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios. Claude revisó que la cita se bloquee antes de cambiarla, que un choque de horario deshaga toda la transacción y que el teléfono no salga en ninguna respuesta. Migración 32 aplicada en Neon `develop` el 1 ene 2027.
+
+## Reparto
+
+| # | Parte | Rama | Migración | Agente | Depende de |
+|---|---|---|---|---|---|
+| 1 | API, reglas, avisos, contrato, simulaciones y pruebas | `feat/d1-citas-api` | 32 | Codex | — |
+| 2 | Página «Mis citas» y plazo mínimo en Ajustes | `feat/d1-citas-web` | — | Codex | 1 |
+| 3 | Bot: palabra clave, botón, línea en la confirmación y mensajes tras cancelar o cambiar | `feat/d1-citas-bot` | — | Codex | 1 |
+
+Claude revisa cada parte; las de pantalla, con capturas en celular y computador en al menos dos temas.
+
+## Decisiones (aprobadas por el dueño el 1 ene 2027, todas como se proponían)
+
+- **D1. Duración del enlace:** 24 horas, reutilizable. El de reservar sigue en 30 minutos.
+- **D2. Menú del bot:** «Necesito ayuda» pasa a **«Mis citas»**; la ayuda sigue funcionando escrita.
+- **D3. Plazo mínimo:** hasta **2 horas antes**, configurable por barbería en Ajustes. Después, solo escribiendo a la barbería.
+- **D4. Cambios por cita:** sin límite, siempre dentro del plazo.
+- **D5. Barbero y servicio:** no se cambian, solo la hora. Para otra cosa, se cancela y se reserva de nuevo.
+- **D6. Autor en el registro:** «el cliente», con el teléfono enmascarado (310•••0001).
+
+## Fuera de este plan
+
+- Recordatorio antes de la cita con enlace para cambiarla: necesita plantilla de Meta (fuera de las 24 horas).
+- Cambiar de barbero o de servicio en la misma cita.

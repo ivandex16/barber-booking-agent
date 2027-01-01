@@ -39,6 +39,8 @@ import { todayInBogota, bogotaDateTime, formatBogota, toBogotaParts, weekdayOf }
 
 export type ErrorCode =
   | "NOT_FOUND"
+  | "CLIENT_LINK_EXPIRED"
+  | "CHANGE_CUTOFF"
   | "INVALID_INPUT"
   | "OUTSIDE_HOURS"
   | "IN_PAST"
@@ -87,7 +89,7 @@ export interface AppointmentView<Phone extends string | null = string> {
   status: Appointment["status"];
 }
 
-function toView<Phone extends string | null>(a: Appointment, clientPhone: Phone): AppointmentView<Phone> {
+export function toView<Phone extends string | null>(a: Appointment, clientPhone: Phone): AppointmentView<Phone> {
   return {
     offer: null,
     id: a.id,
@@ -118,6 +120,8 @@ export async function hayCruce(
   barberId: string,
   start: Date,
   end: Date,
+  tx?: Db,
+  excludeId?: string,
 ): Promise<boolean> {
   // EXISTS devuelve una sola fila con true o false. $1, $2 y $3 son parámetros:
   // los valores viajan aparte (nunca pegados en el texto), así no hay inyección SQL.
@@ -125,19 +129,18 @@ export async function hayCruce(
     SELECT EXISTS (
       SELECT 1 FROM appointments
         WHERE status = 'booked' and shop_id = $1 and
-        barber_id=$2 and $3 < end_at and $4 > start_at
+        barber_id=$2 and $3 < end_at and $4 > start_at AND id IS DISTINCT FROM $5
     )AS cruce
   
   `;
 
-  const { rows } = await withShop(shopId, (db) =>
-    db.query<{ cruce: boolean }>(sql, [shopId, barberId, start, end]),
-  );
+  const read = (db: Db) => db.query<{ cruce: boolean }>(sql, [shopId, barberId, start, end, excludeId ?? null]);
+  const { rows } = await (tx ? read(tx) : withShop(shopId, read));
   return rows[0]!.cruce;
 }
 
 /** Error de Postgres por la restricción EXCLUDE (código 23P01). */
-function isExclusionViolation(err: unknown): boolean {
+export function isExclusionViolation(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "23P01";
 }
 
@@ -264,8 +267,8 @@ export async function listarBarberosYServicios(shopId: string) {
  * El barbero y el servicio de una consulta o reserva: los dos activos, y el barbero tiene que hacer
  * ese servicio (barber_services). Mismo chequeo para listar horas y para reservar.
  */
-async function barberYServicio(shopId: string, barberId: string, serviceId: string): Promise<Result<{ barber: Barber; service: Service }>> {
-  const [barber, service] = await Promise.all([findBarber(shopId, barberId), findService(shopId, serviceId)]);
+async function barberYServicio(shopId: string, barberId: string, serviceId: string, tx?: Db): Promise<Result<{ barber: Barber; service: Service }>> {
+  const [barber, service] = await Promise.all([findBarber(shopId, barberId, tx), findService(shopId, serviceId, tx)]);
   if (!barber || !barber.active) return fail("NOT_FOUND", `No existe el barbero '${barberId}'.`);
   if (!service || !service.active) return fail("NOT_FOUND", `No existe el servicio '${serviceId}'.`);
   if (!barber.serviceIds.includes(service.id)) return fail("NOT_OFFERED", `${barber.name} no hace ${service.name}. Elige otro servicio u otro barbero.`);
@@ -334,19 +337,13 @@ export async function reservarCita(
   return result.ok ? { ok: true, data: toView(result.data, input.clientPhone) } : result;
 }
 
-/** Reglas comunes a todas las reservas. Solo reservarDesdePanel admite un celular nulo. */
-async function guardarCita(
-  shopId: string,
-  input: BookingInput & AppointmentContact,
-  now: Date = new Date(),
-  /**
-   * Opcional: el client de un withShop ya abierto (de la MISMA barbería). Con él, la cita se guarda dentro
-   * de esa transacción y quien llama decide si se confirma (reservarConSesion). Sin él (agente, MCP, API),
-   * la cita se confirma sola, como siempre.
-   */
-  tx?: Db,
-): Promise<Result<Appointment>> {
-  const found = await barberYServicio(shopId, input.barberId, input.serviceId);
+export const horarioOcupado = () => fail("CONFLICT", "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.");
+
+/** Al mover, el intervalo anterior de esa misma cita no cuenta como cruce. */
+export async function validarHorario(
+  shopId: string, input: Omit<BookingInput, "clientName">, now: Date, tx?: Db, excludeId?: string,
+): Promise<Result<{ start: Date; end: Date }>> {
+  const found = await barberYServicio(shopId, input.barberId, input.serviceId, tx);
   if (!found.ok) return found;
   const { barber, service } = found.data;
 
@@ -359,45 +356,34 @@ async function guardarCita(
   if (start <= now)
     return fail("IN_PAST", "No se puede reservar en el pasado."); // regla 3
   const [ranges, timeOff] = await Promise.all([
-    listHours(shopId, { barberId: barber.id, weekday: weekdayOf(toBogotaParts(start).date) }),
-    timeOffBetween(shopId, start, end, barber.id),
+    listHours(shopId, { barberId: barber.id, weekday: weekdayOf(toBogotaParts(start).date) }, tx),
+    timeOffBetween(shopId, start, end, barber.id, tx),
   ]);
   const fueraDeHorario = dentroDeHorario(ranges, timeOff, start, end); // regla 1
   if (fueraDeHorario) return fail("OUTSIDE_HOURS", fueraDeHorario);
-  if (await hayCruce(shopId, barber.id, start, end)) {
-    return fail(
-      "CONFLICT",
-      "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
-    ); // regla 2
-  }
+  if (await hayCruce(shopId, barber.id, start, end, tx, excludeId)) return horarioOcupado();
+  return { ok: true, data: { start, end } };
+}
+
+/** Solo reservarDesdePanel admite un celular nulo. */
+async function guardarCita(
+  shopId: string, input: BookingInput & AppointmentContact, now: Date = new Date(), tx?: Db,
+): Promise<Result<Appointment>> {
+  const slot = await validarHorario(shopId, input, now, tx);
+  if (!slot.ok) return slot;
 
   // Dentro de una transacción ajena, un error de Postgres la dejaría "abortada" (ya no acepta más consultas).
   // El SAVEPOINT permite deshacer SOLO el INSERT fallido y que quien llama siga usando su transacción.
   if (tx) await tx.query("SAVEPOINT reservar_cita");
   try {
-    const appointment = await insertAppointment(
-      {
-        ...input,
-        shopId,
-        barberId: barber.id,
-        serviceId: service.id,
-        start,
-        end,
-      },
-      tx,
-    );
+    const appointment = await insertAppointment({ ...input, shopId, ...slot.data }, tx);
     if (tx) await tx.query("RELEASE SAVEPOINT reservar_cita");
     return { ok: true, data: appointment };
   } catch (err) {
     if (tx) await tx.query("ROLLBACK TO SAVEPOINT reservar_cita");
     // 23P01 = exclusion_violation: otra reserva ganó la carrera entre hayCruce y este INSERT.
     // La restricción EXCLUDE de Postgres la detuvo (db/02-no-overlap.sql).
-    if (isExclusionViolation(err)) {
-      return fail(
-        "CONFLICT",
-        "Ese horario ya está ocupado para ese barbero. Consulta otros horarios.",
-      );
-    }
+    if (isExclusionViolation(err)) return horarioOcupado();
     throw err; // cualquier otro error (Postgres caído, etc.) no es culpa del cliente
   }
 }
@@ -454,6 +440,21 @@ async function closeReport(db: Db, shopId: string, id: string, resolution: "conf
   return !!result.rowCount;
 }
 
+/** Reglas de estado compartidas por el panel y el enlace, tras lockAppointment. */
+export function activeAppointmentError(a: Appointment) {
+  if (a.status !== "booked") {
+    return fail("ALREADY_CANCELLED", a.status === "no_show"
+      ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.");
+  }
+  if (a.chargedAt) return fail("ALREADY_CHARGED", "Esta cita ya está cobrada.");
+}
+
+export async function cancelLocked(db: Db, shopId: string, a: Appointment, actor?: string) {
+  await closeReport(db, shopId, a.id, "dismissed", actor);
+  await setAppointmentStatus(db, shopId, a.id, "cancelled");
+  return { ...a, status: "cancelled" as const };
+}
+
 type ChargeAccess = Pick<OwnerShop, "role" | "permissions" | "discountCapPct">;
 
 type AppointmentAction =
@@ -491,12 +492,10 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       }, audience);
       return { ok: true, data: { ...a, chargedAt: null, totalCOP: null, listPriceCOP: null, discountCOP: null, promotionSummary: null, manualReason: null } };
     }
-    if (a.status !== "booked") {
-      return fail("ALREADY_CANCELLED", a.status === "no_show"
-        ? "Esa cita ya está cerrada: el cliente no vino." : "Esa cita ya estaba cancelada.");
-    }
-    if (a.chargedAt) return fail("ALREADY_CHARGED", "Esta cita ya está cobrada.");
-    if (action.type !== "cancel" && a.start > action.now) {
+    const invalid = activeAppointmentError(a);
+    if (invalid) return invalid;
+    if (action.type === "cancel") return { ok: true, data: await cancelLocked(db, shopId, a, action.actor) };
+    if (a.start > action.now) {
       return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     }
     if (action.type === "charge") {
@@ -525,11 +524,10 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
       }, audience);
       return { ok: true, data: { ...a, ...charge, chargedPromotionId: offer?.promotionId ?? null } };
     }
-    const status = action.type === "cancel" ? "cancelled" : "no_show";
-    const closed = await closeReport(db, shopId, id, action.type === "cancel" ? "dismissed" : "confirmed", action.actor);
-    if (action.type === "no_show" && action.requireReport && !closed) return fail("CONFLICT", "El aviso ya no está abierto.");
-    await setAppointmentStatus(db, shopId, id, status);
-    return { ok: true, data: { ...a, status } };
+    const closed = await closeReport(db, shopId, id, "confirmed", action.actor);
+    if (action.requireReport && !closed) return fail("CONFLICT", "El aviso ya no está abierto.");
+    await setAppointmentStatus(db, shopId, id, "no_show");
+    return { ok: true, data: { ...a, status: "no_show" } };
   });
 }
 

@@ -16,6 +16,8 @@ npm run dev                 # http://localhost:5173/?t=demo
   Crea un enlace real con `npx tsx --env-file-if-exists=.env scripts/new-session.ts 3001234567 "Mateo"` desde la raíz.
 
 Tokens de prueba con MSW: `?t=demo` (válido), `?t=vencido`, `?t=usado`, cualquier otro (no existe).
+
+Para «Mis citas», usa `GET /api/client-links/citas` (tres citas, una dentro del plazo), `/api/client-links/vencido` (410) o `/api/client-links/vacio` (sin citas). Son identificadores cortos solo para MSW. Los cambios con `POST …/appointments/:id/cancel` o `POST …/appointments/:id/move` con `{ start }` duran hasta recargar la página.
 Al reservar a las **11:00** el simulador responde 409 (hora ocupada).
 
 ## Cómo está armado

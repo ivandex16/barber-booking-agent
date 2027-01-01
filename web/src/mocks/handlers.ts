@@ -3,6 +3,7 @@
 
 import { http, HttpResponse, delay } from "msw";
 import { mockCalendar } from "./promotions";
+import { clientLinkHandlers } from "./client-links";
 import { AppointmentResponse, SessionBookingBody } from "@contract";
 import { catalog, CONFLICT_TIME, MOCK_TOKENS, mockShop, slotsFor } from "./fixtures";
 
@@ -17,6 +18,7 @@ function sessionError(token: string) {
 }
 
 export const handlers = [
+  ...clientLinkHandlers,
   http.get("/api/catalog", async () => {
     await delay(300); // latencia realista para ver los estados de carga
     return HttpResponse.json(catalog);

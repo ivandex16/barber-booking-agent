@@ -33,7 +33,8 @@ export async function deleteExpiredData(now: Date = new Date()) {
   const run = async (sql: string, days: number) => (await pool.query(sql, [daysBefore(now, days)])).rowCount ?? 0;
   return {
     inbound: await run(`DELETE FROM whatsapp_inbound WHERE received_at < $1`, INBOUND_DAYS),
-    bookingSessions: await run(`DELETE FROM booking_sessions WHERE expires_at < $1`, BOOKING_SESSION_DAYS),
+    bookingSessions: await run(`DELETE FROM booking_sessions WHERE expires_at < $1`, BOOKING_SESSION_DAYS)
+      + await run(`DELETE FROM client_links WHERE expires_at < $1`, BOOKING_SESSION_DAYS),
     ownerSessions: await run(`DELETE FROM owner_sessions WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
     passwordResets: await run(`DELETE FROM password_resets WHERE expires_at < $1`, OWNER_TOKEN_DAYS),
     auditEntries: await run(`DELETE FROM audit_log WHERE at < $1`, AUDIT_DAYS),
@@ -73,6 +74,7 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
     await client.query("BEGIN");
     // Primero los enlaces: apuntan a las citas.
     const sessions = await client.query(`DELETE FROM booking_sessions WHERE client_phone = $1`, [phone]);
+    const links = await client.query(`DELETE FROM client_links WHERE client_phone = $1`, [phone]);
     const inbound = await client.query(`DELETE FROM whatsapp_inbound WHERE from_phone = $1`, [`57${phone}`]);
     const upcoming = await client.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM appointments WHERE client_phone = $1 AND status = 'booked' AND start_at > $2`,
@@ -91,7 +93,7 @@ export async function eraseClient(phone: string, { apply = false, now = new Date
       clients: clients.rowCount ?? 0,
       appointments: appointments.rowCount ?? 0,
       upcoming: upcoming.rows[0]!.n,
-      bookingSessions: sessions.rowCount ?? 0,
+      bookingSessions: (sessions.rowCount ?? 0) + (links.rowCount ?? 0),
       inbound: inbound.rowCount ?? 0,
     };
   } catch (err) {
