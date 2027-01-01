@@ -73,6 +73,7 @@ describe("formato del mensaje", () => {
     expect(text).toContain("$25.000");
     expect(text).toContain("Filo Barber Club · Calle 30 # 8-15");
     expect(text).toContain("*A001*");
+    expect(text.split("\n").at(-1)).toBe("¿Necesitas cambiarla o cancelarla? Escribe *mis citas*.");
   });
 
   test("sin nombre de perfil no saluda a 'Cliente'", () => {

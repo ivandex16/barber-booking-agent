@@ -44,6 +44,12 @@ Lista la página pública de Mis citas con cancelación y cambio de hora, el pla
 
 **Revisión de Claude · 1 ene 2027 (parte 2).** Aprobada sin correcciones. En su propia base (`revision_d1p2_test`) pasaron 824 pruebas en 62 suites. Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios; archivo principal en 493,61 kB y Mis citas aparte en 7,43 kB. Claude recorrió en Edge una reserva completa hacia adelante y con atrás/adelante del navegador (barbero, servicio, hora, resumen y vuelta), porque el historial ahora es un gancho compartido, y confirmó que sigue igual. En Mis citas, «Cambiar hora» y atrás vuelven a la lista, y un segundo atrás sale de la página; los enlaces `vencido` y `vacio` muestran su pantalla. Revisó que las acciones dependan de `canChange` y que el servidor siga siendo quien decide; que un choque de horario devuelva al paso de la hora con aviso; que un enlace vencido al confirmar muestre la pantalla de vencido; y que el número de WhatsApp use el prefijo 57 como el resto del panel. Se revisaron las capturas en los tres temas.
 
+### Avance de Codex · Parte 3
+
+El botón «Mis citas» y los pedidos breves abren el acceso personal de 24 horas sin pasar por Gemini. La ayuda escrita y el botón antiguo siguen disponibles. La confirmación y la web indican cómo pedir el enlace. Al mover o cancelar, la línea de la barbería envía el aviso por texto.
+
+Pasaron las 846 pruebas de 62 suites en `codex_d1p3_test`, los tipos y ambas compilaciones. En Edge se comprobó el recorrido con el simulador y la API local. Capturas en `.playwright-mcp/d1p3/`. Queda la revisión de Claude.
+
 ## Reparto
 
 | # | Parte | Rama | Migración | Agente | Depende de |
@@ -67,3 +73,5 @@ Claude revisa cada parte; las de pantalla, con capturas en celular y computador 
 
 - Recordatorio antes de la cita con enlace para cambiarla: necesita plantilla de Meta (fuera de las 24 horas).
 - Cambiar de barbero o de servicio en la misma cita.
+
+**Revisión de Claude · 1 ene 2027 (parte 3).** Aprobada sin correcciones. En su propia base (`revision_d1p3_test`) pasaron 846 pruebas en 62 suites. Tipos y compilación de la raíz y de `web/`, sin React en la raíz, CRLF y `git diff --check` limpios; archivo principal de la web en 493,56 kB. Claude revisó que las palabras clave se comparen sin mayúsculas, tildes ni signos («¿MÍS CITAS?!» funciona); que con un Sí/No pendiente y en frases largas («cancela la cita A003») el texto siga yendo al asistente; que el botón antiguo «Necesito ayuda» siga respondiendo; que el enlace de Mis citas comparta el tope con el de reservar y rechace números extranjeros; que el registro no lleve el token ni el celular completo; y que un fallo al avisar el cambio no deshaga la cita. Revisó las seis capturas del simulador: menú con «Mis citas», línea nueva en la confirmación, lista, mensaje de cambio con la hora anterior y mensaje de cancelación. El recuadro gris de la tercera es la máscara que tapa el celular en la captura, no parte de la página.

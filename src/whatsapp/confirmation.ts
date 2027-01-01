@@ -12,6 +12,7 @@
 //     (lo que dura la sesión): estamos dentro de la ventana de 24 h de WhatsApp.
 
 import type { AppointmentView } from "../api/booking.service";
+import type { ClientChangedEvent } from "../api/client-links.service";
 import { FALLBACK_CLIENT_NAME } from "../api/sessions.service";
 import { weekdayOf } from "../api/time";
 import { resolveShop, type BarbershopInfo, type ShopSource } from "./bot";
@@ -57,7 +58,27 @@ export function confirmationText(appt: AppointmentView, shop: BarbershopInfo, st
     ...(stampLine ? [stampLine] : []),
     "",
     `Código de tu cita: *${appt.id}*`,
-    "Si necesitas cambiarla o cancelarla, escríbenos por aquí.",
+    "¿Necesitas cambiarla o cancelarla? Escribe *mis citas*.",
+  ].join("\n");
+}
+
+export function clientChangeText({ type, appointment: appt, previousStart }: ClientChangedEvent, shopName: string): string {
+  const details = [
+    `✂️ *${appt.service}* con ${appt.barber}`,
+    `📅 ${formatDay(appt.start)}`,
+    `🕐 ${formatTime(appt.start)} – ${formatTime(appt.end)}`,
+  ];
+  if (type === "cancel") {
+    return ["❌ Tu cita quedó cancelada.", "", ...details, "", "Si quieres otra, escribe *hola* y toca *Agendar cita*."].join("\n");
+  }
+  return [
+    "🔄 *¡Listo!* Cambiamos tu cita.",
+    "",
+    ...details,
+    `Antes: ${formatDay(previousStart)}, ${formatTime(previousStart)}`,
+    `📍 ${shopName}`,
+    "",
+    `Código de tu cita: *${appt.id}*`,
   ].join("\n");
 }
 

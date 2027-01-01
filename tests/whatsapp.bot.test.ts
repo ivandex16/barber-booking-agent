@@ -2,7 +2,7 @@
 
 import type { ClientPromotion } from "../src/api/contract";
 import { cardText, type Stamps } from "../src/whatsapp/clientCard";
-import { BUTTONS, createBot, type BarbershopInfo } from "../src/whatsapp/bot";
+import { BUTTONS, createBot, LINK_LIMIT_TEXT, type BarbershopInfo } from "../src/whatsapp/bot";
 import type { InboundMessage } from "../src/whatsapp/inbound";
 
 const shop: BarbershopInfo = { name: "Filo Barber Club", address: "Calle 30 # 8-15, Cartagena", hours: "Martes a sábado, 9 a 7" };
@@ -17,8 +17,11 @@ function setup() {
     sendCtaUrl: jest.fn(async (m: any) => (sent.push({ kind: "cta", m }), ok())),
   };
   const createSession = jest.fn(async () => ({ token: TOKEN, expiresAt: new Date() }));
-  const bot = createBot({ wa, createSession, webUrl: "https://reservas.filo.example/", shop, log: () => {} });
-  return { bot, sent, wa, createSession };
+  const createClientLink = jest.fn(async () => ({ token: TOKEN }));
+  const allowLink = jest.fn(async () => true);
+  const log = jest.fn();
+  const bot = createBot({ wa, createSession, createClientLink, allowLink, webUrl: "https://reservas.filo.example/", shop, log });
+  return { bot, sent, wa, createSession, createClientLink, allowLink, log };
 }
 
 const msg = (over: Partial<InboundMessage>): InboundMessage => ({
@@ -40,7 +43,7 @@ describe("saludo", () => {
     expect(sent[0]!.m.to).toBe("573001234567");
     expect(sent[0]!.m.body).toContain("¡Hola, Mateo! 👋");
     expect(sent[0]!.m.body).toContain("Filo Barber Club");
-    expect(sent[0]!.m.buttons.map((b: any) => b.id)).toEqual(["book", "location", "help"]);
+    expect(sent[0]!.m.buttons).toEqual([BUTTONS.book, BUTTONS.location, { id: "my_appointments", title: "Mis citas" }]);
   });
 
   test("sin nombre de perfil → '¡Hola!' sin nombre", async () => {
@@ -79,6 +82,40 @@ describe("Agendar cita", () => {
     createSession.mockRejectedValueOnce(new Error("Postgres caído"));
     await expect(bot(msg({ kind: "button", buttonId: "book" }))).rejects.toThrow("Postgres caído");
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("Mis citas", () => {
+  test("el botón manda el enlace personal con la barbería y su vigencia", async () => {
+    const { bot, sent, createClientLink, createSession, allowLink } = setup();
+    await bot(msg({ kind: "button", buttonId: "my_appointments" }));
+    expect(allowLink).toHaveBeenCalledWith("3001234567");
+    expect(createClientLink).toHaveBeenCalledWith("3001234567");
+    expect(createSession).not.toHaveBeenCalled();
+    expect(sent).toEqual([{ kind: "cta", m: {
+      to: "573001234567", buttonText: "Ver mis citas", footer: shop.name,
+      url: `https://reservas.filo.example/mis-citas?t=${TOKEN}`, body: expect.stringContaining("vence en 24 horas"),
+    } }]);
+  });
+
+  test("un número extranjero no consume cupo y el tope impide crear el enlace", async () => {
+    const { bot, sent, allowLink, createClientLink } = setup();
+    await bot(msg({ text: "mis citas", from: "14155550123" }));
+    expect(sent[0]!.m.body).toContain("números de Colombia");
+    expect(allowLink).not.toHaveBeenCalled();
+    allowLink.mockResolvedValueOnce(false);
+    await bot(msg({ text: "mis citas" }));
+    expect(sent[1]!.m.body).toBe(LINK_LIMIT_TEXT);
+    expect(createClientLink).not.toHaveBeenCalled();
+  });
+
+  test("si falla la creación, avisa sin registrar datos privados", async () => {
+    const { bot, sent, createClientLink, log } = setup();
+    createClientLink.mockRejectedValueOnce(new Error(`3001234567 ${TOKEN}`));
+    await bot(msg({ text: "mis citas" }));
+    expect(sent[0]!.m.body).toContain("Inténtalo más tarde");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("57******4567"));
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(new RegExp(`3001234567|${TOKEN}`));
   });
 });
 
@@ -121,9 +158,32 @@ describe("con asistente de Gemini (A7)", () => {
       handleButton: jest.fn(async (m: InboundMessage) => m.buttonId === "confirm:yes"),
       handleText: jest.fn(async () => {}),
     };
-    const bot = createBot({ wa: base.wa, createSession: base.createSession, webUrl: "https://x.example", shop, assistant, clientCard, hasActiveStamps, log: () => {} });
+    const bot = createBot({ wa: base.wa, createSession: base.createSession, createClientLink: base.createClientLink,
+      webUrl: "https://x.example", shop, assistant, clientCard, hasActiveStamps, log: () => {} });
     return { ...base, bot, assistant, clientCard, hasActiveStamps };
   }
+
+  test.each(["mis citas", "mis reservas", "ver mis citas", "cancelar", "cancelar mi cita", "cambiar",
+    "cambiar mi cita", "cambiar la hora", "mover mi cita", " ¿MÍS   CITAS?! "])("%s pide el enlace sin Gemini", async (text) => {
+    const { bot, sent, assistant } = setupWithAssistant();
+    await bot(msg({ text }));
+    expect(sent[0]!.m.buttonText).toBe("Ver mis citas");
+    expect(assistant.handleText).not.toHaveBeenCalled();
+  });
+
+  test.each(["ayuda", "necesito ayuda", "Hablar con una persona!"])("%s conserva la ayuda", async (text) => {
+    const { bot, sent, assistant } = setupWithAssistant();
+    await bot(msg({ text }));
+    expect(sent[0]!.m.body).toContain("una persona del equipo");
+    expect(assistant.handleText).not.toHaveBeenCalled();
+  });
+
+  test.each(["mis citas", "cancelar", "ayuda"])("con confirmación pendiente, %s va al asistente", async (text) => {
+    const { bot, sent, assistant } = setupWithAssistant(true);
+    await bot(msg({ text }));
+    expect(assistant.handleText).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(0);
+  });
 
   test.each(["sellos", "sello", "MI TARJETA", "tarjeta", "puntos", "¿CUÁNTOS llevo?", "cuantos sellos", "mis sellos", "ver mis sellos por favor"])(
     "%s consulta solo el celular del remitente", async (text) => {
@@ -182,7 +242,7 @@ describe("con asistente de Gemini (A7)", () => {
     expect(assistant.handleText).not.toHaveBeenCalled();
   });
 
-  test.each(["corte con Carlos mañana a las 4", "hola, ¿tienen cupo el sábado?", "quiero cancelar mi cita"])(
+  test.each(["corte con Carlos mañana a las 4", "hola, ¿tienen cupo el sábado?", "quiero cancelar mi cita", "cancela la cita A003 por favor"])(
     "'%s' → agente",
     async (t) => {
       const { bot, sent, assistant } = setupWithAssistant();
@@ -244,13 +304,13 @@ describe("imagen de la tarjeta", () => {
   const birthday: ClientPromotion = { kind: "birthday", name: "Fiesta", promotionId: "b", summary: "",
     rewardSummary: "20 %", celebration: "2027-03-09", from: "2027-03-06", to: "2027-03-12" };
   function imageBot(card: ClientPromotion[], images = true) {
-    const { wa, createSession } = setup();
+    const { wa, createSession, createClientLink } = setup();
     const uploadMedia = jest.fn().mockResolvedValue({ mediaId: "png" });
     const sendImage = jest.fn().mockResolvedValue({ messageId: "out" });
     const renderStampCard = jest.fn().mockResolvedValue(new Uint8Array([1]));
     const log = jest.fn();
     const bot = createBot({ shop, wa: images ? { ...wa, uploadMedia, sendImage } : wa, webUrl: "https://web.test",
-      createSession, clientCard: async () => card, renderStampCard: images ? renderStampCard : undefined, log });
+      createSession, createClientLink, clientCard: async () => card, renderStampCard: images ? renderStampCard : undefined, log });
     return { run: () => bot(msg({ text: "sellos" })), renderStampCard, uploadMedia, sendImage, log, sendText: wa.sendText };
   }
 

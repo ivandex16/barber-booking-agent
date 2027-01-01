@@ -232,3 +232,5 @@ Pruebas que no fallen por tiempo (A5) · 1 ene 2027. La suite completa pasa de ~
 «Mis citas», parte 1: API (D1) · 1 ene 2027. El cliente podrá ver, cancelar y cambiar de hora sus citas con un enlace personal de 24 horas; el dueño y los administradores de agenda reciben el aviso. Esta parte deja la API, las reglas y las simulaciones; la página y el bot vienen en las partes 2 y 3. Migración 32. Hecha por Codex y revisada por Claude.
 
 «Mis citas», parte 2: página (D1) · 1 ene 2027. El cliente abre su enlace y ve sus citas, puede cancelar o cambiar la hora con el mismo selector de la reserva, y el dueño elige en Ajustes hasta cuándo se permite. Sin migraciones. Hecha por Codex y revisada por Claude.
+
+«Mis citas», parte 3: bot (D1) · 1 ene 2027. El botón «Mis citas» del menú y frases como «mis citas» o «cancelar» mandan el enlace personal; la confirmación de cada reserva lo recuerda, y tras cancelar o cambiar desde la web el cliente recibe el aviso por WhatsApp. Con esto D1 queda completo. Sin migraciones. Hecha por Codex y revisada por Claude.

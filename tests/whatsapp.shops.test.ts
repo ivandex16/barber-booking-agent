@@ -197,6 +197,28 @@ describe("cada mensaje lo atiende la barbería del número", () => {
     expect(sent).toHaveLength(0);
   });
 
+  test("el cambio sale de Norte, sin línea solo registra y un fallo de envío no se propaga", async () => {
+    await saveNumber(NORTE, { phoneNumberId: "111111111111", token: TOKEN, displayPhone: null, verifiedName: null });
+    const { sent, fetchFn } = fakeGraph();
+    const log = jest.fn();
+    const lines = metaLines(env, fetchFn);
+    const rt = createShopRuntimes({ lines, env, log });
+    const appointment: AppointmentView = { id: "A003", barber: "Pedro", barberPhotoUrl: null, service: "Corte", priceCOP: 20000,
+      clientName: "Mateo", clientPhone: "3001234567", start: "2026-12-22T10:00:00-05:00", end: "2026-12-22T10:30:00-05:00", status: "booked", offer: null };
+    const event = { type: "move", appointment, previousStart: "2026-12-21T09:00:00-05:00" } as const;
+    await rt.onClientChanged(event, NORTE);
+    expect(sent[0]!.url).toContain("/111111111111/messages");
+    expect(sent[0]!.body).toMatchObject({ type: "text", text: { body: expect.stringContaining("Barbería Norte") } });
+    const filo = (await pool.query("SELECT id FROM shops WHERE slug = 'filo'")).rows[0].id;
+    await rt.onClientChanged(event, filo);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("no tiene WhatsApp"));
+    const line = await lines.byShop(NORTE);
+    jest.spyOn(line!.wa, "sendText").mockRejectedValueOnce(new Error("fuera de las 24 horas"));
+    await expect(rt.onClientChanged(event, NORTE)).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("no se pudo avisar"));
+    expect(sent).toHaveLength(1);
+  });
+
   test("simulador: ?shop=norte le escribe al número de Norte", async () => {
     const sim = createWhatsAppSimulator({ appSecret: "x", deliver: async () => 200 });
     const rt = createShopRuntimes({ lines: simulatorLines(sim.fetch), env, createAgent: () => undefined, log: quiet });

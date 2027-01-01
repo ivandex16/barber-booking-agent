@@ -6,6 +6,7 @@ import type { Express } from "express";
 import request from "supertest";
 import { BookingAgent } from "../src/agent/agent";
 import { createApp } from "../src/api/app";
+import { crearEnlaceCliente } from "../src/api/client-links.service";
 import { countAppointments, findAppointment, pool, resetDb } from "../src/api/db";
 import { PRIVACY_VERSION } from "../src/api/privacy";
 import { crearSesion } from "../src/api/sessions.service";
@@ -63,7 +64,8 @@ function setup(ai: GoogleGenAI) {
     createAgent: ({ confirm, ...options }) => new BookingAgent(ai, "fake", confirm, () => {}, undefined, options),
     log: () => {},
   });
-  const bot = createBot({ wa, assistant, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
+  const bot = createBot({ wa, assistant, createClientLink: (phone) => crearEnlaceCliente(SHOP, phone),
+    createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
   app = createApp({ whatsappWebhook: createWhatsAppWebhook({ verifyToken: "v", appSecret: SECRET, onMessage: bot, log: () => {} }), whatsappSimulator: sim.router });
   return { app, sim };
 }
