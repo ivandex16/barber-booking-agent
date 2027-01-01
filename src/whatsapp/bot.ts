@@ -1,6 +1,6 @@
 // El bot de WhatsApp (tarea A4): qué responder a cada mensaje.
 //
-//   "hola", "menú"...        → saludo con 3 botones: Agendar cita · Ver ubicación · Necesito ayuda
+//   "hola", "menú"...        → saludo con 3 botones: Agendar cita · Ver ubicación · Mis citas
 //                              ("hola" también a mitad de una conversación, salvo que haya un ✅/❌ pendiente)
 //   "mándame el enlace"...   → enlace nuevo directo, sin pasar por Gemini (ej. el de la página vencida)
 //   otro texto (A7)          → asistente con el agente de Gemini ("con Carlos mañana a las 4"),
@@ -8,7 +8,8 @@
 //   botones ✅ Sí / ❌ No     → confirmación que el asistente está esperando
 //   botón "Agendar cita"     → crea una sesión (A1) y manda el enlace a la web de reservas
 //   botón "Ver ubicación"    → dirección y horario
-//   botón "Necesito ayuda"   → cómo hablar con una persona
+//   "Mis citas"              → enlace personal para ver, cancelar o mover citas
+//   "ayuda" o botón antiguo  → cómo hablar con una persona
 //   foto, audio, sticker...  → aviso + el saludo con botones
 //
 // No sabe nada de HTTP ni de Meta: recibe el mensaje ya interpretado (webhook, A3) y usa el cliente (A2).
@@ -23,7 +24,7 @@ import { fromWhatsAppId, maskPhone } from "./phone";
 export const BUTTONS = {
   book: { id: "book", title: "Agendar cita" },
   location: { id: "location", title: "Ver ubicación" },
-  help: { id: "help", title: "Necesito ayuda" },
+  appointments: { id: "my_appointments", title: "Mis citas" },
 } as const;
 
 export interface BarbershopInfo {
@@ -54,6 +55,7 @@ export function barbershopFromEnv(env: NodeJS.ProcessEnv = process.env): Barbers
 }
 
 export interface BotDeps {
+  createClientLink: (phone: string) => Promise<{ token: string }>;
   clientCard?: ClientCard;
   renderStampCard?: (p: Stamps, shop: BarbershopInfo, firstName: string | null) => Promise<Uint8Array>;
   hasActiveStamps?: () => Promise<boolean>;
@@ -75,6 +77,9 @@ const GREETING = /^(hola+|holi|buenas|buen d[ií]a|buenos d[ií]as|buenas tardes
 const MENU = /^(men[uú]|inicio|opciones|empezar)[\s!.]*$/i;
 /** Pide un enlace ("mándame el link", "necesito un enlace nuevo para reservar"): se manda sin IA. */
 const LINK_REQUEST = /\b(enlace|link|liga)\b/i;
+const MY_APPOINTMENTS = /^(?:ver mis citas|mis citas|mis reservas|cancelar|cambiar|cancelar mi cita|cambiar mi cita|cambiar la hora|mover mi cita)$/;
+const HELP = /^(?:ayuda|necesito ayuda|hablar con una persona)$/;
+const HELP_TEXT = "Escríbenos tu pregunta aquí mismo y una persona del equipo te responde pronto 🙌\n\nSi quieres agendar, escribe *hola* y toca *Agendar cita*.";
 
 const COLOMBIA_ONLY = "Por ahora solo podemos agendar desde números de Colombia 🇨🇴. Escríbenos aquí y te ayudamos.";
 const DEFAULT_LINK_BODY = "Elige tu barbero, servicio y hora en el enlace 👇\n\nEl enlace es solo para ti y vence en 30 minutos.";
@@ -84,27 +89,55 @@ export type BookingLinkSender = (to: string, profileName: string | null, body?: 
 
 export const LINK_LIMIT_TEXT = "Ya te mandé varios enlaces 🙂 Usa el último que recibiste; si ya venció, pide otro más tarde.";
 
+type LinkDeps = Pick<BotDeps, "webUrl" | "shop" | "log" | "allowLink"> & { wa: Pick<WhatsAppClient, "sendText" | "sendCtaUrl"> };
+
+/** Ambos enlaces consumen el mismo cupo por celular (SEC-06). */
+async function phoneForLink(deps: LinkDeps, to: string, quiet = false) {
+  const phone = fromWhatsAppId(to);
+  if (!phone) {
+    deps.log?.(`[bot] ${maskPhone(to)} no es un celular colombiano: no se crea enlace`);
+    await deps.wa.sendText({ to, body: COLOMBIA_ONLY });
+    return;
+  }
+  if (deps.allowLink && !(await deps.allowLink(phone))) {
+    deps.log?.(`[bot] tope de enlaces para ${maskPhone(to)}`);
+    if (!quiet) await deps.wa.sendText({ to, body: LINK_LIMIT_TEXT });
+    return;
+  }
+  return phone;
+}
+
+function createClientLinkSender(deps: LinkDeps & Pick<BotDeps, "createClientLink">) {
+  return async (to: string) => {
+    try {
+      const phone = await phoneForLink(deps, to);
+      if (!phone) return;
+      const { token } = await deps.createClientLink(phone);
+      await deps.wa.sendCtaUrl({
+        to,
+        body: "Aquí puedes ver tus citas, cancelarlas o cambiar la hora 👇\n\nEl enlace es solo para ti y vence en 24 horas.",
+        buttonText: "Ver mis citas",
+        url: `${deps.webUrl.replace(/\/$/, "")}/mis-citas?t=${token}`,
+        footer: (await resolveShop(deps.shop)).name,
+      });
+    } catch {
+      deps.log?.(`[bot] no se pudo enviar el enlace de Mis citas a ${maskPhone(to)}`);
+      await deps.wa.sendText({ to, body: "No pudimos enviarte el enlace de tus citas. Inténtalo más tarde." });
+    }
+  };
+}
+
 /**
  * Crea una sesión (A1) y manda el botón "Reservar cita" con el enlace a la web.
  * La usan el menú ("Agendar cita"), los pedidos de enlace y el asistente (A7).
  */
 export function createBookingLinkSender(
-  deps: Pick<BotDeps, "createSession" | "webUrl" | "shop" | "log" | "allowLink"> & { wa: Pick<WhatsAppClient, "sendText" | "sendCtaUrl"> },
+  deps: LinkDeps & Pick<BotDeps, "createSession">,
 ): BookingLinkSender {
   const log = deps.log ?? ((line: string) => console.info(line));
   return async (to, profileName, body = DEFAULT_LINK_BODY, options = {}) => {
-    // Las sesiones guardan el celular colombiano (3xxxxxxxxx). Otros países, por ahora no.
-    const phone = fromWhatsAppId(to);
-    if (!phone) {
-      log(`[bot] ${maskPhone(to)} no es un celular colombiano: no se crea sesión`);
-      await deps.wa.sendText({ to, body: COLOMBIA_ONLY });
-      return;
-    }
-    if (deps.allowLink && !(await deps.allowLink(phone))) {
-      log(`[bot] tope de enlaces para ${maskPhone(to)}`);
-      if (!options.quiet) await deps.wa.sendText({ to, body: LINK_LIMIT_TEXT });
-      return;
-    }
+    const phone = await phoneForLink({ ...deps, log }, to, options.quiet);
+    if (!phone) return;
     const { token } = await deps.createSession({ clientPhone: phone, clientName: profileName });
     log(`[bot] enlace de reserva para ${maskPhone(to)}`);
     await deps.wa.sendCtaUrl({
@@ -133,11 +166,12 @@ export function createBot(deps: BotDeps) {
         `${intro ? `${intro}\n\n` : ""}¡Hola${hi ? `, ${hi}` : ""}! 👋 Bienvenido a *${shop.name}*.\n\n¿En qué te podemos ayudar?` +
         (deps.assistant ? "\n\nTambién puedes escribirme, por ejemplo: _corte con Carlos el viernes a las 4_." : "") +
         (stamps ? "\n\nEscribe *sellos* para ver tu tarjeta." : ""),
-      buttons: [BUTTONS.book, BUTTONS.location, BUTTONS.help],
+      buttons: [BUTTONS.book, BUTTONS.location, BUTTONS.appointments],
     });
   };
 
   const sendLink = createBookingLinkSender({ ...deps, log });
+  const sendClientLink = createClientLinkSender({ ...deps, log });
   const sendBookingLink = (msg: InboundMessage) => sendLink(msg.from, msg.profileName);
 
   return async function onMessage(msg: InboundMessage): Promise<void> {
@@ -156,11 +190,11 @@ export function createBot(deps: BotDeps) {
           });
           return;
         }
-        case BUTTONS.help.id:
-          await wa.sendText({
-            to: msg.from,
-            body: "Escríbenos tu pregunta aquí mismo y una persona del equipo te responde pronto 🙌\n\nSi quieres agendar, escribe *hola* y toca *Agendar cita*.",
-          });
+        case BUTTONS.appointments.id:
+          await sendClientLink(msg.from);
+          return;
+        case "help": // botón de los saludos anteriores
+          await wa.sendText({ to: msg.from, body: HELP_TEXT });
           return;
         default:
           await greet(msg); // botón viejo o desconocido: volver al inicio
@@ -174,6 +208,15 @@ export function createBot(deps: BotDeps) {
     const text = (msg.text ?? "").trim();
     // Con un ✅/❌ pendiente, el texto es para el asistente (puede ser "sí", "no" o un cambio de idea).
     const pending = deps.assistant?.hasPending(msg.from) ?? false;
+    if (!pending) {
+      const command = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+        .replace(/^[¿¡]+|[\p{P}]+$/gu, "").trim().replace(/\s+/g, " ");
+      if (MY_APPOINTMENTS.test(command)) return sendClientLink(msg.from);
+      if (HELP.test(command)) {
+        await wa.sendText({ to: msg.from, body: HELP_TEXT });
+        return;
+      }
+    }
     if (!pending && deps.clientCard && asksForCard(text)) {
       const phone = fromWhatsAppId(msg.from);
       let body = COLOMBIA_ONLY;

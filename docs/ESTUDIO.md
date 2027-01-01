@@ -1877,3 +1877,18 @@ En el celular, el botón atrás sale de la página si la aplicación no hace nad
 El riesgo de este tipo de cambio es romper lo que ya funcionaba. Por eso, además de las pruebas, se recorrió una reserva entera hacia adelante y hacia atrás en el navegador antes de darla por buena.
 
 La idea para recordar: cuando dos pantallas necesitan el mismo comportamiento, se comparte la pieza y se prueba otra vez la pantalla vieja, no solo la nueva.
+
+## 100. Palabras clave antes de la IA
+
+Hecha por Codex y revisada por Claude.
+
+El bot tiene un asistente con IA que entiende frases como «corte con Carlos el viernes a las 4». Pero cuando el cliente escribe solo «mis citas», no hace falta preguntarle a la IA: la respuesta siempre es la misma, el enlace. Por eso el bot revisa primero una lista corta de frases y, si coincide, responde directo. Es más rápido, no gasta cupo de la IA y nunca se equivoca.
+
+El truco está en **normalizar** el texto antes de comparar: pasar a minúsculas, quitar tildes, signos al inicio y al final y espacios repetidos. Así «¿MÍS   CITAS?!» y «mis citas» son lo mismo.
+
+Dos cuidados para no pisar a la IA:
+
+- **Mensaje completo, no palabra suelta.** «cancelar» solo manda el enlace, pero «cancela la cita A003 por favor» sigue yendo al asistente, que sabe hacerlo.
+- **Respetar la conversación.** Si el bot está esperando un Sí/No, la palabra «cancelar» puede significar «no, mejor no»: en ese caso el texto va al asistente.
+
+La idea para recordar: lo predecible se resuelve con reglas simples; la IA se guarda para lo que de verdad necesita entender.

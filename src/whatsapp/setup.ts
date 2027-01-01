@@ -23,6 +23,7 @@ import type { Router } from "express";
 import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
 import { findAppointment, pool } from "../api/db";
+import { crearEnlaceCliente, type ClientChangedEvent } from "../api/client-links.service";
 import { haySellosActivos, promocionesDeCita, tarjetaDeCliente } from "../api/promotions.service";
 import { crearSesion } from "../api/sessions.service";
 import { defaultShopId, findShopById, findShopBySlug } from "../api/shops";
@@ -32,11 +33,11 @@ import { barbershopFromEnv, createBookingLinkSender, createBot, type BarbershopI
 import { perfilPublico } from "../api/profile.service";
 import { createWhatsAppClient, DEFAULT_API_VERSION, type WhatsAppClient } from "./client";
 import { renderBookingCard, renderStampCard } from "./card";
-import { createBookingNotifier } from "./confirmation";
+import { clientChangeText, createBookingNotifier } from "./confirmation";
 import { createDailyBudget, scheduleDemoCleanup } from "./demo";
 import type { InboundMessage } from "./inbound";
 import { numberByPhoneId, numberByShop, onNumbersChanged } from "./numbers";
-import { fromWhatsAppId } from "./phone";
+import { fromWhatsAppId, maskPhone, toWhatsAppId } from "./phone";
 import { createWhatsAppSimulator, simulatorLine } from "./simulator";
 import { createWhatsAppWebhook, webhookConfigFromEnv } from "./webhook";
 
@@ -45,6 +46,7 @@ export interface WhatsAppSetup {
   simulator?: Router;
   /** Confirmación por WhatsApp al reservar desde la web (A5), desde el número de esa barbería. */
   onSessionBooked?: (appointment: AppointmentView, shopId: string) => Promise<void>;
+  onClientChanged?: ShopRuntimes["onClientChanged"];
   mode: "simulator" | "demo" | "meta" | "off";
   /** Si el texto libre va al agente de Gemini (A7). */
   agent: boolean;
@@ -151,6 +153,7 @@ export function metaLines(env: NodeJS.ProcessEnv, fetchFn?: typeof fetch): LineD
 export interface ShopRuntimes {
   onMessage: (msg: InboundMessage) => Promise<void>;
   onSessionBooked: (appointment: AppointmentView, shopId: string) => Promise<void>;
+  onClientChanged: (event: ClientChangedEvent, shopId: string) => Promise<void>;
   /** Simulador: "Limpiar" olvida todas las conversaciones de todas las barberías (o las de un cliente). */
   reset: () => void;
   forget: (waId: string) => void;
@@ -184,6 +187,8 @@ export function createShopRuntimes(options: {
     if (rt) return rt;
     const { shopId, wa } = line;
     const botDeps = {
+      createClientLink: (phone: string) => crearEnlaceCliente(shopId, phone),
+      log,
       createSession: (input: { clientPhone: string; clientName?: string | null }) => crearSesion(shopId, input),
       webUrl,
       shop: shopFromProfile(env, shopId),
@@ -235,6 +240,18 @@ export function createShopRuntimes(options: {
       if (!line) return log(`[whatsapp] la barbería de la cita ${appointment.id} no tiene WhatsApp conectado: no se confirma por ahí`);
       await runtime(line).notify(appointment);
     },
+    async onClientChanged(event, shopId) {
+      const { id, clientPhone } = event.appointment;
+      try {
+        const line = await lines.byShop(shopId);
+        if (!line) return log(`[whatsapp] la barbería de la cita ${id} no tiene WhatsApp conectado: no se avisa el cambio`);
+        const name = event.type === "move" ? (await shopFromProfile(env, shopId)()).name : "";
+        // El enlace dura 24 h desde el pedido. Si Meta ya cerró la ventana, el cambio sigue guardado.
+        await line.wa.sendText({ to: toWhatsAppId(clientPhone), body: clientChangeText(event, name) });
+      } catch {
+        log(`[whatsapp] no se pudo avisar el cambio de ${id} a ${maskPhone(clientPhone)}`);
+      }
+    },
     reset: () => cache.forEach((rt) => rt.assistant?.reset()),
     forget: (waId) => cache.forEach((rt) => rt.assistant?.forget(waId)),
   };
@@ -274,6 +291,7 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
       simulator: sim.router,
       webhook: createWhatsAppWebhook({ ...config, onMessage: runtimes.onMessage }),
       onSessionBooked: runtimes.onSessionBooked,
+      onClientChanged: runtimes.onClientChanged,
     };
   }
 
@@ -291,5 +309,6 @@ export function setupWhatsApp(port: number, env: NodeJS.ProcessEnv = process.env
     agent: runtimes.agent,
     webhook: createWhatsAppWebhook({ ...config, onMessage: runtimes.onMessage }),
     onSessionBooked: runtimes.onSessionBooked,
+    onClientChanged: runtimes.onClientChanged,
   };
 }

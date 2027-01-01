@@ -4,6 +4,7 @@
 import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../src/api/app";
+import { crearEnlaceCliente } from "../src/api/client-links.service";
 import { pool, resetDb } from "../src/api/db";
 import { crearSesion } from "../src/api/sessions.service";
 import { todayInBogota, weekdayOf } from "../src/api/time";
@@ -13,6 +14,7 @@ import { createBot } from "../src/whatsapp/bot";
 import { createWhatsAppClient } from "../src/whatsapp/client";
 import { createBookingNotifier } from "../src/whatsapp/confirmation";
 import { createWhatsAppSimulator, type SimEntry } from "../src/whatsapp/simulator";
+import { createShopRuntimes, simulatorLines } from "../src/whatsapp/setup";
 import { createWhatsAppWebhook } from "../src/whatsapp/webhook";
 import { filoShopId } from "./setup/shop";
 
@@ -41,7 +43,8 @@ function setup(webhookSecret = SECRET, clientCard?: ClientCard) {
       (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
   });
   const wa = createWhatsAppClient({ token: "sim", phoneNumberId: "SIMULATOR", apiVersion: "v27.0" }, { fetch: sim.fetch, retries: 0, log: () => {} });
-  const bot = createBot({ wa, clientCard, renderStampCard, createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
+  const bot = createBot({ wa, clientCard, renderStampCard, createClientLink: (phone) => crearEnlaceCliente(SHOP, phone),
+    createSession: (input) => crearSesion(SHOP, input), webUrl: "http://web.test", shop, log: () => {} });
   const webhook = createWhatsAppWebhook({ verifyToken: "v", appSecret: webhookSecret, onMessage: bot, log: () => {} });
   app = createApp({
     whatsappWebhook: webhook,
@@ -58,7 +61,7 @@ async function waitForOut(sim: ReturnType<typeof createWhatsAppSimulator>, match
     if (found) return found;
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error("El bot no respondió a tiempo. Mensajes: " + JSON.stringify(sim.messages()));
+  throw new Error("El bot no respondió a tiempo.");
 }
 
 const interactiveType = (e: SimEntry) => (e.message.interactive as { type?: string } | undefined)?.type;
@@ -107,6 +110,51 @@ test("flujo completo: hola → botones → Agendar cita → enlace → reservar 
   const confirmation = await waitForOut(sim, (e) => e.message.type === "text" && JSON.stringify(e.message).includes("Tu cita quedó agendada"));
   expect(confirmation.message.to).toBe("573001234567");
   expect(JSON.stringify(confirmation.message)).toContain(cita.body.id);
+});
+
+test("Mis citas → consultar, mover y cancelar con el mismo enlace y recibir los dos mensajes", async () => {
+  let app!: Express;
+  const sim = createWhatsAppSimulator({
+    appSecret: SECRET,
+    deliver: async (raw, signature) =>
+      (await request(app).post("/webhook/whatsapp").set("Content-Type", "application/json").set("X-Hub-Signature-256", signature).send(raw)).status,
+  });
+  const rt = createShopRuntimes({ lines: simulatorLines(sim.fetch), env: { PUBLIC_WEB_URL: "https://web.test" } });
+  app = createApp({
+    whatsappWebhook: createWhatsAppWebhook({ verifyToken: "v", appSecret: SECRET, onMessage: rt.onMessage }),
+    whatsappSimulator: sim.router, onClientChanged: rt.onClientChanged,
+  });
+  const phone = "3001234567";
+  const day = proximoMartes();
+  const session = await crearSesion(SHOP, { clientPhone: phone, clientName: "Mateo" });
+  const cita = await request(app).post(`/sessions/${session.token}/appointments`)
+    .send({ barberId: "carlos", serviceId: "corte", start: `${day}T10:00:00-05:00` }).expect(201);
+  await request(app).post("/dev/whatsapp/send").send({ phone, name: "Mateo", text: "mis citas" }).expect(200);
+  const link = await waitForOut(sim, (e) => interactiveType(e) === "cta_url");
+  const url = new URL((link.message.interactive as any).action.parameters.url);
+  expect(url.pathname).toBe("/mis-citas");
+  const path = `/client-links/${url.searchParams.get("t")}`;
+  const list = await request(app).get(path).expect(200);
+  expect(list.body.appointments[0].id).toBe(cita.body.id);
+  const base = `${path}/appointments/${cita.body.id}`;
+  await request(app).post(base + "/move").send({ start: `${day}T14:30:00-05:00` }).expect(200);
+  const moved = await waitForOut(sim, (e) => e.message.type === "text" && JSON.stringify(e.message).includes("Cambiamos tu cita"));
+  expect(moved.message.to).toBe("57" + phone);
+  const body = (moved.message.text as { body: string }).body;
+  expect(body).toContain("*¡Listo!* Cambiamos tu cita.");
+  expect(body).toContain("*Corte* con Carlos");
+  expect(body).toContain("Martes");
+  expect(body).toContain("2:30 p. m.");
+  expect(body).toMatch(/Antes: Martes .*10:00 a\. m\./);
+  expect(body).toContain("Filo Barber Club");
+  expect(body).toContain(`Código de tu cita: *${cita.body.id}*`);
+  await request(app).post(base + "/cancel").expect(200);
+  const cancelled = await waitForOut(sim, (e) => e.message.type === "text" && JSON.stringify(e.message).includes("Tu cita quedó cancelada."));
+  const text = (cancelled.message.text as { body: string }).body;
+  expect(text).toContain("*Corte* con Carlos");
+  expect(text).toContain("Martes");
+  expect(text).toContain("2:30 p. m.");
+  expect(text).toContain("Si quieres otra, escribe *hola* y toca *Agendar cita*.");
 });
 
 test("A6: con tarjeta, la confirmación llega como imagen y el chat puede mostrarla", async () => {

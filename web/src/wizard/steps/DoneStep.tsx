@@ -14,7 +14,7 @@ import { useShop } from "../../shop";
 export function DoneStep({ appointment, barber }: { appointment: AppointmentResponse; barber: CatalogBarber }) {
   const min = minutesOf(appointment.start);
   const firstName = appointment.clientName.split(" ")[0];
-  const wa = whatsappLink(`Hola, tengo la cita ${appointment.id} y quiero moverla o cancelarla`);
+  const wa = whatsappLink("mis citas");
   const shop = useShop();
 
   return (
