@@ -57,6 +57,12 @@ const Booking = () => (
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Booking });
 const bookingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/reservar", component: Booking });
 
+const ratingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/calificar",
+  component: lazyRouteComponent(() => import("./RatingPage"), "RatingPage"),
+});
+
 const clientAppointmentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/mis-citas",
@@ -136,6 +142,7 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   bookingRoute,
   clientAppointmentsRoute,
+  ratingRoute,
   panelRoute,
   loginRoute,
   registerRoute,

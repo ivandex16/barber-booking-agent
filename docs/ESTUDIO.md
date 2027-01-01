@@ -1922,3 +1922,19 @@ El mensaje de WhatsApp, en cambio, no se puede «deshacer». Por eso se manda **
 Y al revés: si WhatsApp falla, el cobro ya está guardado y no se toca. El enlace queda pendiente para ofrecerlo más tarde.
 
 La idea para recordar: lo que se puede deshacer va adentro de la transacción; lo que sale al mundo (mensajes, correos, pagos) va después, y su fallo no debe romper lo ya guardado.
+
+## 103. Estrellas que también se usan sin mouse
+
+Hecha por Codex y revisada por Claude.
+
+Cinco estrellas parecen un dibujo, pero son una pregunta con cinco respuestas posibles. Por eso por dentro no son imágenes con clic: son **botones de opción** (los mismos círculos de un formulario), escondidos a la vista y con una estrella encima.
+
+Así se gana todo lo que el navegador ya sabe hacer con ese control:
+
+- Con el teclado, las flechas cambian la elección.
+- El lector de pantalla anuncia «3 estrellas, seleccionada».
+- Se puede elegir una sola a la vez, sin escribir código para eso.
+
+Para mostrar promedios como 3,7 se usa otra pieza: cinco estrellas vacías con una copia rellena encima, recortada hasta el 70 % en la cuarta.
+
+La idea para recordar: antes de dibujar un control nuevo, pregúntate qué control del navegador ya hace eso y vístelo; así la accesibilidad viene incluida.

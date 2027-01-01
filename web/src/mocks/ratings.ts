@@ -10,7 +10,11 @@ function entry(a: typeof appointment, stars: number, comment: string | null) {
   return { appointmentId: a.id, barberId: a.barberId, barberName: a.barberName, clientName: a.clientName,
     serviceName: a.serviceName, stars, comment, createdAt: new Date().toISOString() };
 }
-const ratings = [entry(mockAppointments.find((a) => a.id === "A001")!, 5, "Me gustó mucho el corte.")];
+const ratings = [
+  entry(mockAppointments.find((a) => a.id === "A001")!, 5, "Me gustó mucho el corte."),
+  entry(mockAppointments.find((a) => a.id === "A100")!, 2, "Tuve que esperar más de lo previsto."),
+  entry(mockAppointments.find((a) => a.id === "A110")!, 4, "Muy buena atención."),
+];
 const error = (status: number, error: string, message: string) => HttpResponse.json({ error, message }, { status });
 function invalid(token: unknown) {
   if (token === "vencido") return error(410, "LINK_EXPIRED", "Este enlace venció.");

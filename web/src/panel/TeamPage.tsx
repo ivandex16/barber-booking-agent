@@ -15,7 +15,7 @@ const expiry = new Intl.DateTimeFormat("es-CO", { day: "2-digit", month: "2-digi
 const groups = ["Agenda y caja", "Clientes", "Configuración"];
 function group(key: Permission) {
   if (key.startsWith("appointments.") || key === "discounts.manual" || key === "charges.void" || key === "barbers.day_off") return 0;
-  return key.startsWith("clients.") ? 1 : 2;
+  return key.startsWith("clients.") || key === "ratings.view" ? 1 : 2;
 }
 
 const permissionGroups = groups.map((title, index) => ({

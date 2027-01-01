@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast, type ToastInput } from "../toast";
-import { BadgePercent, Bell, BellOff, CalendarOff, ChevronDown, Percent, ReceiptText, UserRoundX } from "lucide-react";
+import { BadgePercent, Bell, BellOff, CalendarOff, ChevronDown, Percent, ReceiptText, Star, UserRoundX } from "lucide-react";
+import { panelApi } from "../api/panel";
 import type { useNotifications } from "./hooks";
 import {
-  badgeLabel, idsToMarkOnClose, newNotices, noticeSnapshot, noticeTarget, noticeTime, noticeTitle,
+  badgeLabel, idsToMarkOnClose, newNotices, noticeSnapshot, noticeTarget, noticeTime, noticeTitle, ratingTarget,
   type Notice, type NoticeHistory, type NoticeSnapshot,
 } from "./notifications";
 import type { PanelShop } from "./PanelFrame";
@@ -12,7 +13,7 @@ import { Button, Empty, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
 
 const icons = {
-  "rating.low": Bell,
+  "rating.low": Star,
   "appointment.client_cancelled": CalendarOff, "appointment.client_moved": Bell,
   "promotion.activated": BadgePercent, "promotion.paused": BadgePercent,
   "promotion.off": BadgePercent, "promotion.updated": BadgePercent, "promotion.deleted": BadgePercent,
@@ -47,7 +48,9 @@ function useOpenNotice(shop: PanelShop | undefined, notices: Notices, setOpen: (
     // Al navegar desde la hoja, el cierre ya incluye este aviso en el lote.
     if (!notice.readAt && !(fromSheet && target)) markRead({ ids: [notice.id] });
     setOpen(!target);
-    if (target) void navigate(target);
+    if (target && notice.kind === "rating.low") {
+      void ratingTarget(notice, shop, panelApi.agenda).then((destination) => navigate(destination));
+    } else if (target) void navigate(target);
   }, [shop, markRead, navigate, setOpen]);
 }
 

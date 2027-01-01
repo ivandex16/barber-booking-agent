@@ -3,7 +3,7 @@
 
 import { can } from "./permissions";
 import { Link, useParams } from "@tanstack/react-router";
-import { AtSign, BadgePercent, CalendarClock, Clock, MapPin, Palette, Phone, Store, UsersRound } from "lucide-react";
+import { AtSign, BadgePercent, CalendarClock, Clock, MapPin, Palette, Phone, Star, Store, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
 import { errorText } from "./AuthPages";
@@ -29,6 +29,7 @@ type Form = {
   hoursNote: string;
   theme: ThemeId;
   clientChangeCutoffMin: number;
+  askRating: boolean;
 };
 
 const toForm = (p: ShopProfileResponse): Form => ({
@@ -43,6 +44,7 @@ const toForm = (p: ShopProfileResponse): Form => ({
   hoursNote: p.hoursNote ?? "",
   theme: p.theme,
   clientChangeCutoffMin: p.clientChangeCutoffMin,
+  askRating: p.askRating ?? false,
 });
 
 function Section({ icon: Icon, title, hint, children }: { icon: typeof Store; title: string; hint?: string; children: ReactNode }) {
@@ -193,6 +195,15 @@ export function SettingsPage() {
                     }}
                   />
                 </Section>
+                {canEdit && (
+                  <Section icon={Star} title="Calificaciones" hint="Al cobrar, el cliente recibe por WhatsApp un enlace para calificar de 1 a 5 estrellas.">
+                    <div className="flex items-center justify-between gap-3 text-sm font-medium">
+                      Pedir calificación
+                      <Toggle label="Pedir calificación" checked={form.askRating}
+                        onChange={(askRating) => setForm({ ...form, askRating })} />
+                    </div>
+                  </Section>
+                )}
               </fieldset>
 
               <div className="flex flex-col gap-6 lg:sticky lg:top-8 lg:col-span-5">

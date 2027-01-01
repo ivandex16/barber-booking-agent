@@ -52,6 +52,10 @@ function samplesFor(shop: NonNullable<ReturnType<typeof mockShopAccess>>): Sampl
       { kind: "barber.day_off", barberId: "andres", text: "Ana marcó que Andrés faltó hoy. 5 citas quedaron dentro de la ausencia." },
     );
   }
+  if (shop.permissions.includes("ratings.view")) {
+    samples.unshift({ kind: "rating.low", appointmentId: "A100", barberId: "carlos",
+      text: "Lucía Torres calificó con 2 estrellas su corte con Carlos." });
+  }
   samples.push(
     { kind: "promotions.enabled", text: "Ana encendió «Usar promociones». La hoja de cobro vuelve a sugerir descuentos." },
     { kind: "promotions.disabled", text: "Ana apagó «Usar promociones». La hoja de cobro ya no sugiere descuentos." },

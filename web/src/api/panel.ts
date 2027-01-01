@@ -5,6 +5,7 @@ import {
   AcceptInvitationResponse,
   type AcceptInvitationBody,
   InvitationResponse,
+  RatingsResponse, RatingsSummaryResponse,
   NotificationsResponse, ReadNotificationsResponse, type ReadNotificationsBody,
   NewInvitationBody,
   NewInvitationResponse,
@@ -105,6 +106,9 @@ export const panelApi = {
     request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show-report/resolve`, post({ resolution })),
   noShow: (slug: string, id: string) => request(PanelAppointment, `${shop(slug)}/appointments/${encodeURIComponent(id)}/no-show`, post()),
 
+  ratings: (slug: string) => request(RatingsResponse, `${shop(slug)}/ratings?limit=3`),
+  ratingsSummary: (slug: string, month: { desde: string; hasta: string }) =>
+    request(RatingsSummaryResponse, `${shop(slug)}/ratings/summary?${new URLSearchParams(month)}`),
   notifications: (slug: string) => request(NotificationsResponse, `${shop(slug)}/notifications`),
   readNotifications: (slug: string, body: ReadNotificationsBody) =>
     request(ReadNotificationsResponse, `${shop(slug)}/notifications/read`, post(body)),

@@ -1,4 +1,5 @@
-import type { NotificationsResponse, OwnerResponse } from "../../../src/api/contract";
+import type { NotificationsResponse, OwnerResponse, PanelAppointment } from "../../../src/api/contract";
+import { can } from "./permissions";
 import { barberDay } from "./myAppointments";
 import { addDays, clockLabelWithPeriod, dayNumber, monthLabel, nowMinutesInBogota, todayInBogota } from "../dates";
 
@@ -63,6 +64,22 @@ export function noticeTime(createdAt: string, now: Date) {
   return `${day}, ${clockLabelWithPeriod(nowMinutesInBogota(instant))}`;
 }
 
+// El aviso solo identifica la cita. Buscamos su ficha al tocarlo, nunca al listar los avisos.
+export async function ratingTarget(
+  notice: Pick<Notice, "appointmentId" | "appointmentDate">,
+  shop: Pick<OwnerResponse["shops"][number], "slug" | "role" | "permissions">,
+  agenda: (slug: string, from: string, to: string) => Promise<{ appointments: Pick<PanelAppointment, "id" | "clientId">[] }>,
+) {
+  const { appointmentId, appointmentDate } = notice;
+  const { slug } = shop;
+  if (appointmentId && appointmentDate && can(shop, "clients.manage")) {
+    const day = await agenda(slug, appointmentDate, appointmentDate).catch(() => undefined);
+    const clientId = day?.appointments.find((a) => a.id === appointmentId)?.clientId;
+    if (clientId) return { to: "/panel/$slug/clientes/$clientId", params: { slug, clientId } } as const;
+  }
+  return { to: "/panel/$slug/inicio", params: { slug } } as const;
+}
+
 export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentId" | "appointmentDate" | "promotionId" | "barberId">>, shop: Shop, now?: Date) {
   const params = { slug: shop.slug };
   if (shop.role === "barber") {
@@ -70,6 +87,7 @@ export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentI
     const dia = barberDay(notice.appointmentDate, todayInBogota(now));
     return { to: "/panel/$slug/mis-citas", params, search: { dia } } as const;
   }
+  if (notice.kind === "rating.low") return { to: "/panel/$slug/inicio", params } as const;
   if (notice.appointmentId) {
     const search = notice.appointmentDate ? { dia: notice.appointmentDate, cita: notice.appointmentId } : {};
     return { to: "/panel/$slug/agenda", params, search } as const;

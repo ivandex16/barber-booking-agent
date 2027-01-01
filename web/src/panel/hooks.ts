@@ -133,6 +133,19 @@ export function useNotifications(slug: string, ownerId: string | undefined, enab
   return { inbox, read };
 }
 
+export function useRatingsSummary(slug: string, month: { desde: string; hasta: string }) {
+  return useQuery({
+    queryKey: ["ratings-summary", slug, month], queryFn: () => panelApi.ratingsSummary(slug, month),
+    retry, refetchInterval: 60_000,
+  });
+}
+
+export function useLatestRatings(slug: string) {
+  return useQuery({
+    queryKey: ["ratings", slug], queryFn: () => panelApi.ratings(slug), retry, refetchInterval: 60_000,
+  });
+}
+
 export function useAgenda(slug: string, from: string, to: string) {
   return useQuery({
     queryKey: ["agenda", slug, from, to],
