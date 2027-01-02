@@ -10,7 +10,8 @@
 
 import { randomBytes } from "node:crypto";
 import { guardarOferta } from "./promotions.service";
-import { reservarCita, type AppointmentView, type ErrorCode } from "./booking.service";
+import { FALLBACK_CLIENT_NAME, reservarCita, type AppointmentView, type ErrorCode } from "./booking.service";
+import { prepareBooked } from "./notifications.service";
 import type { SessionBookingBody, SessionErrorCode, SessionResponse } from "./contract";
 import { pool, withShop } from "./db";
 import { perfilPublico } from "./profile.service";
@@ -18,7 +19,7 @@ import { perfilPublico } from "./profile.service";
 export const SESSION_TTL_MIN = 30;
 
 /** Nombre que se usa en la cita si WhatsApp no mandó el nombre del perfil. */
-export const FALLBACK_CLIENT_NAME = "Cliente WhatsApp";
+export { FALLBACK_CLIENT_NAME };
 
 export type SessionResult<T> =
   | { ok: true; data: T }
@@ -119,6 +120,7 @@ export async function reservarConSesion(
   const shopId = await sessionShop(token);
   if (!shopId) return checkUsable(undefined, now)!;
 
+  const audience = await prepareBooked(shopId, body.barberId);
   // withShop: la transacción ya es "de la barbería del enlace" (RLS). Si algo lanza un error, hace ROLLBACK.
   return withShop(shopId, async (client) => {
     const { rows } = await client.query<SessionRow>(
@@ -144,6 +146,7 @@ export async function reservarConSesion(
       },
       now,
       client,
+      audience,
     );
     // Hora ocupada, fuera de horario... La sesión NO se gasta: el cliente elige otra hora.
     if (!result.ok) return result;

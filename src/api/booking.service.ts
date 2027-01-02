@@ -1,4 +1,4 @@
-import { notify, prepareNotice, type Actor } from "./notifications.service";
+import { notify, prepareBooked, prepareNotice, type Actor, type Audience } from "./notifications.service";
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
@@ -8,7 +8,7 @@ import { accountNames, type OwnerShop } from "./auth.service";
 import { promocionParaCobrar } from "./promotions.service";
 import type { ConsentSource } from "./privacy";
 import { discountCapError, MANUAL_FORBIDDEN, VOID_OLD_MESSAGE, DISCOUNTS_OFF_MESSAGE, manualDiscountCOP, type ChargeBody } from "./contract";
-import type { MyAppointment, Role, AgendaResponse, AppointmentResponse, PanelAppointment } from "./contract";
+import { WALK_IN_NAME, type MyAppointment, type Role, type AgendaResponse, type AppointmentResponse, type PanelAppointment } from "./contract";
 import {
   appointmentsBetween,
   appointmentsByPhone,
@@ -322,6 +322,13 @@ export async function listarHorarios(
   };
 }
 
+export const FALLBACK_CLIENT_NAME = "Cliente WhatsApp";
+
+export function knownName(name: string | null) {
+  const value = name?.trim();
+  return !value || value === FALLBACK_CLIENT_NAME || value === WALK_IN_NAME ? null : value;
+}
+
 type BookingInput = {
   barberId: string;
   serviceId: string;
@@ -334,9 +341,10 @@ export async function reservarCita(
   input: BookingInput & { clientPhone: string; consentSource?: ConsentSource },
   now: Date = new Date(),
   tx?: Db,
+  audience?: Audience,
 ): Promise<Result<AppointmentView>> {
   if (!input.clientPhone) return fail("INVALID_INPUT", "El celular es obligatorio.");
-  const result = await guardarCita(shopId, input, now, tx);
+  const result = await guardarCita(shopId, input, now, tx, audience);
   return result.ok ? { ok: true, data: toView(result.data, input.clientPhone) } : result;
 }
 
@@ -371,23 +379,34 @@ export async function validarHorario(
 /** Solo reservarDesdePanel admite un celular nulo. */
 async function guardarCita(
   shopId: string, input: BookingInput & AppointmentContact, now: Date = new Date(), tx?: Db,
+  audience?: Audience,
 ): Promise<Result<Appointment>> {
-  const slot = await validarHorario(shopId, input, now, tx);
-  if (!slot.ok) return slot;
+  const recipients = audience ?? await prepareBooked(shopId, input.barberId);
+  const save = async (db: Db): Promise<Result<Appointment>> => {
+    const slot = await validarHorario(shopId, input, now, db);
+    if (!slot.ok) return slot;
 
-  // Dentro de una transacción ajena, un error de Postgres la dejaría "abortada" (ya no acepta más consultas).
-  // El SAVEPOINT permite deshacer SOLO el INSERT fallido y que quien llama siga usando su transacción.
-  if (tx) await tx.query("SAVEPOINT reservar_cita");
+    // Si otra reserva gana la carrera, la transacción ajena debe poder seguir usándose.
+    if (tx) await db.query("SAVEPOINT reservar_cita");
+    let a: Appointment;
+    try {
+      a = await insertAppointment({ ...input, shopId, ...slot.data }, db);
+    } catch (err) {
+      if (tx) await db.query("ROLLBACK TO SAVEPOINT reservar_cita");
+      if (tx && isExclusionViolation(err)) return horarioOcupado();
+      throw err;
+    }
+    if (tx) await db.query("RELEASE SAVEPOINT reservar_cita");
+    await notify(db, shopId, { kind: "appointment.booked", appointmentId: a.id, barberId: a.barberId,
+      clientName: knownName(a.clientName), service: a.serviceName, start: a.start }, recipients);
+    return { ok: true, data: a };
+  };
+  if (tx) return save(tx);
   try {
-    const appointment = await insertAppointment({ ...input, shopId, ...slot.data }, tx);
-    if (tx) await tx.query("RELEASE SAVEPOINT reservar_cita");
-    return { ok: true, data: appointment };
+    return await withShop(shopId, save);
   } catch (err) {
-    if (tx) await tx.query("ROLLBACK TO SAVEPOINT reservar_cita");
-    // 23P01 = exclusion_violation: otra reserva ganó la carrera entre hayCruce y este INSERT.
-    // La restricción EXCLUDE de Postgres la detuvo (db/02-no-overlap.sql).
     if (isExclusionViolation(err)) return horarioOcupado();
-    throw err; // cualquier otro error (Postgres caído, etc.) no es culpa del cliente
+    throw err;
   }
 }
 

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { auditClientChange } from "./audit";
 import {
-  activeAppointmentError, cancelLocked, horarioOcupado, isExclusionViolation, toView, validarHorario,
+  activeAppointmentError, cancelLocked, horarioOcupado, isExclusionViolation, knownName, toView, validarHorario,
   type AppointmentView, type ErrorCode, type Result,
 } from "./booking.service";
 import type { ClientAppointment, ClientCancelResponse, ClientLinkResponse, ClientMoveResponse } from "./contract";
@@ -9,7 +9,6 @@ import { appointmentsByPhone, lockAppointment, pool, withShop, type Appointment,
 import { notify, prepareClientChange } from "./notifications.service";
 import { guardarOferta } from "./promotions.service";
 import { ERASED_PHONE } from "./retention";
-import { FALLBACK_CLIENT_NAME } from "./sessions.service";
 
 export const CLIENT_LINK_TTL_H = 24;
 
@@ -50,7 +49,6 @@ async function readLink(db: Db, token: string, now: Date): Promise<Result<Link>>
   return { ok: true, data: link };
 }
 
-const knownName = (name: string | null) => name === FALLBACK_CLIENT_NAME ? null : name?.trim() || null;
 const canChange = (start: Date, now: Date, cutoff: number) => start.getTime() - now.getTime() > cutoff * 60_000;
 
 function clientView(a: Appointment, now: Date, cutoff: number): ClientAppointment {

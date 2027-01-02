@@ -23,6 +23,7 @@ const schedule = [
   slot("A032", today, minute - 45, "Juan David", "Corte y barba"),
   slot("A033", today, minute + 45, "Santiago", "Perfilado de barba"),
   slot("A034", addDays(today, 1), 600, "Mateo", "Corte clásico"),
+  slot("A036", addDays(today, 1), 660, "Nicolás", "Corte y barba"),
 ];
 
 function personalAgenda(slug: unknown): MyAppointment[] {

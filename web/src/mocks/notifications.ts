@@ -31,7 +31,11 @@ function samplesFor(shop: NonNullable<ReturnType<typeof mockShopAccess>>): Sampl
   if (shop.role === "barber") {
     if (shop.slug !== "sur" || shop.barberId !== "andres") return [];
     const today = todayInBogota();
+    const tomorrow = addDays(today, 1);
+    const date = new Date(tomorrow + "T12:00:00Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "UTC" });
     return [
+      { kind: "appointment.booked", appointmentId: "A036", barberId: "andres", appointmentDate: tomorrow,
+        text: `Nueva cita: Nicolás · Corte y barba · ${date.replace(" de ", " ")}, 11:00 a. m.` },
       { kind: "appointment.client_cancelled", appointmentId: "A035", barberId: "andres", appointmentDate: addDays(today, 2),
         text: "Tomás canceló su cita de pasado mañana a las 3:00 p. m. con Andrés." },
       { kind: "appointment.client_moved", appointmentId: "A034", barberId: "andres", appointmentDate: addDays(today, 1),
