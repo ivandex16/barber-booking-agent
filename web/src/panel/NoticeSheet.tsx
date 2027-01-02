@@ -14,6 +14,7 @@ import { useMinuteClock } from "./useMinuteClock";
 
 const icons = {
   "appointment.booked": CalendarPlus,
+  "appointment.cancelled": CalendarOff,
   "rating.low": Star,
   "appointment.client_cancelled": CalendarOff, "appointment.client_moved": Bell,
   "promotion.activated": BadgePercent, "promotion.paused": BadgePercent,

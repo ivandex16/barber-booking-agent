@@ -1,4 +1,4 @@
-import { notify, prepareBooked, prepareNotice, type Actor, type Audience } from "./notifications.service";
+import { notify, prepareBooked, prepareClientChange, prepareNotice, preparePanelCancellation, type Actor, type Audience } from "./notifications.service";
 // Reglas de negocio de la barbería. Todo lo determinístico vive aquí, no en el prompt.
 // El agente (o más adelante Express o MCP) solo llama estas funciones.
 // Desde la Parte B los datos viven en PostgreSQL, así que todas las funciones públicas son async.
@@ -480,7 +480,7 @@ export async function cancelLocked(db: Db, shopId: string, a: Appointment, actor
 type ChargeAccess = Pick<OwnerShop, "role" | "permissions" | "discountCapPct">;
 
 type AppointmentAction =
-  | { type: "cancel"; actor?: string }
+  | { type: "cancel"; actor?: Actor }
   | { type: "dismiss"; actor: string }
   | { type: "no_show"; now: Date; actor?: string; requireReport: boolean }
   | { type: "charge"; link?: ChargedEvent; now: Date; chargedBy: string; access: ChargeAccess; body: ChargeBody; sender?: Actor }
@@ -493,6 +493,8 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     cap = action.access.discountCapPct;
     if (!action.access.permissions.includes("discounts.manual") || cap == null) return fail("FORBIDDEN", MANUAL_FORBIDDEN);
   }
+  const cancellationAudience = action.type !== "cancel" ? undefined
+    : action.actor ? await preparePanelCancellation(shopId, action.actor) : await prepareClientChange(shopId);
   const audience = action.type === "void" ? await prepareNotice(shopId, action.sender, "charge.void")
     : action.type === "charge" && action.body.manualDiscount ? await prepareNotice(shopId, action.sender, "charge.manual")
     : undefined;
@@ -517,7 +519,15 @@ async function changeAppointment(shopId: string, id: string, action: Appointment
     }
     const invalid = activeAppointmentError(a);
     if (invalid) return invalid;
-    if (action.type === "cancel") return { ok: true, data: await cancelLocked(db, shopId, a, action.actor) };
+    if (action.type === "cancel") {
+      const cancelled = await cancelLocked(db, shopId, a, action.actor?.id);
+      const notice = { appointmentId: id, barberId: a.barberId, clientName: knownName(a.clientName), start: a.start };
+      await notify(db, shopId, action.actor
+        ? { ...notice, kind: "appointment.cancelled", service: a.serviceName }
+        : { ...notice, kind: "appointment.client_cancelled", barberName: a.barberName },
+      cancellationAudience?.(a.barberId));
+      return { ok: true, data: cancelled };
+    }
     if (a.start > action.now) {
       return fail("NOT_STARTED", "La cita todavía no empieza: el cliente aún puede llegar.");
     }
@@ -668,7 +678,7 @@ async function changeFromPanel(shopId: string, id: string, action: AppointmentAc
   return result.ok ? { ok: true, data: toPanel(result.data) } : result;
 }
 
-export function cancelarDesdePanel(shopId: string, appointmentId: string, actor?: string) {
+export function cancelarDesdePanel(shopId: string, appointmentId: string, actor: Actor) {
   return changeFromPanel(shopId, appointmentId, { type: "cancel", actor });
 }
 

@@ -274,7 +274,7 @@ export function createPanelRouter(webUrl = "http://localhost:5173", onCharged?: 
   router.post(`${base}/appointments/:appointmentId/cancel`, ...customer("appointments.cancel"), async (req, res) => {
     const args = parse(CancelarCitaArgs, { appointmentId: req.params.appointmentId }, res);
     if (!args) return;
-    await done(req, res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId, res.locals.owner.id), "appointment.cancel", args.appointmentId);
+    await done(req, res, await cancelarDesdePanel(shopIdOf(res), args.appointmentId, noticeActor(res)), "appointment.cancel", args.appointmentId);
   });
 
   router.post(`${base}/appointments/:appointmentId/no-show`, ...customer("appointments.no_show"), async (req, res) => {

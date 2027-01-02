@@ -1028,7 +1028,7 @@ export function promotionSummary(
 
 // R8. El contador incluye también los no leídos que no caben en la lista.
 export const NotificationKind = z.enum([
-  "appointment.client_cancelled", "appointment.client_moved", "appointment.booked", "rating.low",
+  "appointment.client_cancelled", "appointment.client_moved", "appointment.booked", "appointment.cancelled", "rating.low",
   "promotion.activated", "promotion.paused", "promotion.off", "promotion.updated", "promotion.deleted",
   "promotions.enabled", "promotions.disabled", "no_show.report", "charge.manual", "charge.void", "barber.day_off",
 ]);

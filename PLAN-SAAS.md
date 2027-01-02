@@ -248,3 +248,5 @@ D2 (Agenda) · 1 ene 2027. Las citas cortas de la vista Día se pueden tocar en 
 A4 (simulaciones) · 1 ene 2027. Los datos de prueba tienen una reserva por delante para cada barbero a cualquier hora, así la ficha ya no dice «0 citas próximas» de noche. La app no cambia. Hecha por Codex y revisada por Claude.
 
 Aviso de cita nueva · 1 ene 2027. El barbero recibe en la campana cada reserva nueva de su silla (web, WhatsApp o panel), sin celular ni precio, y al tocarla abre Mis citas en ese día. Migración 34. Hecha por Codex y revisada por Claude.
+
+Aviso de cancelación · 1 ene 2027. El barbero se entera cuando se cancela una cita suya: si la cancela el cliente por WhatsApp, con el mismo aviso que el enlace web; si la cancela el dueño o la caja desde el panel, con un aviso que dice quién lo hizo. Migración 35. Hecha por Codex y revisada por Claude.

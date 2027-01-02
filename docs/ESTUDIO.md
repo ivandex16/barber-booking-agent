@@ -1988,3 +1988,15 @@ Hay un detalle: la lista de a quién avisar se lee *antes* de abrir la transacci
 También se cuida lo que dice el aviso: nada de celular ni precio, y si el nombre es uno genérico («Cliente WhatsApp»), se muestra «Un cliente» para no presentar un nombre inventado como real.
 
 La idea para recordar: si un efecto (un aviso, un registro) debe existir solo cuando la acción principal salió bien, guárdalo en la misma transacción.
+
+## 108. El mismo hecho, contado según quién lo hizo
+
+Hecha por Codex y revisada por Claude.
+
+Cancelar una cita parece una sola acción, pero no es lo mismo si la cancela el cliente o la caja. Antes, el barbero solo se enteraba cuando el cliente cancelaba con el enlace de la web; si cancelaba por WhatsApp o lo hacía el dueño desde el panel, nadie le avisaba.
+
+Ahora la cancelación por WhatsApp avisa igual que la del enlace («Laura canceló su cita…»), a las mismas personas. La del panel usa otro aviso, solo para el barbero, y dice quién la canceló («Laura canceló la cita de Felipe…»). No se reutilizó el aviso del cliente porque diría algo falso: que fue el cliente quien canceló.
+
+Las dos rutas pasan por la misma función de cancelar, y el aviso se guarda en la misma transacción. Así, una cancelación que falla (cita ya cobrada o ya cancelada) no deja un aviso suelto.
+
+La idea para recordar: cuando el mismo cambio puede venir de personas distintas, el aviso debe decir quién lo hizo; si no, informa mal aunque el dato sea correcto.
