@@ -42,6 +42,15 @@ export async function prepareClientChange(shopId: string) {
   };
 }
 
+export async function preparePanelCancellation(shopId: string, actor: Actor) {
+  const { rows } = await pool.query<{ id: string; barber_id: string }>(
+    "SELECT owner_id AS id, barber_id FROM shop_members WHERE shop_id = $1 AND role = 'barber'", [shopId],
+  );
+  return (barberId: string): Audience => ({
+    actor, ids: rows.filter((m) => m.barber_id === barberId).map((m) => m.id),
+  });
+}
+
 export async function prepareBooked(shopId: string, barberId: string) {
   const { rows } = await pool.query<{ id: string }>(
     "SELECT owner_id AS id FROM shop_members WHERE shop_id = $1 AND role = 'barber' AND barber_id = $2",
@@ -60,7 +69,7 @@ export async function prepareLowRating(shopId: string): Promise<Audience> {
 }
 
 type Event =
-  | { kind: "appointment.booked"; appointmentId: string; barberId: string; clientName: string | null; service: string; start: Date }
+  | { kind: "appointment.booked" | "appointment.cancelled"; appointmentId: string; barberId: string; clientName: string | null; service: string; start: Date }
   | { kind: "rating.low"; appointmentId: string; barberId: string; barberName: string; clientName: string; service: string; stars: number }
   | ({ appointmentId: string; barberId: string; barberName: string; clientName: string | null; start: Date } &
      ({ kind: "appointment.client_cancelled" } | { kind: "appointment.client_moved"; newStart: Date }))
@@ -82,6 +91,8 @@ function message(e: Event, name: string): string {
   switch (e.kind) {
     case "appointment.booked":
       return `Nueva cita: ${e.clientName || "Un cliente"} · ${e.service} · ${when(e.start)}`;
+    case "appointment.cancelled":
+      return `${name} canceló la cita de ${e.clientName || "Un cliente"} · ${e.service} · ${when(e.start)}`;
     case "rating.low":
       return `${e.clientName || "Un cliente"} calificó con ${e.stars} ${e.stars === 1 ? "estrella" : "estrellas"} su ${e.service.toLowerCase()} con ${e.barberName}.`;
     case "appointment.client_cancelled":
@@ -125,7 +136,9 @@ const inbox = `FROM notification_recipients r JOIN notifications n
 // Una cuenta puede volver a la barbería con otro rol o vinculada a otra ficha.
 const addressed = (ratings: boolean) => `r.shop_id = $1 AND r.owner_id = $2
   AND (${ratings} OR n.kind <> 'rating.low')
-  AND ($3::text IS NULL OR (n.barber_id = $3 AND n.kind IN ('appointment.client_cancelled', 'appointment.client_moved', 'appointment.booked')))`;
+  AND ($3::text IS NULL OR (n.barber_id = $3 AND n.kind IN (
+    'appointment.client_cancelled', 'appointment.client_moved', 'appointment.booked', 'appointment.cancelled'
+  )))`;
 const recipient = (ratings: boolean) => `WHERE ${addressed(ratings)} AND n.created_at >= now() - interval '30 days'`;
 
 export function listNotifications(shopId: string, ownerId: string, barberId?: string, ratings = false): Promise<NotificationsResponse> {

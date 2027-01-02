@@ -34,6 +34,8 @@ function samplesFor(shop: NonNullable<ReturnType<typeof mockShopAccess>>): Sampl
     const tomorrow = addDays(today, 1);
     const date = new Date(tomorrow + "T12:00:00Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "UTC" });
     return [
+      { kind: "appointment.cancelled", appointmentId: "A037", barberId: "andres", appointmentDate: tomorrow,
+        text: `Laura canceló la cita de Felipe · Corte · ${date.replace(" de ", " ")}, 4:00 p. m.` },
       { kind: "appointment.booked", appointmentId: "A036", barberId: "andres", appointmentDate: tomorrow,
         text: `Nueva cita: Nicolás · Corte y barba · ${date.replace(" de ", " ")}, 11:00 a. m.` },
       { kind: "appointment.client_cancelled", appointmentId: "A035", barberId: "andres", appointmentDate: addDays(today, 2),

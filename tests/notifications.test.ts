@@ -3,7 +3,7 @@ import request from "supertest";
 import { createApp } from "../src/api/app";
 import { SESSION_COOKIE } from "../src/api/auth.routes";
 import { createSession } from "../src/api/auth.service";
-import { reservarCita } from "../src/api/booking.service";
+import { cancelarCita, reservarCita } from "../src/api/booking.service";
 import { crearSesion, reservarConSesion } from "../src/api/sessions.service";
 import { NotificationsResponse, type NotificationKind } from "../src/api/contract";
 import { insertAppointment, pool, resetDb, withShop } from "../src/api/db";
@@ -49,21 +49,20 @@ beforeEach(async () => {
   barber = await account("barber", "Cuenta distinta");
 });
 
-async function appointment() {
-  const start = bogotaDateTime(todayInBogota(), 570);
-  return insertAppointment({ shopId: shop, barberId: "andres", serviceId: "corte", clientName: "Pedro",
+async function appointment(clientName = "Pedro", barberId = "andres", start = bogotaDateTime(todayInBogota(), 570)) {
+  return insertAppointment({ shopId: shop, barberId, serviceId: "corte", clientName,
     clientPhone: "3001112222", start, end: new Date(start.getTime() + 1800000) });
 }
 
 // Comprobar también filas sin destinatarios y entregas a cuentas sin acceso a la lista.
-async function deliveries(...expected: [NotificationKind, Person, Person[]][]) {
+async function deliveries(...expected: [NotificationKind, Person | null, Person[]][]) {
   const { rows } = await pool.query(
     `SELECT n.kind, n.actor_id, array_agg(r.owner_id ORDER BY r.owner_id) AS recipients
      FROM notifications n LEFT JOIN notification_recipients r ON r.shop_id=n.shop_id AND r.notification_id=n.id
      WHERE n.shop_id=$1 GROUP BY n.shop_id,n.id ORDER BY n.created_at`, [shop],
   );
   expect(rows).toEqual(expected.map(([kind, actor, people]) => ({
-    kind, actor_id: actor.id, recipients: people.map((person) => person.id).sort(),
+    kind, actor_id: actor?.id ?? null, recipients: people.map((person) => person.id).sort(),
   })));
 }
 
@@ -159,6 +158,64 @@ test("la fecha de la cita es la de Bogotá y se omite si la cita ya no existe", 
 const slot = { barberId: "andres", serviceId: "corte", start: "2038-01-05T10:00:00-05:00" };
 const contact = { clientName: "Laura", clientPhone: "3001112222" };
 
+async function checkOtherShop() {
+  const { rows } = await pool.query("INSERT INTO shops (slug,name) VALUES ('norte','Norte') RETURNING id");
+  await withShop(rows[0].id, async (db) => {
+    expect((await db.query("SELECT id FROM notifications")).rows).toEqual([]);
+    expect((await db.query("SELECT notification_id FROM notification_recipients")).rows).toEqual([]);
+  });
+}
+
+test.each([["Pedro", "Pedro"], ["Cliente WhatsApp", "Un cliente"]])(
+  "la cancelación del agente avisa solo a dueño, equipo autorizado y barbero (%s)", async (clientName, name) => {
+    const create = await account("staff", "María", ["appointments.create"]);
+    const cancel = await account("staff", "José", ["appointments.cancel"]);
+    await account("barber", "Carlos", [], "carlos");
+    const a = await appointment(clientName);
+    const input = { appointmentId: a.id };
+    expect(await cancelarCita(shop, input)).toMatchObject({ ok: true });
+    expect(await cancelarCita(shop, input)).toMatchObject({ code: "ALREADY_CANCELLED" });
+    await deliveries(["appointment.client_cancelled", null, [owner, create, cancel, barber]]);
+    const { notifications } = await barber.inbox();
+    expect(notifications).toMatchObject([{ kind: "appointment.client_cancelled", appointmentId: a.id, barberId: "andres" }]);
+    expect(notifications[0]!.text).toContain(`${name} canceló su cita del `);
+    expect(notifications[0]!.text).toContain(`, con ${a.barberName}.`);
+    expect(notifications[0]!.text).not.toMatch(/3001112222|Cliente WhatsApp/);
+    await checkOtherShop();
+  },
+);
+
+test("cancelar una cita cobrada o inexistente no deja avisos", async () => {
+  const a = await appointment("Pedro", "andres", new Date(Date.now() - 86400000));
+  await owner.browser.post(base + "/appointments/" + a.id + "/charge").send({}).expect(201);
+  expect(await cancelarCita(shop, { appointmentId: a.id })).toMatchObject({ code: "ALREADY_CHARGED" });
+  expect(await cancelarCita(shop, { appointmentId: "A99999" })).toMatchObject({ code: "NOT_FOUND" });
+  await deliveries();
+});
+
+test.each(["Luis", "Laura"])("si %s cancela desde el panel solo recibe el aviso el barbero asignado", async (name) => {
+  const staff = await account("staff", "Laura", ["appointments.cancel"]);
+  const actor = name === "Luis" ? owner : staff;
+  await account("barber", "Carlos", [], "carlos");
+  const a = await appointment("Pedro", "andres", new Date(slot.start));
+  await actor.browser.post(base + "/appointments/" + a.id + "/cancel").expect(200);
+  await deliveries(["appointment.cancelled", actor, [barber]]);
+  const { notifications } = await barber.inbox();
+  expect(notifications).toMatchObject([{ kind: "appointment.cancelled", appointmentId: a.id, barberId: "andres",
+    appointmentDate: "2038-01-05" }]);
+  expect(notifications[0]!.text.replace(/\s/g, " ")).toBe(`${name} canceló la cita de Pedro · Corte · 5 ene, 10:00 a. m.`);
+  await pool.query("UPDATE shop_members SET barber_id='luis' WHERE shop_id=$1 AND owner_id=$2", [shop, barber.id]);
+  expect((await barber.inbox()).notifications).toEqual([]);
+  await checkOtherShop();
+});
+
+test("el panel cancela sin guardar avisos para un barbero sin cuenta", async () => {
+  const a = await appointment("Pedro", "carlos");
+  const result = await owner.browser.post(base + "/appointments/" + a.id + "/cancel").expect(200);
+  expect(result.body.status).toBe("cancelled");
+  await deliveries();
+});
+
 test("la reserva web solo avisa al barbero asignado, sin celular ni precio y con aislamiento por barbería", async () => {
   const carlos = await account("barber", "Carlos", [], "carlos");
   const { token } = await crearSesion(shop, contact);
@@ -170,11 +227,7 @@ test("la reserva web solo avisa al barbero asignado, sin celular ni precio y con
     text: expect.stringMatching(/^Nueva cita: Laura · Corte · 5 ene, 10:00 a\.\s*m\.$/) }] });
   expect(JSON.stringify(inbox)).not.toContain(contact.clientPhone);
   for (const person of [owner, ana, other, carlos]) expect((await person.inbox()).notifications).toEqual([]);
-  const { rows } = await pool.query("INSERT INTO shops (slug,name) VALUES ('norte','Norte') RETURNING id");
-  await withShop(rows[0].id, async (db) => {
-    expect((await db.query("SELECT id FROM notifications")).rows).toEqual([]);
-    expect((await db.query("SELECT notification_id FROM notification_recipients")).rows).toEqual([]);
-  });
+  await checkOtherShop();
 });
 
 test.each([
