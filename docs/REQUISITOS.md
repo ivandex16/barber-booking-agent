@@ -125,8 +125,16 @@ Cada barbería se organiza distinto: hay dueños que atienden la caja y otros qu
 - **Servicios propios:** sigue existiendo «Crear servicio» para lo que no esté en el catálogo, con nombre, descripción, duración, precio e imagen opcional. Sin imagen, se muestra una imagen neutra en vez de un hueco.
 - Hecho cuando: una barbería nueva agrega «Corte y barba» del catálogo con un toque y en la web de reservas aparece con su foto; y puede crear «Limpieza facial» aunque no esté en la lista.
 - **Decidido (2 ene 2027):** el catálogo es una lista fija en el código para empezar; al agregar un servicio del catálogo se copia y queda libre para editarlo (nombre, descripción, duración, precio e imagen); los nombres son neutros, sin «para caballero» ni «para dama», y cada barbería los ajusta si quiere.
-- **Lista inicial (13):** Corte, Barba, Corte y barba, Corte infantil, Cejas, Diseño o líneas, Afeitado clásico con toalla, Tinte o mechas, Limpieza facial, Alisado o keratina, Manicure, Manicure con esmalte y Pedicure. Las imágenes de uñas muestran manos y pies de personas diferentes.
+- **Lista inicial (15):** Corte, Barba, Corte y barba, Corte y diseño, Corte, barba y diseño, Corte infantil, Cejas, Diseño o líneas, Afeitado clásico con toalla, Tinte o mechas, Limpieza facial, Alisado o keratina, Manicure, Manicure con esmalte y Pedicure. Las imágenes de uñas muestran manos y pies de personas diferentes.
 - **Prueba de imágenes:** Codex ya generó imágenes de referencia realistas para la página del producto (estudio crema, sin texto ni logos); su herramienta de imágenes sirve para este catálogo.
+- Anotado el 2 ene 2027, a pedido del dueño del proyecto.
+
+### R10. Agregar extras a una cita
+- Problema: cada cita tiene un solo servicio. Quien quiere corte y diseño, o corte, barba y cejas, solo puede reservarlo si la barbería creó ese combo. Con muchos servicios hay demasiadas mezclas para crearlas todas a mano. Mientras tanto, el catálogo de R9 trae los combos más pedidos (Corte y barba, Corte y diseño, Corte, barba y diseño).
+- El cliente elige el servicio principal y después puede agregar extras («¿Algo más?»), por ejemplo diseño, cejas o barba. La cita suma duración y precio, y los horarios libres se calculan con el tiempo total. La barbería decide qué servicios se ofrecen como extra.
+- Toca: cómo se guarda la cita (necesita migración), la web de reservas, el flujo de WhatsApp, la agenda y el detalle de la cita en el panel, el cobro, las promociones (a qué servicio aplica un descuento) y los avisos.
+- Hecho cuando: un cliente reserva «Corte + Diseño + Cejas» en una sola cita por la web y por WhatsApp; el barbero la ve como una cita con la duración total, y el cobro muestra cada servicio con su precio.
+- Por decidir: qué pasa si un barbero hace el servicio principal pero no un extra; cómo conviven los extras con los combos que ya existen; si los extras cuentan para la tarjeta de sellos.
 - Anotado el 2 ene 2027, a pedido del dueño del proyecto.
 
 ## Antes de construir
