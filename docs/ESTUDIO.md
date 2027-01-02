@@ -1974,3 +1974,17 @@ La solución fue pensar en cuándo se van a mirar los datos: se agregó una rese
 Revisarlo también sirvió para entender una diferencia real: «citas próximas» cuenta desde este momento, y «Faltó hoy» muestra todo el día. Son preguntas distintas («¿qué viene?» y «¿a quién le afectó hoy?»), y por eso no tienen que dar el mismo número.
 
 La idea para recordar: los datos de prueba también envejecen con el reloj; arma los que dependen de la hora para que tengan sentido en la mañana, en la tarde y en la noche.
+
+## 107. Avisar dentro de la misma transacción
+
+Hecha por Codex y revisada por Claude.
+
+Cuando alguien reserva (por la web, WhatsApp o el panel), el barbero de esa cita recibe en la campana «Nueva cita: cliente · servicio · día y hora». Tocarlo abre Mis citas en ese día.
+
+Lo importante es *cuándo* se guarda el aviso: en la misma transacción que la cita. Si la reserva falla o se deshace (por ejemplo, otro cliente ganó esa hora un instante antes), el aviso también desaparece. Así nunca hay un aviso de una cita que no existe, ni una cita sin aviso.
+
+Hay un detalle: la lista de a quién avisar se lee *antes* de abrir la transacción. Así la transacción dura lo menos posible y no bloquea a otras reservas mientras se consultan cuentas.
+
+También se cuida lo que dice el aviso: nada de celular ni precio, y si el nombre es uno genérico («Cliente WhatsApp»), se muestra «Un cliente» para no presentar un nombre inventado como real.
+
+La idea para recordar: si un efecto (un aviso, un registro) debe existir solo cuando la acción principal salió bien, guárdalo en la misma transacción.

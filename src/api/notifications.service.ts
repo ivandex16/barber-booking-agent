@@ -42,6 +42,14 @@ export async function prepareClientChange(shopId: string) {
   };
 }
 
+export async function prepareBooked(shopId: string, barberId: string) {
+  const { rows } = await pool.query<{ id: string }>(
+    "SELECT owner_id AS id FROM shop_members WHERE shop_id = $1 AND role = 'barber' AND barber_id = $2",
+    [shopId, barberId],
+  );
+  return { actor: null, ids: rows.map((m) => m.id) };
+}
+
 export async function prepareLowRating(shopId: string): Promise<Audience> {
   const { rows } = await pool.query<Member>(
     "SELECT owner_id AS id, role, permissions FROM shop_members WHERE shop_id = $1", [shopId],
@@ -52,6 +60,7 @@ export async function prepareLowRating(shopId: string): Promise<Audience> {
 }
 
 type Event =
+  | { kind: "appointment.booked"; appointmentId: string; barberId: string; clientName: string | null; service: string; start: Date }
   | { kind: "rating.low"; appointmentId: string; barberId: string; barberName: string; clientName: string; service: string; stars: number }
   | ({ appointmentId: string; barberId: string; barberName: string; clientName: string | null; start: Date } &
      ({ kind: "appointment.client_cancelled" } | { kind: "appointment.client_moved"; newStart: Date }))
@@ -71,6 +80,8 @@ const when = (date: Date) => `${day.format(date).replace(" de ", " ")}, ${hour.f
 
 function message(e: Event, name: string): string {
   switch (e.kind) {
+    case "appointment.booked":
+      return `Nueva cita: ${e.clientName || "Un cliente"} · ${e.service} · ${when(e.start)}`;
     case "rating.low":
       return `${e.clientName || "Un cliente"} calificó con ${e.stars} ${e.stars === 1 ? "estrella" : "estrellas"} su ${e.service.toLowerCase()} con ${e.barberName}.`;
     case "appointment.client_cancelled":
@@ -114,7 +125,7 @@ const inbox = `FROM notification_recipients r JOIN notifications n
 // Una cuenta puede volver a la barbería con otro rol o vinculada a otra ficha.
 const addressed = (ratings: boolean) => `r.shop_id = $1 AND r.owner_id = $2
   AND (${ratings} OR n.kind <> 'rating.low')
-  AND ($3::text IS NULL OR (n.barber_id = $3 AND n.kind IN ('appointment.client_cancelled', 'appointment.client_moved')))`;
+  AND ($3::text IS NULL OR (n.barber_id = $3 AND n.kind IN ('appointment.client_cancelled', 'appointment.client_moved', 'appointment.booked')))`;
 const recipient = (ratings: boolean) => `WHERE ${addressed(ratings)} AND n.created_at >= now() - interval '30 days'`;
 
 export function listNotifications(shopId: string, ownerId: string, barberId?: string, ratings = false): Promise<NotificationsResponse> {

@@ -23,6 +23,7 @@ export function idsToMarkOnClose(snapshot: NoticeSnapshot, notices: Notice[]) {
 type Shop = Pick<OwnerResponse["shops"][number], "slug" | "role" | "promotionsEnabled">;
 
 const titles: Record<Notice["kind"], string> = {
+  "appointment.booked": "Cita nueva",
   "rating.low": "Calificación baja",
   "appointment.client_cancelled": "Cita cancelada",
   "appointment.client_moved": "Cita cambiada",
@@ -83,10 +84,11 @@ export async function ratingTarget(
 export function noticeTarget(notice: Partial<Pick<Notice, "kind" | "appointmentId" | "appointmentDate" | "promotionId" | "barberId">>, shop: Shop, now?: Date) {
   const params = { slug: shop.slug };
   if (shop.role === "barber") {
-    if (notice.kind !== "appointment.client_cancelled" && notice.kind !== "appointment.client_moved") return;
+    if (notice.kind !== "appointment.booked" && notice.kind !== "appointment.client_cancelled" && notice.kind !== "appointment.client_moved") return;
     const dia = barberDay(notice.appointmentDate, todayInBogota(now));
     return { to: "/panel/$slug/mis-citas", params, search: { dia } } as const;
   }
+  if (notice.kind === "appointment.booked") return;
   if (notice.kind === "rating.low") return { to: "/panel/$slug/inicio", params } as const;
   if (notice.appointmentId) {
     const search = notice.appointmentDate ? { dia: notice.appointmentDate, cita: notice.appointmentId } : {};

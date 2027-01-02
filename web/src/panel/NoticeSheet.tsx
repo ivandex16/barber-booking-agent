@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast, type ToastInput } from "../toast";
-import { BadgePercent, Bell, BellOff, CalendarOff, ChevronDown, Percent, ReceiptText, Star, UserRoundX } from "lucide-react";
+import { BadgePercent, Bell, BellOff, CalendarOff, CalendarPlus, ChevronDown, Percent, ReceiptText, Star, UserRoundX } from "lucide-react";
 import { panelApi } from "../api/panel";
 import type { useNotifications } from "./hooks";
 import {
@@ -13,6 +13,7 @@ import { Button, Empty, Sheet, Skeleton } from "./ui";
 import { useMinuteClock } from "./useMinuteClock";
 
 const icons = {
+  "appointment.booked": CalendarPlus,
   "rating.low": Star,
   "appointment.client_cancelled": CalendarOff, "appointment.client_moved": Bell,
   "promotion.activated": BadgePercent, "promotion.paused": BadgePercent,

@@ -30,7 +30,7 @@ test("la agenda abre la cita de ese día o muestra hoy si ya no existe", () => {
 test("los avisos del barbero abren Mis citas en el día indicado o en hoy fuera del rango", () => {
   const now = new Date("2027-01-02T02:00:00Z"); // En Bogotá aún es 1 de enero.
   const to = "/panel/$slug/mis-citas";
-  for (const kind of ["appointment.client_moved", "appointment.client_cancelled"] as const) {
+  for (const kind of ["appointment.booked", "appointment.client_moved", "appointment.client_cancelled"] as const) {
     const target = (appointmentDate?: string) => noticeTarget({ ...appointment, kind, appointmentDate }, { ...shop, role: "barber" }, now);
     for (const dia of ["2027-01-02", "2027-01-08"]) {
       expect(target(dia)).toEqual({ to, params, search: { dia } });

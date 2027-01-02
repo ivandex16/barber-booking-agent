@@ -3,6 +3,8 @@ import request from "supertest";
 import { createApp } from "../src/api/app";
 import { SESSION_COOKIE } from "../src/api/auth.routes";
 import { createSession } from "../src/api/auth.service";
+import { reservarCita } from "../src/api/booking.service";
+import { crearSesion, reservarConSesion } from "../src/api/sessions.service";
 import { NotificationsResponse, type NotificationKind } from "../src/api/contract";
 import { insertAppointment, pool, resetDb, withShop } from "../src/api/db";
 import { type Role } from "../src/api/permissions";
@@ -19,14 +21,14 @@ const form = { name: "Martes de barba", conditionKind: "always", weekdays: [2], 
 const discount = (value: number) => ({ manualDiscount: { kind: "percent", value, reason: "Cliente frecuente" } });
 let shop: string;
 
-async function account(role: Role, name: string, permissions: string[] = []) {
+async function account(role: Role, name: string, permissions: string[] = [], barberId = "andres") {
   const id = randomUUID();
   await pool.query("INSERT INTO owners (id, name, email, password_hash) VALUES ($1,$2,$3,'scrypt$prueba')",
     [id, name, id + "@example.invalid"]);
   await pool.query(
     `INSERT INTO shop_members (shop_id, owner_id, role, permissions, barber_id, discount_cap_pct)
      VALUES ($1,$2,$3,$4,$5,$6)`,
-    [shop, id, role, permissions, role === "barber" ? "andres" : null, role === "staff" ? 20 : null],
+    [shop, id, role, permissions, role === "barber" ? barberId : null, role === "staff" ? 20 : null],
   );
   const { token } = await createSession(id, undefined);
   const browser = request.agent(app);
@@ -152,6 +154,73 @@ test("la fecha de la cita es la de Bogotá y se omite si la cita ya no existe", 
   expect(notifications).toHaveLength(2);
   expect(notifications.find((n) => n.appointmentId === a.id)?.appointmentDate).toBe("2026-12-29");
   expect(notifications.find((n) => n.appointmentId === "A99999")).not.toHaveProperty("appointmentDate");
+});
+
+const slot = { barberId: "andres", serviceId: "corte", start: "2038-01-05T10:00:00-05:00" };
+const contact = { clientName: "Laura", clientPhone: "3001112222" };
+
+test("la reserva web solo avisa al barbero asignado, sin celular ni precio y con aislamiento por barbería", async () => {
+  const carlos = await account("barber", "Carlos", [], "carlos");
+  const { token } = await crearSesion(shop, contact);
+  const result = await reservarConSesion(token, slot);
+  if (!result.ok) throw new Error(result.code);
+  const inbox = await barber.inbox();
+  expect(inbox).toMatchObject({ unread: 1, notifications: [{ kind: "appointment.booked", barberId: "andres",
+    appointmentId: result.data.id, appointmentDate: "2038-01-05",
+    text: expect.stringMatching(/^Nueva cita: Laura · Corte · 5 ene, 10:00 a\.\s*m\.$/) }] });
+  expect(JSON.stringify(inbox)).not.toContain(contact.clientPhone);
+  for (const person of [owner, ana, other, carlos]) expect((await person.inbox()).notifications).toEqual([]);
+  const { rows } = await pool.query("INSERT INTO shops (slug,name) VALUES ('norte','Norte') RETURNING id");
+  await withShop(rows[0].id, async (db) => {
+    expect((await db.query("SELECT id FROM notifications")).rows).toEqual([]);
+    expect((await db.query("SELECT notification_id FROM notification_recipients")).rows).toEqual([]);
+  });
+});
+
+test.each([
+  [contact, "Laura"],
+  [{ walkIn: true, clientName: "Pedro" }, "Pedro"],
+  [{ walkIn: true }, "Un cliente"],
+] as const)("el panel avisa al barbero con el nombre disponible (%#)", async (body, name) => {
+  const response = await owner.browser.post(base + "/appointments").send({ ...slot, ...body }).expect(201);
+  const { notifications } = await barber.inbox();
+  expect(notifications).toMatchObject([{ kind: "appointment.booked", appointmentId: response.body.id }]);
+  expect(notifications[0]!.text).toContain(`Nueva cita: ${name} · Corte ·`);
+  expect(notifications[0]!.text).not.toContain(contact.clientPhone);
+});
+
+test("una sesión sin nombre de perfil no presenta el nombre genérico de WhatsApp como real", async () => {
+  const { token } = await crearSesion(shop, { clientPhone: contact.clientPhone });
+  expect((await reservarConSesion(token, slot)).ok).toBe(true);
+  expect((await barber.inbox()).notifications[0]?.text).toContain("Nueva cita: Un cliente · Corte ·");
+});
+
+test("sin cuenta del barbero se reserva sin insertar avisos", async () => {
+  expect((await reservarCita(shop, { ...slot, ...contact, barberId: "carlos" })).ok).toBe(true);
+  await deliveries();
+});
+
+test("dos reservas del agente para la misma hora dejan un solo aviso y los rechazos no agregan otro", async () => {
+  const book = (clientName: string) => reservarCita(shop, { ...slot, ...contact, clientName });
+  const results = await Promise.all([book("Laura"), book("Pedro")]);
+  const winner = results.find((r) => r.ok);
+  if (!winner) throw new Error("Falta la reserva");
+  expect(results.filter((r) => !r.ok)).toMatchObject([{ code: "CONFLICT" }]);
+  expect(await book("Ana")).toMatchObject({ code: "CONFLICT" });
+  expect(await reservarCita(shop, { ...slot, ...contact }, new Date(slot.start))).toMatchObject({ code: "IN_PAST" });
+  expect((await barber.inbox()).notifications).toMatchObject([{ kind: "appointment.booked", appointmentId: winner.data.id,
+    text: expect.stringContaining(winner.data.clientName) }]);
+});
+
+test("al revertir la transacción externa desaparecen tanto la reserva como el aviso", async () => {
+  await expect(withShop(shop, async (tx) => {
+    const result = await reservarCita(shop, { ...slot, ...contact }, new Date(), tx);
+    if (!result.ok) throw new Error(result.code);
+    expect((await tx.query("SELECT appointment_id FROM notifications")).rows).toEqual([{ appointment_id: result.data.id }]);
+    throw new Error("Fallo posterior");
+  })).rejects.toThrow("Fallo posterior");
+  await deliveries();
+  expect((await pool.query("SELECT id FROM appointments WHERE shop_id = $1", [shop])).rows).toEqual([]);
 });
 
 test("el barbero solo ve y marca los avisos de su cuenta y ficha actuales", async () => {

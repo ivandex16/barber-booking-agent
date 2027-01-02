@@ -246,3 +246,5 @@ Bandeja de avisos del barbero (D1) · 1 ene 2027. Cuando un cliente cancela o ca
 D2 (Agenda) · 1 ene 2027. Las citas cortas de la vista Día se pueden tocar en el celular: el área de toque llega a 24 px usando solo espacio libre, sin cambiar el dibujo ni tapar a la vecina. Sin migraciones. Hecha por Codex y revisada por Claude.
 
 A4 (simulaciones) · 1 ene 2027. Los datos de prueba tienen una reserva por delante para cada barbero a cualquier hora, así la ficha ya no dice «0 citas próximas» de noche. La app no cambia. Hecha por Codex y revisada por Claude.
+
+Aviso de cita nueva · 1 ene 2027. El barbero recibe en la campana cada reserva nueva de su silla (web, WhatsApp o panel), sin celular ni precio, y al tocarla abre Mis citas en ese día. Migración 34. Hecha por Codex y revisada por Claude.
