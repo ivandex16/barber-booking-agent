@@ -124,7 +124,9 @@ Cada barbería se organiza distinto: hay dueños que atienden la caja y otros qu
 - **Imágenes por defecto:** corte, barba y corte y barba usan las imágenes que hoy tienen los servicios de la demo. Las de los demás servicios del catálogo las crea Codex con su herramienta de imágenes, en el mismo estilo de las actuales: foto realista de primer plano en barbería, fondo oscuro con luz cálida, sin rostros completos reconocibles, sin texto ni marcas, 1200×600 en WebP (unos 80 kB), guardadas en `web/public/img/services/`. Se revisan las capturas antes de aceptarlas. El dueño puede cambiar la imagen subiendo la suya, como hoy.
 - **Servicios propios:** sigue existiendo «Crear servicio» para lo que no esté en el catálogo, con nombre, descripción, duración, precio e imagen opcional. Sin imagen, se muestra una imagen neutra en vez de un hueco.
 - Hecho cuando: una barbería nueva agrega «Corte y barba» del catálogo con un toque y en la web de reservas aparece con su foto; y puede crear «Limpieza facial» aunque no esté en la lista.
-- Por decidir en el plan: si el catálogo es una lista fija en el código o una tabla; si un servicio del catálogo queda ligado a él (para actualizar su imagen después) o se copia y queda libre; la lista final de servicios del catálogo (una imagen por cada uno).
+- **Decidido (2 ene 2027):** el catálogo es una lista fija en el código para empezar; al agregar un servicio del catálogo se copia y queda libre para editarlo (nombre, descripción, duración, precio e imagen); los nombres son neutros, sin «para caballero» ni «para dama», y cada barbería los ajusta si quiere.
+- **Lista inicial (13):** Corte, Barba, Corte y barba, Corte infantil, Cejas, Diseño o líneas, Afeitado clásico con toalla, Tinte o mechas, Limpieza facial, Alisado o keratina, Manicure, Manicure con esmalte y Pedicure. Las imágenes de uñas muestran manos y pies de personas diferentes.
+- **Prueba de imágenes:** Codex ya generó imágenes de referencia realistas para la página del producto (estudio crema, sin texto ni logos); su herramienta de imágenes sirve para este catálogo.
 - Anotado el 2 ene 2027, a pedido del dueño del proyecto.
 
 ## Antes de construir
