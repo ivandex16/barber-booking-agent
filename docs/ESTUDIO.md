@@ -2012,3 +2012,15 @@ Hay un detalle de orden: la regla vieja de la base no aceptaba «vino», así qu
 En la pantalla, las animaciones solo usan movimiento, opacidad y recortes, que el navegador dibuja sin recalcular la página; y si el celular pide menos movimiento, la foto solo aparece y desaparece. Con muchos barberos, la fila se desliza de lado en vez de apretar todo, y el elegido queda siempre a la vista.
 
 La idea para recordar: cuando cambias algo que ya usan otros, el valor por defecto debe ser lo que ya tenían; lo nuevo se elige, no se impone.
+
+## 110. Dejar que el cliente elija, pero que el servidor decida
+
+Hecha por Codex y revisada por Claude.
+
+Cuando una barbería elige «Cejas» del catálogo, el servicio nuevo necesita la foto de cejas. La forma fácil sería que el navegador mandara la dirección de la foto. El problema es que cualquiera podría mandar otra dirección, por ejemplo una imagen de otro sitio, y quedaría guardada y se vería en la web de reservas.
+
+Por eso el navegador solo manda una clave corta («cejas») y el servidor la revisa contra una lista cerrada. Si la clave existe, el servidor arma la dirección de la foto; si no existe, responde con un error. El navegador nunca decide qué imagen se guarda.
+
+Lo demás sí queda libre: el catálogo solo llena el formulario con nombre, descripción y duración, y la barbería puede cambiarlos antes de guardar. El servicio es una copia, así que cambiar el catálogo más adelante no toca los servicios que ya existen.
+
+La idea para recordar: deja que el usuario elija entre opciones, pero que lo que se guarda lo arme el servidor a partir de esa elección.

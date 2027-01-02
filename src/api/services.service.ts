@@ -10,7 +10,7 @@
 //     no incluye otro combo. Solo se usa para avisar en el panel; no cambia las reglas de reserva.
 
 import { slugify } from "./auth.service";
-import type { NewServiceBody, PanelService, UpdateServiceBody } from "./contract";
+import { catalogImageUrl, type NewServiceBody, type PanelService, type UpdateServiceBody } from "./contract";
 import {
   barberIds,
   insertService,
@@ -88,6 +88,7 @@ export async function crearServicio(shopId: string, input: NewServiceBody, now: 
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   await insertService(shopId, {
     id,
+    imageUrl: input.catalogKey ? catalogImageUrl(input.catalogKey) : null,
     name: input.name,
     description: input.description || null,
     durationMin: input.durationMin,

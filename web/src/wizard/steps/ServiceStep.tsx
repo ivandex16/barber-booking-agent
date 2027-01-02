@@ -1,6 +1,7 @@
 // Paso 2: elige tu servicio. Lista con precio y duración; el elegido se resalta y se expande con su foto.
 // El botón muestra el total ("Continuar · $25.000") y está deshabilitado hasta elegir.
 
+import { Scissors } from "lucide-react";
 import { useState } from "react";
 import type { CatalogBarber, CatalogService } from "@contract";
 import { ChosenCard } from "../../components/ChosenCard";
@@ -72,9 +73,11 @@ function ServiceRow({ service, selected, onSelect }: { service: CatalogService; 
       {/* Se expande solo el elegido. grid-rows 0fr → 1fr anima la altura sin medirla con JS. */}
       <span className={`col-span-3 grid transition-[grid-template-rows] duration-300 ${selected ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <span className="overflow-hidden">
-          <span className="mt-3 block h-24 overflow-hidden rounded-[var(--radius-sm)] bg-[linear-gradient(135deg,var(--surface-raised),color-mix(in_srgb,var(--accent)_25%,var(--surface)))]">
-            {service.imageUrl && !imageFailed && (
+          <span className="mt-3 flex h-24 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] bg-surface text-muted">
+            {service.imageUrl && !imageFailed ? (
               <img src={service.imageUrl} alt="" className="size-full object-cover" onError={() => setImageFailed(true)} loading="lazy" />
+            ) : (
+              <Scissors aria-hidden="true" className="size-8" />
             )}
           </span>
         </span>

@@ -584,6 +584,29 @@ export const PanelService = z.object({
 });
 export type PanelService = z.infer<typeof PanelService>;
 
+export const SERVICE_CATALOG = [
+  { key: "corte", name: "Corte", description: "Corte a máquina o tijera y peinado.", durationMin: 30 },
+  { key: "barba", name: "Barba", description: "Recorte y perfilado de la barba.", durationMin: 20 },
+  { key: "corte-barba", name: "Corte y barba", description: "Corte de pelo y arreglo de barba.", durationMin: 50 },
+  { key: "corte-infantil", name: "Corte infantil", description: "Corte y peinado para niños y niñas.", durationMin: 30 },
+  { key: "cejas", name: "Cejas", description: "Recorte y definición de las cejas.", durationMin: 10 },
+  { key: "diseno", name: "Diseño o líneas", description: "Líneas o figuras a máquina sobre el corte.", durationMin: 15 },
+  { key: "afeitado", name: "Afeitado clásico con toalla", description: "Toalla caliente y afeitado con navaja.", durationMin: 30 },
+  { key: "tinte", name: "Tinte o mechas", description: "Color en todo el cabello o en mechones.", durationMin: 60 },
+  { key: "limpieza-facial", name: "Limpieza facial", description: "Limpieza, exfoliación e hidratación del rostro.", durationMin: 40 },
+  { key: "keratina", name: "Alisado o keratina", description: "Tratamiento para alisar el cabello y reducir el frizz.", durationMin: 90 },
+  { key: "manicure", name: "Manicure", description: "Cuidado de uñas y cutículas con acabado natural.", durationMin: 30 },
+  { key: "manicure-esmalte", name: "Manicure con esmalte", description: "Cuidado de uñas y cutículas con esmalte de color.", durationMin: 45 },
+  { key: "pedicure", name: "Pedicure", description: "Corte y limado de uñas y cuidado de los pies.", durationMin: 45 },
+] as const;
+
+export const ServiceCatalogKey = z.enum(SERVICE_CATALOG.map((s) => s.key));
+export type ServiceCatalogKey = z.infer<typeof ServiceCatalogKey>;
+
+export function catalogImageUrl(key: ServiceCatalogKey): string {
+  return `/img/services/${key}.webp`;
+}
+
 const ServiceFields = {
   name: z.string().trim().min(2, "El nombre debe tener al menos 2 letras.").max(60),
   description: z.string().trim().max(200, "La descripción tiene máximo 200 caracteres."),
@@ -595,6 +618,7 @@ const ServiceFields = {
 
 /** POST …/services: el id sale del nombre (corte, corte-2...). Sin barberIds, lo hacen todos los activos. */
 export const NewServiceBody = z.object({
+  catalogKey: ServiceCatalogKey.optional(),
   name: ServiceFields.name,
   description: ServiceFields.description.optional(),
   durationMin: ServiceFields.durationMin,
@@ -678,7 +702,7 @@ export const SetupBody = z
       .min(1, "Agrega al menos un barbero.")
       .max(15, "Máximo 15 barberos (luego puedes agregar más desde el panel)."),
     services: z
-      .array(z.object({ name: ServiceFields.name, durationMin: ServiceFields.durationMin, priceCOP: ServiceFields.priceCOP }))
+      .array(NewServiceBody.pick({ catalogKey: true, name: true, durationMin: true, priceCOP: true }))
       .min(1, "Elige al menos un servicio.")
       .max(20),
     hours: z.object({

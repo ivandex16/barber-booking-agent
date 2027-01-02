@@ -252,3 +252,5 @@ Aviso de cita nueva · 1 ene 2027. El barbero recibe en la campana cada reserva 
 Aviso de cancelación · 1 ene 2027. El barbero se entera cuando se cancela una cita suya: si la cancela el cliente por WhatsApp, con el mismo aviso que el enlace web; si la cancela el dueño o la caja desde el panel, con un aviso que dice quién lo hizo. Migración 35. Hecha por Codex y revisada por Claude.
 
 Marcos y temas · 2 ene 2027. La web de reservas estrena el tema Vino (deja el color del video de referencia), cuatro temas nuevos y siete marcos animados para la foto del barbero, que se eligen en Ajustes. Miniaturas con nombre en lugar de números y fila deslizable con muchos barberos. Migración 36. Hecha por Codex y revisada por Claude.
+
+Catálogo de servicios (R9) · 2 ene 2027. Catálogo fijo de 13 servicios con foto, descripción y duración, en la bienvenida y en «Nuevo servicio» («Del catálogo» o «Crear uno propio»). Diez fotos nuevas en el mismo estilo; sin foto se ven unas tijeras. Sin migración. Hecha por Codex y revisada por Claude.

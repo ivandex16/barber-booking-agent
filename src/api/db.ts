@@ -605,16 +605,17 @@ export async function listServicesForPanel(shopId: string): Promise<ServiceRow[]
 
 export async function insertService(
   shopId: string,
-  input: { id: string; name: string; description: string | null; durationMin: number; priceCOP: number },
+  input: { id: string; name: string; description: string | null; imageUrl: string | null; durationMin: number; priceCOP: number },
 ): Promise<void> {
   await withShop(shopId, (db) =>
-    db.query(`INSERT INTO services (shop_id, id, name, description, duration_min, price_cop) VALUES ($1, $2, $3, $4, $5, $6)`, [
+    db.query(`INSERT INTO services (shop_id, id, name, description, duration_min, price_cop, image_url) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [
       shopId,
       input.id,
       input.name,
       input.description,
       input.durationMin,
       input.priceCOP,
+      input.imageUrl,
     ]),
   );
 }

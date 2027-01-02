@@ -56,7 +56,7 @@ export function ServicesPage() {
                     {s.imageUrl ? (
                       <img src={s.imageUrl} alt="" className="size-11 shrink-0 rounded-[var(--radius-md)] border border-border object-cover" />
                     ) : (
-                      <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-accent-container text-on-accent-container">
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-border bg-surface text-muted">
                         <Scissors className="size-5" aria-hidden="true" />
                       </span>
                     )}

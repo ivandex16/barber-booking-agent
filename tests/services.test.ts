@@ -113,11 +113,21 @@ describe("API de servicios del panel", () => {
     const ana = await miembro("ana@filo.com", SHOP);
     const res = await ana.post(S).send({ name: "Corte niño", description: "Hasta 12 años", durationMin: 25, priceCOP: 20000 });
     expect(res.status).toBe(201);
-    expect(PanelService.parse(res.body)).toMatchObject({ id: "corte-nino", active: true, barberIds: ["andres", "carlos", "luis"] });
+    expect(PanelService.parse(res.body)).toMatchObject({ id: "corte-nino", imageUrl: null, active: true, barberIds: ["andres", "carlos", "luis"] });
     expect((await ana.post(S).send({ name: "Corte", durationMin: 30, priceCOP: 1 })).body.id).toBe("corte-2");
     expect((await ana.post(S).send({ name: "Raro", durationMin: 7, priceCOP: 1 })).status).toBe(400);
     expect((await ana.post(S).send({ name: "Raro", durationMin: 30, priceCOP: -5 })).status).toBe(400);
     expect((await ana.post(S).send({ name: "Raro", durationMin: 30, priceCOP: 1, barberIds: ["pedro"] })).status).toBe(404); // barbero de otra barbería
+  });
+
+  test("el catálogo aporta la foto y permite personalizar los datos", async () => {
+    const ana = await miembro("ana@example.invalid", SHOP);
+    const data = { name: "Perfilado", description: "A tijera", durationMin: 15, priceCOP: 12000 };
+    expect((await ana.post(S).send({ ...data, catalogKey: "inventada" })).status).toBe(400);
+    const res = await ana.post(S).send({ ...data, catalogKey: "cejas", imageUrl: "/otra.webp" });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ ...data, imageUrl: "/img/services/cejas.webp" });
+    expect(res.body).not.toHaveProperty("catalogKey");
   });
 
   test("editar: precio, barberos y desactivar; las citas ya agendadas se conservan", async () => {
@@ -157,7 +167,7 @@ describe("API de servicios del panel", () => {
   test("un empleado ve los servicios pero no los cambia", async () => {
     const emp = await miembro("emp@filo.com", SHOP, "staff");
     expect((await emp.get(S)).status).toBe(200);
-    expect((await emp.post(S).send({ name: "X servicio", durationMin: 30, priceCOP: 1 })).status).toBe(403);
+    expect((await emp.post(S).send({ catalogKey: "cejas", name: "X servicio", durationMin: 30, priceCOP: 1 })).status).toBe(403);
     expect((await emp.patch(`${S}/corte`).send({ priceCOP: 1 })).status).toBe(403);
   });
 
