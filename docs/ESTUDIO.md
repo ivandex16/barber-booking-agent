@@ -1962,3 +1962,15 @@ La salida es separar dos cosas que solemos tratar como una: **lo que se ve** y *
 Ese margen no puede salir de la nada: solo usa espacio libre, hasta la mitad del hueco con la cita vecina, para que nunca haya dos zonas encimadas. Si dos citas cortas van pegadas, no hay espacio que repartir y se quedan como están.
 
 La idea para recordar: cuando una regla visual choca con una de uso, pregúntate si son de verdad la misma caja; muchas veces se pueden separar.
+
+## 106. Datos de prueba que no dependan de la hora
+
+Hecha por Codex y revisada por Claude.
+
+Las simulaciones del panel arman sus citas alrededor de «hoy» para que la Agenda siempre tenga algo que mostrar. Pero si todas las citas caen en la mañana, al abrir la simulación de noche la ficha del barbero dice «0 citas próximas», y parece un error de la app aunque no lo sea.
+
+La solución fue pensar en cuándo se van a mirar los datos: se agregó una reserva en el próximo día de trabajo de cada barbero. Así, a cualquier hora, hay al menos una cita por delante.
+
+Revisarlo también sirvió para entender una diferencia real: «citas próximas» cuenta desde este momento, y «Faltó hoy» muestra todo el día. Son preguntas distintas («¿qué viene?» y «¿a quién le afectó hoy?»), y por eso no tienen que dar el mismo número.
+
+La idea para recordar: los datos de prueba también envejecen con el reloj; arma los que dependen de la hora para que tengan sentido en la mañana, en la tarde y en la noche.
