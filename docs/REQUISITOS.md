@@ -118,6 +118,15 @@ Cada barbería se organiza distinto: hay dueños que atienden la caja y otros qu
 - Más adelante puede avisar otras cosas (citas nuevas, cancelaciones), pero empieza por las promociones.
 - Anotado el 29 dic 2026, a pedido del dueño del proyecto.
 
+### R9. Catálogo de servicios con imágenes por defecto
+- Problema: cada barbería nueva escribe sus servicios desde cero y quedan sin imagen, aunque la app ya tiene fotos buenas para los servicios de la demo (`web/public/img/services/`: corte, barba, corte y barba).
+- **Catálogo de servicios:** al configurar la barbería (y después en Servicios) el dueño elige de una lista de servicios comunes (corte, barba, corte y barba, cejas, diseño, tinte, etc.). Cada uno trae nombre, descripción corta, duración sugerida e imagen por defecto; el dueño solo ajusta precio y duración.
+- **Imágenes por defecto:** corte, barba y corte y barba usan las imágenes que hoy tienen los servicios de la demo. Las de los demás servicios del catálogo las crea Codex con su herramienta de imágenes, en el mismo estilo de las actuales: foto realista de primer plano en barbería, fondo oscuro con luz cálida, sin rostros completos reconocibles, sin texto ni marcas, 1200×600 en WebP (unos 80 kB), guardadas en `web/public/img/services/`. Se revisan las capturas antes de aceptarlas. El dueño puede cambiar la imagen subiendo la suya, como hoy.
+- **Servicios propios:** sigue existiendo «Crear servicio» para lo que no esté en el catálogo, con nombre, descripción, duración, precio e imagen opcional. Sin imagen, se muestra una imagen neutra en vez de un hueco.
+- Hecho cuando: una barbería nueva agrega «Corte y barba» del catálogo con un toque y en la web de reservas aparece con su foto; y puede crear «Limpieza facial» aunque no esté en la lista.
+- Por decidir en el plan: si el catálogo es una lista fija en el código o una tabla; si un servicio del catálogo queda ligado a él (para actualizar su imagen después) o se copia y queda libre; la lista final de servicios del catálogo (una imagen por cada uno).
+- Anotado el 2 ene 2027, a pedido del dueño del proyecto.
+
 ## Antes de construir
 - Guardar historial y cumpleaños son datos personales (Ley 1581): pedir autorización y actualizar la política de privacidad.
 - Enviar el enlace de calificación por WhatsApp fuera de las 24 horas necesita una plantilla aprobada por Meta.
