@@ -2000,3 +2000,13 @@ Ahora la cancelación por WhatsApp avisa igual que la del enlace («Laura cancel
 Las dos rutas pasan por la misma función de cancelar, y el aviso se guarda en la misma transacción. Así, una cancelación que falla (cita ya cobrada o ya cancelada) no deja un aviso suelto.
 
 La idea para recordar: cuando el mismo cambio puede venir de personas distintas, el aviso debe decir quién lo hizo; si no, informa mal aunque el dato sea correcto.
+
+## 109. Cuando el arreglo de npm es un retroceso
+
+Hecha y revisada por Claude.
+
+`npm audit fix --force` no siempre sube versiones: para los avisos de `glob` dentro de Jest proponía instalar Jest 30.2.0, más vieja que la 30.5.2 que ya usamos. Lo marca como «cambio que rompe» porque sale del rango instalado, pero en realidad es volver atrás.
+
+Por eso conviene simular primero (`npm audit fix --dry-run`) y mirar qué cambiaría. Aquí el arreglo sin forzar solo subió `js-yaml` (el aviso alto) y no tocó nada más.
+
+La idea para recordar: lee lo que `--force` va a instalar antes de aceptarlo; un aviso de desarrollo que no llega a producción puede esperar a que el proyecto original lo corrija.

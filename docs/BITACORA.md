@@ -2129,3 +2129,13 @@ Cuando el cliente cancela por WhatsApp, el agente o el MCP, reciben el mismo avi
 Con MSW y el tema Oro, a 360 y 1280 px, al tocar el aviso se abrió Mis citas del día correspondiente sin mostrar la cita cancelada. Capturas en `.playwright-mcp/aviso-cancelacion/`. La migración 35 se limita a las pruebas locales y queda pendiente en Neon.
 
 **Revisión de Claude · 1 ene 2027 (avisos de cancelación).** Aprobada sin correcciones. Sin hallazgos de seguridad: ningún aviso lleva celular ni precio; el de WhatsApp, agente y MCP usa la misma audiencia que el enlace web (dueño, equipo con permiso de citas y barbero de la cita), y el del panel (`appointment.cancelled`) llega solo a la cuenta del barbero asignado, con quien canceló como actor. El cierre del reporte de «no vino» sigue guardando el identificador de quien canceló (`action.actor?.id`). Revisó que la audiencia se lea antes de abrir la transacción, que el aviso se guarde junto con la cancelación y que una cancelación rechazada (ya cancelada, cobrada o inexistente) no deje avisos. En su propia base (`revision_cancelacion_test`) pasaron 897 pruebas en 65 suites; tipos, compilaciones, sin React en la raíz, CRLF (también `db/35`) y `git diff --check` limpios; archivo principal en 494,92 kB. Capturas en Oro: campana a 360 y 1280 px con «Cita cancelada» arriba, y Mis citas del 2 de enero sin la cita cancelada.
+
+## 2027-01-01 — Dependencias: js-yaml al día (rama `chore/deps-js-yaml`)
+
+Hecha y revisada por Claude, con permiso del dueño.
+
+**Hallazgo.** `npm audit` en la API: 19 avisos, 1 alto y 18 moderados, todos en herramientas de desarrollo. Con `--omit=dev` (lo que llega a producción): 0. La web: 0.
+
+**Arreglo.** `npm audit fix` sin `--force`: `js-yaml` 3.15.2 → 3.16.1 (lo trae Jest por `babel-plugin-istanbul`). Solo cambia `package-lock.json`. Pasaron 897 pruebas en 65 suites (`revision_deps_test`); tipos, compilación y `git diff --check` limpios.
+
+**Se dejan.** Las 18 moderadas son `glob` y `minimatch` dentro de Jest 30.5.2 (`@jest/reporters`, `jest-config`, `test-exclude`). El «arreglo» de `npm audit fix --force` instala Jest 30.2.0, una versión más vieja, así que no se aplica. Revisar cuando Jest publique una versión con `glob` corregido.

@@ -250,3 +250,5 @@ A4 (simulaciones) · 1 ene 2027. Los datos de prueba tienen una reserva por dela
 Aviso de cita nueva · 1 ene 2027. El barbero recibe en la campana cada reserva nueva de su silla (web, WhatsApp o panel), sin celular ni precio, y al tocarla abre Mis citas en ese día. Migración 34. Hecha por Codex y revisada por Claude.
 
 Aviso de cancelación · 1 ene 2027. El barbero se entera cuando se cancela una cita suya: si la cancela el cliente por WhatsApp, con el mismo aviso que el enlace web; si la cancela el dueño o la caja desde el panel, con un aviso que dice quién lo hizo. Migración 35. Hecha por Codex y revisada por Claude.
+
+Dependencias · 1 ene 2027. `js-yaml` al día (era el único aviso alto, solo en pruebas). Producción y web sin avisos. Quedan 18 moderados dentro de Jest que npm solo «arregla» bajando de versión; se revisan cuando Jest publique el suyo. Hecha y revisada por Claude.
