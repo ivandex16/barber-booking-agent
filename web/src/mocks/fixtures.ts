@@ -2,7 +2,7 @@
 // si alguien cambia el contrato y no estos datos, la web falla al arrancar con un error claro.
 
 import { ClientDetailResponse, CatalogResponse, PanelAppointment, SlotsResponse, type PublicShop } from "@contract";
-import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota } from "../dates";
+import { addDays, bogotaDateTime, nowMinutesInBogota, todayInBogota, weekdayOf } from "../dates";
 
 export const promotionSettings = { enabled: true };
 
@@ -112,6 +112,23 @@ export const catalog = CatalogResponse.parse({
     { id: "corte-barba", name: "Corte + barba", description: "Corte completo más arreglo de barba", imageUrl: "/img/services/corte-barba.webp", durationMin: 50, priceCOP: 35000 },
   ],
 });
+
+// Una reserva por barbero después de hoy, incluso si se abre la simulación al cierre.
+// Son horas que slotsFor ya muestra ocupadas.
+const nextCuts = [
+  { id: "A020", barberId: "andres", clientName: "Bruno", start: 570 },
+  { id: "A021", barberId: "carlos", clientName: "Diego", start: 780 },
+  { id: "A022", barberId: "luis", clientName: "Iván", start: 900 },
+];
+for (const { id, barberId, clientName, start } of nextCuts) {
+  const barber = catalog.barbers.find((b) => b.id === barberId)!;
+  const date = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1))
+    .find((day) => barber.workDays.includes(weekdayOf(day)))!;
+  mockAppointments.push(PanelAppointment.parse({
+    ...cut, id, barberId, barberName: barber.name, clientId: null, clientName, clientPhone: null,
+    status: "booked", start: bogotaDateTime(date, start), end: bogotaDateTime(date, start + 30), offered: null, charge: null,
+  }));
+}
 
 /**
  * Tokens especiales para probar cada estado sin API (los tokens reales tienen 43 caracteres):
