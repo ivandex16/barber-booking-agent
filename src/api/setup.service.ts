@@ -6,7 +6,7 @@
 
 import { slugify } from "./auth.service";
 import type { Result } from "./booking.service";
-import type { SetupBody } from "./contract";
+import { catalogImageUrl, SERVICE_CATALOG, type SetupBody } from "./contract";
 import { withShop } from "./db";
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -63,12 +63,14 @@ export async function completarAlta(shopId: string, body: SetupBody): Promise<Re
       }
     }
     for (const [i, s] of body.services.entries()) {
-      await db.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop) VALUES ($1, $2, $3, $4, $5)`, [
+      await db.query(`INSERT INTO services (shop_id, id, name, duration_min, price_cop, description, image_url) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [
         shopId,
         serviceIds[i],
         s.name.trim(),
         s.durationMin,
         s.priceCOP,
+        SERVICE_CATALOG.find((item) => item.key === s.catalogKey)?.description ?? null,
+        s.catalogKey ? catalogImageUrl(s.catalogKey) : null,
       ]);
     }
     // Todos los barberos hacen todos los servicios; se ajusta después desde el panel.

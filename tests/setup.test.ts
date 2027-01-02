@@ -63,6 +63,18 @@ test("el asistente crea todo de una: barberos con ids únicos, servicios para to
   expect(agenda.businessHours.days).toEqual([2, 3, 4, 5, 6]);
 });
 
+test("el alta valida el catálogo y copia la foto solo para servicios con clave", async () => {
+  const ana = await registro();
+  const setup = (catalogKey: string) => ana.post(`${S}/setup`).send({
+    ...cuerpo, services: [{ ...cuerpo.services[0], catalogKey }, cuerpo.services[1]],
+  });
+  expect((await setup("inventada")).status).toBe(400);
+  expect((await setup("corte")).status).toBe(200);
+  const services = PanelService.array().parse((await ana.get(`${S}/services`)).body);
+  expect(services.find((s) => s.id === "corte")).toMatchObject({ imageUrl: "/img/services/corte.webp", description: expect.any(String) });
+  expect(services.find((s) => s.id === "barba")?.imageUrl).toBeNull();
+});
+
 test("no se puede pasar dos veces por el asistente (409) ni con datos malos (400): nada queda a medias", async () => {
   const ana = await registro();
   const malo = { ...cuerpo, hours: { days: [2], start: "19:00", end: "09:00" } };

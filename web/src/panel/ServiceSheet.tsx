@@ -4,7 +4,8 @@
 // le quitas una parte pero sigue haciendo el combo.
 
 import { useState, type FormEvent } from "react";
-import { NewServiceBody, UpdateServiceBody, type PanelBarber, type PanelService } from "@contract";
+import { ChevronLeft, Images, Plus } from "lucide-react";
+import { catalogImageUrl, SERVICE_CATALOG, type ServiceCatalogKey, NewServiceBody, UpdateServiceBody, type PanelBarber, type PanelService } from "@contract";
 import { cop } from "../format";
 import { imagePath } from "../api/panel";
 import { useCreateService, useUpdateService } from "./hooks";
@@ -12,6 +13,10 @@ import { ImagePicker } from "./ImagePicker";
 import { Avatar, Button, controlClass, Field, FormError, Sheet, Toggle } from "./ui";
 
 const QUICK = [15, 20, 30, 45, 60, 90];
+
+function normalized(name: string) {
+  return name.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
 
 export function ServiceSheet({
   slug,
@@ -33,6 +38,8 @@ export function ServiceSheet({
   onClose: () => void;
 }) {
   const isNew = !service;
+  const [step, setStep] = useState<"choose" | "catalog" | "form">(isNew ? "choose" : "form");
+  const [catalogKey, setCatalogKey] = useState<ServiceCatalogKey>();
   const [name, setName] = useState(service?.name ?? "");
   const [description, setDescription] = useState(service?.description ?? "");
   const [durationMin, setDuration] = useState(String(service?.durationMin ?? 30));
@@ -69,7 +76,7 @@ export function ServiceSheet({
       includes,
     };
     if (isNew) {
-      const body = NewServiceBody.safeParse(fields);
+      const body = NewServiceBody.safeParse({ ...fields, catalogKey });
       if (!body.success) return setError(body.error.issues[0]?.message);
       setError(undefined);
       create.mutate(body.data, { onSuccess: onClose });
@@ -81,8 +88,50 @@ export function ServiceSheet({
     }
   };
 
+  if (step !== "form") {
+    const names = new Set(services.map((s) => normalized(s.name)));
+    const available = SERVICE_CATALOG.filter((s) => !names.has(normalized(s.name)));
+    return (
+      <Sheet title={step === "choose" ? "Nuevo servicio" : "Del catálogo"} onClose={onClose}>
+        {step === "choose" ? (
+          <div className="flex flex-col gap-3">
+            {available.length ? (
+              <Button onClick={() => setStep("catalog")}><Images className="size-5" aria-hidden="true" />Del catálogo</Button>
+            ) : (
+              <p className="text-sm text-muted">Ya tienes todos los servicios del catálogo.</p>
+            )}
+            <Button variant="ghost" onClick={() => setStep("form")}><Plus className="size-5" aria-hidden="true" />Crear uno propio</Button>
+          </div>
+        ) : (
+          <>
+            <Button variant="quiet" onClick={() => setStep("choose")}><ChevronLeft className="size-4" aria-hidden="true" />Atrás</Button>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              {available.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className="flex cursor-pointer flex-col overflow-hidden rounded-[var(--radius-md)] border border-border bg-surface-raised text-left hover:border-accent"
+                  onClick={() => {
+                    setCatalogKey(item.key);
+                    setName(item.name);
+                    setDescription(item.description);
+                    setDuration(String(item.durationMin));
+                    setStep("form");
+                  }}
+                >
+                  <img src={catalogImageUrl(item.key)} alt="" className="aspect-2/1 w-full object-cover" />
+                  <span className="p-2 text-sm font-medium">{item.name}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </Sheet>
+    );
+  }
+
   return (
-    <Sheet title={isNew ? "Nuevo servicio" : service.name} subtitle={!isNew && !service.active ? "Inactivo: no se ofrece" : undefined} onClose={onClose}>
+    <Sheet key="form" title={isNew ? "Nuevo servicio" : service.name} subtitle={!isNew && !service.active ? "Inactivo: no se ofrece" : undefined} onClose={onClose}>
       {service ? (
         <section className="mb-5 flex flex-col gap-2 border-b border-border pb-5">
           <span className="text-xs font-medium text-muted">Imagen (sale en la web de reservas)</span>
@@ -96,12 +145,14 @@ export function ServiceSheet({
             canEdit={canEditPhoto}
           />
         </section>
+      ) : catalogKey ? (
+        <img src={catalogImageUrl(catalogKey)} alt="" className="mb-4 aspect-2/1 w-full rounded-[var(--radius-md)] object-cover" />
       ) : (
         <p className="mb-4 text-xs text-muted">La imagen se la pones después de crearlo.</p>
       )}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <fieldset disabled={!canEdit} className="flex flex-col gap-4">
-          <Field label="Nombre" value={name} maxLength={60} placeholder="Ej. Corte + barba" onChange={(e) => setName(e.target.value)} autoFocus={isNew} />
+          <Field label="Nombre" value={name} maxLength={60} placeholder="Ej. Corte + barba" onChange={(e) => setName(e.target.value)} autoFocus={isNew && !catalogKey} />
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-muted">Descripción (opcional)</span>
             <textarea
@@ -118,6 +169,7 @@ export function ServiceSheet({
             <Field label="Duración (min)" type="number" inputMode="numeric" min={5} max={480} step={5} value={durationMin} onChange={(e) => setDuration(e.target.value)} />
             <Field
               label="Precio (COP)"
+              required={!!catalogKey}
               inputMode="numeric"
               value={price}
               placeholder="25000"

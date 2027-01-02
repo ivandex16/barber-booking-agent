@@ -3,7 +3,7 @@ import { currentAccount, mockOwner, mockShopAccess } from "./mfa";
 import { addDays, bogotaDateTime, todayInBogota } from "../dates";
 import { http, HttpResponse } from "msw";
 import {
-  MAX_PROMOTIONS, PanelBarber, PanelService, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
+  MAX_PROMOTIONS, PanelBarber, Promotion, PromotionBody, PromotionsEnabledBody, PromotionsResponse, PromotionStatusBody,
   PromotionResultsQuery, PromotionResultsResponse,
   AppointmentPromotions, type ClientDetailResponse, type PanelAppointment, promotionRewardSummary, promotionKind, promotionSummary,
 } from "@contract";
@@ -226,10 +226,6 @@ export const promotionHandlers = [
     return HttpResponse.json(AppointmentPromotions.parse(mockOffers(a)));
   }),
   // Catálogos que necesita la hoja de edición.
-  http.get(`${shop}/services`, () => HttpResponse.json(catalog.services.map((s) => PanelService.parse({
-    ...s, active: true, upcomingAppointments: 0, includes: s.id === "corte-barba" ? ["corte", "barba"] : [],
-    barberIds: catalog.barbers.filter((b) => b.serviceIds.includes(s.id)).map((b) => b.id),
-  })))),
   http.get(`${shop}/barbers`, ({ params }) => HttpResponse.json(mockBarbers(params.slug))),
   http.post(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, false)),
   http.delete(`${shop}/barbers/:id/day-off`, ({ params }) => dayOff(params.slug, params.id, true)),

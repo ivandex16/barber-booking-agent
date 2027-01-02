@@ -5,7 +5,7 @@
 import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { CalendarDays, Check, ChevronLeft, MessageCircle, Plus, Scissors, Store, Trash2, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { SetupBody, type ThemeId } from "@contract";
+import { catalogImageUrl, SERVICE_CATALOG, type ServiceCatalogKey, SetupBody, type ThemeId } from "@contract";
 import { cop } from "../format";
 import { errorText } from "./AuthPages";
 import { isUnauthenticated, useMe, useSetup, useSkipSetup } from "./hooks";
@@ -14,16 +14,9 @@ import { PanelLoading } from "./PanelLoading";
 import { Brand, Button, controlClass, Field, FormError } from "./ui";
 
 type Barber = { name: string; specialty: string };
-type Service = { on: boolean; name: string; durationMin: number; price: string };
+type Service = { catalogKey?: ServiceCatalogKey; on: boolean; name: string; durationMin: number; price: string };
 
-/** Los servicios más comunes, para no empezar de cero (se pueden editar o quitar). */
-const TEMPLATES: Service[] = [
-  { on: true, name: "Corte", durationMin: 30, price: "25000" },
-  { on: true, name: "Barba", durationMin: 20, price: "15000" },
-  { on: true, name: "Corte + barba", durationMin: 50, price: "35000" },
-  { on: false, name: "Cejas", durationMin: 10, price: "8000" },
-  { on: false, name: "Corte niño", durationMin: 30, price: "20000" },
-];
+const PRICES: Partial<Record<ServiceCatalogKey, string>> = { corte: "25000", barba: "15000", "corte-barba": "35000" };
 const DURATIONS = [10, 15, 20, 30, 40, 45, 50, 60, 75, 90, 120];
 /** Lunes primero, como se lee en Colombia (0 = domingo en la API). */
 const DAYS = [
@@ -56,7 +49,11 @@ export function SetupPage() {
   const [whatsapp, setWhatsapp] = useState("");
   const [theme, setTheme] = useState<ThemeId>("oro");
   const [barbers, setBarbers] = useState<Barber[] | null>(null);
-  const [services, setServices] = useState<Service[]>(TEMPLATES);
+  const [services, setServices] = useState<Service[]>(() =>
+    SERVICE_CATALOG.map(({ key, name, durationMin }) => ({
+      catalogKey: key, name, durationMin, on: !!PRICES[key], price: PRICES[key] ?? "",
+    })),
+  );
   const [days, setDays] = useState<number[]>([2, 3, 4, 5, 6]);
   const [open, setOpen] = useState("09:00");
   const [close, setClose] = useState("19:00");
@@ -74,12 +71,13 @@ export function SetupPage() {
     SetupBody.safeParse({
       profile: { address, whatsapp, theme },
       barbers: team.filter((b) => b.name.trim()).map((b) => ({ name: b.name, specialty: b.specialty || undefined })),
-      services: services.filter((s) => s.on).map((s) => ({ name: s.name, durationMin: s.durationMin, priceCOP: Number(s.price || "0") })),
+      services: services.filter((s) => s.on).map((s) => ({ catalogKey: s.catalogKey, name: s.name, durationMin: s.durationMin, priceCOP: Number(s.price || "0") })),
       hours: { days, start: open, end: close },
     });
 
   /** El primer error que toca este paso (o ninguno). Los pasos validan con el mismo esquema que la API. */
   const stepError = (i: number) => {
+    if (i === 2 && services.some((s) => s.on && s.catalogKey && !s.price)) return "Escribe el precio de cada servicio marcado. Si es gratis, escribe 0.";
     const parsed = body();
     if (parsed.success) return undefined;
     const key = ["profile", "barbers", "services", "hours"][i];
@@ -195,9 +193,12 @@ export function SetupPage() {
                 {services.map((s, i) => {
                   const set = (patch: Partial<Service>) => setServices(services.map((x, j) => (j === i ? { ...x, ...patch } : x)));
                   return (
-                    <div key={i} className={`flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border p-3 transition-colors ${s.on ? "border-accent/60 bg-accent-container/20" : "border-border"}`}>
-                      <label className="flex min-w-[160px] flex-1 cursor-pointer items-center gap-3">
-                        <input type="checkbox" checked={s.on} onChange={(e) => set({ on: e.target.checked })} className="size-5 accent-[var(--accent)]" />
+                    <div key={i} className={`grid grid-cols-2 items-center gap-2 rounded-[var(--radius-md)] border p-3 transition-colors sm:grid-cols-[1fr_20%_25%] ${s.on ? "border-accent/60 bg-accent-container/20" : "border-border"}`}>
+                      <div className="col-span-2 flex min-w-0 items-center gap-2 sm:col-span-1">
+                        <label className="flex cursor-pointer items-center gap-2">
+                          {s.catalogKey && <img src={catalogImageUrl(s.catalogKey)} alt="" className="size-9 rounded-[var(--radius-sm)] object-cover" />}
+                          <input type="checkbox" aria-label={s.name || "Otro servicio"} checked={s.on} onChange={(e) => set({ on: e.target.checked })} className="size-5 accent-[var(--accent)]" />
+                        </label>
                         <input
                           aria-label="Nombre del servicio"
                           value={s.name}
@@ -205,30 +206,31 @@ export function SetupPage() {
                           onChange={(e) => set({ name: e.target.value, on: true })}
                           className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
                         />
-                      </label>
-                      <select aria-label={`Duración de ${s.name}`} value={s.durationMin} onChange={(e) => set({ durationMin: Number(e.target.value) })} className={`${controlClass} !min-h-9 !w-28 !py-1.5`}>
+                      </div>
+                      <select aria-label={`Duración de ${s.name}`} value={s.durationMin} onChange={(e) => set({ durationMin: Number(e.target.value) })} className={`${controlClass} min-w-0 !min-h-9 !py-1.5`}>
                         {DURATIONS.map((d) => (
                           <option key={d} value={d}>
                             {d} min
                           </option>
                         ))}
                       </select>
-                      <label className="flex items-center gap-1 text-sm text-muted">
+                      <label className="flex min-w-0 items-center gap-1 text-sm text-muted">
                         $
                         <input
                           aria-label={`Precio de ${s.name}`}
                           inputMode="numeric"
                           value={s.price}
                           maxLength={8}
-                          onChange={(e) => set({ price: e.target.value.replace(/\D/g, "") })}
-                          className={`${controlClass} !min-h-9 !w-28 !py-1.5 tabular-nums`}
+                          placeholder="Precio"
+                          onChange={(e) => set({ on: s.on || !!s.catalogKey, price: e.target.value.replace(/\D/g, "") })}
+                          className={`${controlClass} min-w-0 !min-h-9 !py-1.5 tabular-nums`}
                         />
                       </label>
                     </div>
                   );
                 })}
               </div>
-              <Button variant="ghost" className="self-start" onClick={() => setServices([...services, { on: true, name: "", durationMin: 30, price: "" }])}>
+              <Button variant="ghost" className="self-start" disabled={services.length >= 20} onClick={() => setServices([...services, { on: true, name: "", durationMin: 30, price: "" }])}>
                 <Plus className="size-4" aria-hidden="true" />
                 Otro servicio
               </Button>
