@@ -5,6 +5,7 @@
 //   - El resto de la API: ?shop=<slug>; sin él, la barbería por defecto (DEFAULT_SHOP_SLUG, 'filo').
 //   - WhatsApp, agente y MCP: la barbería por defecto (cada barbería con su número llega en la fase 6).
 
+import { ThemeId as ThemeSchema, type PhotoFrameId } from "./contract";
 import { pool, withShop } from "./db";
 
 export interface Shop {
@@ -52,7 +53,7 @@ export async function defaultShopId(): Promise<string> {
 // Perfil de la barbería (fase 5b, db/11-shop-profile.sql): datos públicos y marca.
 // ---------------------------------------------------------------------------
 
-export const THEME_IDS = ["mafia", "oro", "menta", "electrico", "clasico"] as const;
+export const THEME_IDS = ThemeSchema.options;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export interface ShopProfileRow {
@@ -69,12 +70,13 @@ export interface ShopProfileRow {
   about: string | null;
   hoursNote: string | null;
   theme: ThemeId;
+  photoFrame: PhotoFrameId;
   /** Se cambia aparte, subiendo la imagen (media.service.ts). */
   logoUrl: string | null;
 }
 
 const PROFILE_COLUMNS = `slug, name, address, maps_url AS "mapsUrl", phone, whatsapp, instagram, tiktok, about,
-                         hours_note AS "hoursNote", theme, logo_url AS "logoUrl",
+                         hours_note AS "hoursNote", theme, photo_frame AS "photoFrame", logo_url AS "logoUrl",
                          ask_rating AS "askRating", client_change_cutoff_min AS "clientChangeCutoffMin"`;
 
 export async function findShopProfile(shopId: string): Promise<ShopProfileRow | undefined> {
@@ -97,6 +99,7 @@ const PROFILE_FIELDS: Record<keyof ShopProfileUpdate, string> = {
   about: "about",
   hoursNote: "hours_note",
   theme: "theme",
+  photoFrame: "photo_frame",
 };
 
 /**

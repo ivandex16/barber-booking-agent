@@ -20,30 +20,30 @@ Sistema de diseño de la web de reservas. Toda pantalla nueva usa estos tokens y
 
 Cada color tiene un **rol**. Los componentes usan el rol (`var(--accent)`), nunca el valor.
 
-| Token | Rol | Mafia (default) |
+| Token | Rol | Vino (por defecto) |
 | --- | --- | --- |
-| `--bg` | Fondo de página | `#0f1522` |
-| `--surface` | Tarjetas, filas, chips | `#1a2233` |
-| `--surface-raised` | Hover, fondos internos | `#232d42` |
-| `--border` | Bordes de tarjetas y chips | `#2c3750` |
-| `--text` | Texto principal | `#f5f3ef` |
-| `--text-muted` | Descripciones, etiquetas, duración | `#a3abbd` |
-| `--accent` | Botón principal, selección, paso actual, precios, número de barbero activo | `#f26a1b` |
-| `--accent-strong` | Hover del botón principal | `#ff7d33` |
+| `--bg` | Fondo de página | `#140d10` |
+| `--surface` | Tarjetas, filas, chips | `#21161b` |
+| `--surface-raised` | Hover, fondos internos | `#302029` |
+| `--border` | Bordes de tarjetas y chips | `#3a2730` |
+| `--text` | Texto principal | `#f6eef0` |
+| `--text-muted` | Descripciones, etiquetas, duración | `#b9a5ac` |
+| `--accent` | Botón principal, selección, paso actual, precios, aro del barbero activo | `#d8466a` |
+| `--accent-strong` | Hover del botón principal | `#e45174` |
 | `--on-accent` | Texto sobre `--accent` | `#ffffff` |
 | `--accent-soft` | Fondo de lo seleccionado (servicio, hora) | acento al 16 % |
 | `--hero-gradient` | Degradado del paso 1 (acento → fondo) | — |
 | `--on-hero` | Texto sobre la parte alta del degradado | `#ffffff` |
 | `--success` | Check de confirmación | `#3ccf7a` |
 | `--danger` | Errores (hora tomada, enlace vencido) | `#ff5a5f` |
-| `--disabled` | Horas ocupadas (tachadas), botón deshabilitado | `#4a5468` |
+| `--disabled` | Horas ocupadas (tachadas), botón deshabilitado | `#5b414c` |
 
-**Temas incluidos:** `mafia` (default, como el video), `oro`, `menta`, `electrico`, `clasico` (claro).
+**Temas incluidos:** `vino` (por defecto), `bosque`, `violeta`, `rosa`, `acero`, `oro`, `menta`, `electrico`, `clasico` (claro).
 
 **Reglas de contraste (WCAG AA):**
 
 - `--text` y `--text-muted` ≥ 4.5:1 sobre `--bg` y `--surface` en todos los temas (verificado).
-- `--on-accent` sobre `--accent`: en `mafia` es 3.1:1 y en `electrico` 3.7:1. Alcanza **solo para texto grande en negrita** (≥ 19 px bold). Por eso los botones van a `--text-lg` (20 px) bold y **nunca** se pone texto pequeño sobre el acento.
+- `--on-accent` sobre `--accent`: en `vino` es 4.2:1 y en `electrico` 3.7:1. Alcanza **solo para texto grande en negrita** (≥ 19 px bold). Por eso los botones van a `--text-lg` (20 px) bold y **nunca** se pone texto pequeño sobre el acento.
 - El panel "Personalizar" de la vista previa calcula estos contrastes en vivo.
 
 **Cómo cambiar o crear un tema:** ver la sección *Configuración* abajo.
@@ -78,11 +78,28 @@ Escala: `--text-xs` 12 · `--text-sm` 14 · `--text-base` 16 · `--text-lg` 20 �
 | **Fila de servicio** | Radio, nombre en Anton, precio en acento, descripción y duración en muted | seleccionada: `--accent-soft` + borde acento + se expande con foto |
 | **Día** | 7 columnas, día de semana + número | activo: fondo acento · cerrado (lun/dom): opacidad 35 % |
 | **Chip de hora** | 3 columnas, agrupados en "Mañana" / "Tarde" | ocupada: tachada `--disabled` · elegida: `--accent-soft` + borde |
-| **Selector de barbero** | Números 1…N; el activo en acento y más grande | deslizable con el dedo |
+| **Selector de barbero** | Fotos redondas con nombre. La elegida crece y lleva un aro de acento | deslizable con el dedo |
 | **Pantalla de éxito** | Check en círculo de acento, "¡Listo, {nombre}!", tarjeta-ticket con borde izquierdo acento | — |
 | **Avisos de error** | Texto `--danger` + acción ("Elige otra hora", "Pide un enlace nuevo por WhatsApp") | — |
 
 Movimiento: transición entre pasos de `--duration-base` (280 ms) con `--ease-out`; el check de éxito escala de 0.6 a 1. Respetar `prefers-reduced-motion`.
+
+## Marcos de la foto
+
+En Ajustes, la barbería elige el marco de la reserva. La entrada se reproduce al abrir el paso y al cambiar de barbero. El anterior sale durante medio segundo.
+
+| Marco | Aspecto | Entrada | Salida |
+| --- | --- | --- | --- |
+| Original (arco), por defecto | Arco y nombre vertical | La foto sube y el nombre baja | Se encoge hacia la izquierda |
+| Tarjeta | Borde fino y esquinas redondeadas | Gira desde la derecha | Se inclina hacia la izquierda |
+| Visor | Cuatro esquinas de acento | Se enfoca y las esquinas se cierran | Se aleja y oscurece |
+| Cápsula | Extremos redondos | Se abre desde el centro | Se cierra y se apaga |
+| Diagonal | Corte y sombra inclinados | Se descubre desde la izquierda | Se cubre hacia la derecha |
+| Contorno | Línea desplazada detrás | La foto cae y la línea llega desde la esquina | Baja y desaparece |
+| Boleto | Muescas y línea punteada | Gira como una carta | Gira al otro lado |
+
+Con movimiento reducido solo cambia la opacidad. Se detienen el brillo y el desplazamiento animado.
+Con un barbero se oculta el selector. De dos a cuatro se reparten a lo ancho. Desde cinco hay contador y fila desplazable con ajuste al centro.
 
 ## Imágenes
 

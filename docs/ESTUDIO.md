@@ -2000,3 +2000,15 @@ Ahora la cancelación por WhatsApp avisa igual que la del enlace («Laura cancel
 Las dos rutas pasan por la misma función de cancelar, y el aviso se guarda en la misma transacción. Así, una cancelación que falla (cita ya cobrada o ya cancelada) no deja un aviso suelto.
 
 La idea para recordar: cuando el mismo cambio puede venir de personas distintas, el aviso debe decir quién lo hizo; si no, informa mal aunque el dato sea correcto.
+
+## 109. Cambiar el aspecto sin que nadie lo note de golpe
+
+Hecha por Codex y revisada por Claude.
+
+La web de reservas tenía un color sacado de un video de referencia. Se quería una identidad propia, pero sin sorprender a las barberías que ya la usan. Por eso la migración hace dos cosas con cuidado: convierte el tema viejo («mafia») en el nuevo («vino») en la misma transacción que cambia la regla de la base, y agrega el marco de la foto con «arco» por defecto, que es el que ya se veía. Quien no toque nada sigue viendo la misma forma de foto, solo con el color nuevo.
+
+Hay un detalle de orden: la regla vieja de la base no aceptaba «vino», así que primero se quita la regla, luego se convierten los datos y al final se pone la regla nueva. Si se hace al revés, la actualización falla.
+
+En la pantalla, las animaciones solo usan movimiento, opacidad y recortes, que el navegador dibuja sin recalcular la página; y si el celular pide menos movimiento, la foto solo aparece y desaparece. Con muchos barberos, la fila se desliza de lado en vez de apretar todo, y el elegido queda siempre a la vista.
+
+La idea para recordar: cuando cambias algo que ya usan otros, el valor por defecto debe ser lo que ya tenían; lo nuevo se elige, no se impone.

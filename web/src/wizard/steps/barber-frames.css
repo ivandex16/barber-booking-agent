@@ -1,0 +1,255 @@
+/* El escenario conserva el espacio durante la salida del retrato anterior. */
+.barber-stage {
+  min-height: var(--photo-min-height);
+  perspective: 900px;
+  display: grid;
+  place-items: center;
+}
+.barber-stage::before {
+  content: "";
+  width: 78%;
+  aspect-ratio: 1;
+  position: absolute;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%);
+  opacity: .6;
+  animation: portrait-pulse 4s ease-in-out infinite;
+}
+.portrait-card {
+  position: absolute;
+  width: min(var(--photo-width), 72%);
+  height: calc(100% - 2 * var(--space-6));
+  max-height: calc(var(--photo-width) * 1.65);
+  color: var(--on-photo);
+  animation: var(--arrival, portrait-fade) var(--duration, .01s) var(--ease-out) both;
+}
+.portrait-card.leaving {
+  pointer-events: none;
+  animation: portrait-exit .5s var(--frame-exit) both;
+}
+.portrait-photo {
+  mask: none;
+  border-radius: var(--photo-radius);
+  box-shadow: var(--photo-shadow);
+}
+.portrait-photo::after {
+  content: "";
+  position: absolute;
+  inset: 54% 0 0;
+  background: linear-gradient(0deg, var(--photo-shade), transparent);
+}
+.portrait-name, .portrait-specialty {
+  position: absolute;
+  left: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portrait-name {
+  bottom: calc(var(--space-12) + var(--space-1));
+  font-size: var(--text-2xl);
+  line-height: 1.15;
+}
+.portrait-specialty {
+  bottom: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 35%, var(--photo-ink));
+}
+.entering .portrait-photo img { animation: portrait-zoom 1.6s var(--ease-out) both; }
+.entering .portrait-name { animation: portrait-label .55s var(--ease-out) .3s both; }
+.entering .portrait-specialty { animation: portrait-label .55s var(--ease-out) .42s both; }
+.leaving :is(.portrait-name, .portrait-specialty) { animation: portrait-fade .25s reverse both; }
+
+@keyframes portrait-pulse { 50% { transform: scale(1.15); opacity: .9; } }
+@keyframes portrait-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes portrait-zoom { from { transform: scale(1.15); } }
+@keyframes portrait-label { from { opacity: 0; transform: translateY(22px); } }
+@keyframes portrait-exit { to { opacity: 0; transform: var(--departure, none); filter: var(--dim, none); } }
+
+/* Original */
+.frame-arco {
+  --arrival: arch-in;
+  --duration: .8s;
+  --departure: translateX(-60px) scale(.9);
+}
+.frame-arco .portrait-card {
+  width: min(var(--photo-width), 75%);
+  height: calc(100% - var(--space-4));
+  bottom: 0;
+}
+.frame-arco .portrait-photo {
+  border-radius: var(--photo-width) var(--photo-width) 0 0;
+  box-shadow: none;
+  mask-image: linear-gradient(currentColor 70%, transparent);
+}
+.frame-arco .portrait-photo::after { display: none; }
+.frame-arco .portrait-name {
+  top: var(--space-8);
+  bottom: auto;
+  left: max(-14%, calc(-1 * var(--space-12)));
+  max-height: calc(100% - 2 * var(--space-8));
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: var(--text-3xl);
+  text-shadow: 0 2px 12px var(--photo-ink);
+}
+.frame-arco .entering .portrait-name { animation: arch-name .6s var(--ease-out) .3s both; }
+.frame-arco .portrait-specialty {
+  left: 12%;
+  bottom: var(--text-2xl);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text-muted);
+  backdrop-filter: blur(var(--space-1));
+}
+@keyframes arch-in { from { opacity: 0; transform: translateY(60px) scale(.95); } }
+@keyframes arch-name { from { opacity: 0; transform: rotate(180deg) translateY(40px); } }
+
+/* Tarjeta */
+.frame-tarjeta {
+  --arrival: card-in;
+  --duration: .75s;
+  --departure: translateX(-120px) rotate(-7deg) scale(.9);
+}
+.frame-tarjeta .portrait-photo { outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+@keyframes card-in { from { opacity: 0; transform: translateX(120px) rotate(7deg) scale(.9); } }
+
+/* Visor */
+.frame-visor {
+  --arrival: focus-in;
+  --duration: .9s;
+  --departure: scale(.82);
+  --dim: brightness(.3);
+}
+.frame-visor .portrait-photo { border-radius: var(--radius-sm); }
+.corner {
+  position: absolute;
+  z-index: 1;
+  width: var(--text-2xl);
+  height: var(--text-2xl);
+  border: 3px solid var(--accent);
+}
+.corner-1 { left: -10px; top: -10px; border-width: 3px 0 0 3px; --from: -22px, -22px; }
+.corner-2 { right: -10px; top: -10px; border-width: 3px 3px 0 0; --from: 22px, -22px; }
+.corner-3 { left: -10px; bottom: -10px; border-width: 0 0 3px 3px; --from: -22px, 22px; }
+.corner-4 { right: -10px; bottom: -10px; border-width: 0 3px 3px 0; --from: 22px, 22px; }
+.entering .corner { animation: corner-in .6s var(--ease-out) .45s both; }
+@keyframes focus-in {
+  from { opacity: 0; transform: scale(1.2); filter: blur(10px); }
+  60% { filter: blur(2px); }
+}
+@keyframes corner-in { from { transform: translate(var(--from)); opacity: 0; } }
+
+/* Cápsula */
+.frame-capsula { --duration: .2s; --departure: scale(.92); }
+.frame-capsula .portrait-photo {
+  border-radius: var(--radius-full);
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.frame-capsula .entering .portrait-photo { animation: capsule-open .8s var(--ease-out) both; }
+.frame-capsula .leaving .portrait-photo { animation: capsule-close .45s var(--frame-exit) both; }
+.frame-capsula .portrait-name { left: 15%; max-width: 70%; width: 70%; text-align: center; bottom: 16%; }
+.frame-capsula .portrait-specialty { left: 50%; transform: translateX(-50%); bottom: 8%; max-width: 64%; }
+.frame-capsula .entering .portrait-specialty { animation: capsule-label .55s var(--ease-out) .42s both; }
+@keyframes capsule-open {
+  from { clip-path: inset(45% 0 round var(--radius-full)); }
+  to { clip-path: inset(0 round var(--radius-full)); }
+}
+@keyframes capsule-close {
+  from { clip-path: inset(0 round var(--radius-full)); }
+  to { clip-path: inset(45% 0 round var(--radius-full)); }
+}
+@keyframes capsule-label { from { opacity: 0; transform: translate(-50%, 14px); } }
+
+/* Diagonal y contorno */
+.frame-diagonal { --cut: polygon(0 0, 100% 0, 100% 84%, 0 100%); }
+.frame-diagonal .portrait-card::before, .frame-contorno .portrait-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.frame-diagonal .portrait-card::before, .frame-diagonal .portrait-photo {
+  clip-path: var(--cut);
+  border-radius: var(--radius-lg);
+}
+.frame-diagonal .portrait-card::before { background: var(--accent); transform: translate(8px, 10px); }
+.frame-diagonal .entering::before { animation: diagonal-shadow .5s var(--ease-out) .6s both; }
+.frame-diagonal .entering .portrait-photo { animation: diagonal-in .8s var(--ease-out) both; }
+.frame-diagonal .leaving .portrait-photo, .frame-diagonal .leaving::before { animation: diagonal-out .5s var(--frame-exit) both; }
+.frame-diagonal .portrait-specialty { bottom: 14%; max-width: 76%; }
+.frame-diagonal .portrait-name { bottom: calc(14% + var(--space-8)); }
+@keyframes diagonal-in { from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); } }
+@keyframes diagonal-out { to { clip-path: polygon(100% 0, 100% 0, 100% 84%, 100% 100%); } }
+@keyframes diagonal-shadow { from { transform: none; opacity: 0; } }
+
+.frame-contorno { --departure: translateY(50px); }
+.frame-contorno .portrait-photo, .frame-contorno .portrait-card::before { border-radius: var(--text-sm); }
+.frame-contorno .portrait-card::before {
+  inset: var(--text-sm) calc(-1 * var(--text-sm)) calc(-1 * var(--text-sm)) var(--text-sm);
+  border: 2px solid var(--accent);
+}
+.frame-contorno .entering .portrait-photo { animation: contour-in .7s var(--ease-out) both; }
+.frame-contorno .entering::before { animation: contour-line .7s var(--ease-out) .25s both; }
+@keyframes contour-in { from { opacity: 0; transform: translateY(-50px); } }
+@keyframes contour-line { from { opacity: 0; transform: translate(-40px, -40px); } }
+
+/* Boleto */
+.frame-boleto { --arrival: ticket-in; --duration: .8s; --departure: rotateY(-90deg); }
+.frame-boleto .portrait-photo {
+  border-radius: var(--space-4);
+  mask: radial-gradient(circle 13px at 0 76%, transparent 97%, currentColor) left / 51% 100% no-repeat,
+        radial-gradient(circle 13px at 100% 76%, transparent 97%, currentColor) right / 51% 100% no-repeat;
+}
+.frame-boleto .portrait-photo::after {
+  top: 70%;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 35%, var(--photo-shade)), var(--photo-ink));
+}
+.frame-boleto .portrait-card::after {
+  content: "";
+  position: absolute;
+  inset: 76% var(--space-5) auto;
+  border-top: 2px dashed color-mix(in srgb, var(--on-photo) 55%, transparent);
+}
+.frame-boleto .portrait-name { bottom: var(--space-5); font-size: var(--text-step); }
+.frame-boleto .portrait-specialty { inset: var(--space-4) var(--space-4) auto auto; }
+@keyframes ticket-in { from { opacity: 0; transform: rotateY(90deg); } }
+
+/* Selector */
+.barber-thumbs { display: flex; padding-block: var(--space-3) var(--space-2); }
+.barber-thumbs.scrollable {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, currentColor 5%, currentColor 95%, transparent);
+}
+.barber-thumbs::-webkit-scrollbar { display: none; }
+.barber-thumbs.scrollable button { width: max(22%, var(--space-12) + var(--space-4)); scroll-snap-align: center; }
+.barber-thumbs button:focus-visible { outline-offset: var(--space-1); }
+.barber-thumbs .barber-thumb {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--border);
+  filter: grayscale(.6);
+  transition: transform .35s var(--ease-out), filter .35s;
+}
+.barber-thumb img { object-position: 50% 18%; }
+.barber-thumbs [aria-pressed="true"] { color: var(--text); }
+.barber-thumbs [aria-pressed="true"] .barber-thumb {
+  box-shadow: 0 0 0 3px var(--accent);
+  transform: scale(1.12);
+  filter: none;
+}
+.barber-button-name { animation: button-name .45s var(--ease-out) both; }
+@keyframes button-name { from { transform: translateY(110%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .barber-stage::before, .barber-stage .portrait-card::before, .barber-stage .portrait-card * { animation: none !important; }
+  .barber-thumbs [aria-pressed="true"] .barber-thumb { transform: none; }
+  .barber-thumbs .barber-thumb { transition: none; }
+  .barber-stage .portrait-card, .barber-button-name { animation: portrait-fade .2s both !important; }
+  .barber-stage .leaving { animation-name: portrait-fade-out !important; }
+  @keyframes portrait-fade-out { to { opacity: 0; } }
+}

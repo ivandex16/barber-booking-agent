@@ -165,6 +165,7 @@ export const mockShop: PublicShop = {
   tiktok: null,
   about: null,
   hoursText: "Martes a sábado de 9:00 a 19:00",
-  theme: "mafia",
+  theme: "vino",
+  photoFrame: "arco",
   logoUrl: null,
 };

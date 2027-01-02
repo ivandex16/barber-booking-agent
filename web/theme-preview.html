@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="mafia">
+<html lang="es" data-theme="vino">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -83,8 +83,9 @@
   .specialty { position: absolute; left: 76px; top: 360px; }
   .pick { margin-top: auto; padding: 0 var(--space-5); position: relative; z-index: 2; }
   .pick h2 { font-size: var(--text-2xl); margin-bottom: var(--space-3); }
-  .numbers { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-display); font-size: var(--text-xl); color: var(--text-muted); padding: 0 var(--space-4); }
-  .numbers .on { color: var(--accent); font-size: var(--text-3xl); }
+  .thumbs { display: flex; justify-content: space-around; text-align: center; font-size: var(--text-xs); color: var(--text-muted); }
+  .thumbs img { display: block; width: var(--thumb-size); height: var(--thumb-size); margin-bottom: var(--space-1); border-radius: 50%; object-fit: cover; filter: grayscale(.6); }
+  .thumbs .on img { outline: 3px solid var(--accent); filter: none; }
 
   /* Paso 2+: progreso y tarjeta del barbero */
   .progress { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -137,11 +138,11 @@
 </div>
 
 <div class="custom" id="custom">
-  <label>Fondo <input type="color" id="c-bg" value="#0f1522" /></label>
-  <label>Tarjetas <input type="color" id="c-surface" value="#1a2233" /></label>
-  <label>Texto <input type="color" id="c-text" value="#f5f3ef" /></label>
-  <label>Texto secundario <input type="color" id="c-muted" value="#a3abbd" /></label>
-  <label>Acento <input type="color" id="c-accent" value="#f26a1b" /></label>
+  <label>Fondo <input type="color" id="c-bg" value="#140d10" /></label>
+  <label>Tarjetas <input type="color" id="c-surface" value="#21161b" /></label>
+  <label>Texto <input type="color" id="c-text" value="#f6eef0" /></label>
+  <label>Texto secundario <input type="color" id="c-muted" value="#b9a5ac" /></label>
+  <label>Acento <input type="color" id="c-accent" value="#d8466a" /></label>
   <label>Texto sobre acento <input type="color" id="c-on" value="#ffffff" /></label>
   <div class="contrast" id="contrast"></div>
   <pre id="css-out"></pre>
@@ -159,10 +160,14 @@
       <div class="specialty muted">Fades y color</div>
       <div class="pick">
         <h2 class="display">Elige tu barbero</h2>
-        <div class="numbers"><span>1</span><span class="on">2</span><span>3</span></div>
+        <div class="thumbs">
+          <span><img src="./public/img/barbers/andres.webp" alt="">Andrés</span>
+          <span class="on"><img src="./public/img/barbers/carlos.webp" alt="">Carlos</span>
+          <span><img src="./public/img/barbers/luis.webp" alt="">Luis</span>
+        </div>
       </div>
       <div class="footer">
-        <button class="btn" type="button">Agendar cita <span>→</span></button>
+        <button class="btn" type="button">Agendar con Carlos <span>→</span></button>
         <span class="help">Ayuda por WhatsApp</span>
       </div>
     </div>
@@ -234,7 +239,7 @@
 <script>
   // Mantener en sincronía con THEMES de src/theme/themes.ts
   const THEMES = [
-    ["mafia", "Mafia (video)"], ["oro", "Oro"], ["menta", "Menta"], ["electrico", "Eléctrico"], ["clasico", "Clásico (claro)"],
+    ["vino", "Vino"], ["bosque", "Bosque"], ["violeta", "Violeta"], ["rosa", "Rosa"], ["acero", "Acero"], ["oro", "Oro"], ["menta", "Menta"], ["electrico", "Eléctrico"], ["clasico", "Clásico (claro)"],
   ];
   const root = document.documentElement;
   const box = document.getElementById("theme-buttons");
@@ -315,7 +320,7 @@
   pick("toggle-custom").onclick = () => pick("custom").classList.toggle("open");
 
   const start = new URLSearchParams(location.search).get("theme");
-  setTheme(THEMES.some(([id]) => id === start) ? start : "mafia");
+  setTheme(THEMES.some(([id]) => id === start) ? start : "vino");
 </script>
 </body>
 </html>

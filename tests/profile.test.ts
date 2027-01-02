@@ -38,7 +38,7 @@ describe("perfil público", () => {
     const res = await request(app).get("/shop");
     expect(res.status).toBe(200);
     const shop = PublicShop.parse(res.body);
-    expect(shop).toMatchObject({ slug: "filo", name: "Filo Barber Club", theme: "mafia", hoursText: "Martes a sábado de 9:00 a 19:00" });
+    expect(shop).toMatchObject({ slug: "filo", name: "Filo Barber Club", theme: "vino", photoFrame: "arco", hoursText: "Martes a sábado de 9:00 a 19:00" });
     expect(shop.address).toContain("Getsemaní");
     expect(res.body).not.toHaveProperty("hoursNote");
     expect((await request(app).get("/shop?shop=norte")).body).toMatchObject({ name: "Barbería Norte", hoursText: "Pronto publicamos el horario." });
@@ -54,7 +54,7 @@ describe("perfil público", () => {
     const { token } = await crearSesion(NORTE, { clientPhone: "3001234567", clientName: "Mateo" });
     const res = await request(app).get(`/sessions/${token}`);
     expect(res.status).toBe(200);
-    expect(SessionResponse.parse(res.body).shop).toMatchObject({ slug: "norte", name: "Barbería Norte" });
+    expect(SessionResponse.parse(res.body).shop).toMatchObject({ slug: "norte", name: "Barbería Norte", theme: "vino", photoFrame: "arco" });
   });
 });
 
@@ -83,9 +83,21 @@ describe("Ajustes desde el panel", () => {
     expect(cleared.body).toMatchObject({ hoursNote: null, instagram: null, hoursText: "Martes a sábado de 9:00 a 19:00" });
   });
 
+  test("el marco guardado aparece en Ajustes, el perfil público y la sesión de reserva", async () => {
+    const owner = await miembro("marco@example.invalid", SHOP);
+    const frame = { photoFrame: "boleto" };
+    const saved = await owner.patch(P).send(frame).expect(200);
+    expect(ShopProfileResponse.parse(saved.body)).toMatchObject(frame);
+    expect((await owner.get(P)).body).toMatchObject(frame);
+    expect((await request(app).get("/shop")).body).toMatchObject(frame);
+    const { token } = await crearSesion(SHOP, { clientPhone: "3001234567", clientName: "Mateo" });
+    const res = await request(app).get(`/sessions/${token}`);
+    expect(SessionResponse.parse(res.body).shop).toMatchObject(frame);
+  });
+
   test("validaciones: teléfono, WhatsApp, enlace del mapa, tema y nombre", async () => {
     const ana = await miembro("ana@filo.com", SHOP);
-    for (const body of [{ phone: "12345" }, { whatsapp: "6051234567" }, { mapsUrl: "http://maps.google.com" }, { theme: "rosado" }, { name: "X" }, { instagram: "con espacio" }, {}]) {
+    for (const body of [{ phone: "12345" }, { whatsapp: "6051234567" }, { mapsUrl: "http://maps.google.com" }, { theme: "rosado" }, { theme: "mafia" }, { photoFrame: "estrella" }, { name: "X" }, { instagram: "con espacio" }, {}]) {
       expect((await ana.patch(P).send(body)).status).toBe(400);
     }
   });
