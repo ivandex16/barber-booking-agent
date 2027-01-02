@@ -4,11 +4,10 @@
 
 import type { AgendaResponse, PanelAppointment } from "@contract";
 import { clockLabel, clockLabelWithPeriod, minutesOf, nowMinutesInBogota, toMinutes, weekdayOf } from "../dates";
+import { PX, touchArea } from "./dayLayout";
 import { absencesOn } from "./metrics";
 import { appointmentLabel, estadoVisual, STATUS_LABEL, STATUS_STYLE } from "./status";
 import { Avatar, ChargeMark } from "./ui";
-
-const PX = 1.2; // píxeles por minuto: una hora = 72 px
 
 // Alturas de las líneas de la tarjeta: text-xs (12/16) y hora de 11 px con leading-tight (1,25).
 const TEXT_LINE = 16;
@@ -77,6 +76,7 @@ export function DayView({
               : [];
             const works = ranges.length > 0;
             const mine = ofDay.filter((a) => a.barberId === barber.id);
+            const slots = mine.map((a) => ({ start: minutesOf(a.start), end: minutesOf(a.end) }));
             const booked = mine.filter((a) => a.status === "booked").length;
             const away = absencesOn(agenda, barber.id, date);
 
@@ -148,10 +148,10 @@ export function DayView({
                       </div>
                     );
                   })}
-                  {mine.map((a) => {
-                    const start = minutesOf(a.start);
-                    const end = minutesOf(a.end);
-                    const cardHeight = (end - start) * PX - 2;
+                  {slots.map((slot, i) => {
+                    const a = mine[i]!;
+                    const { start, end } = slot;
+                    const { top, height, offset, cardHeight } = touchArea(slot, slots, open, close);
                     const compact = cardHeight < TWO_LINES;
                     const timeOnly = cardHeight < ONE_LINE;
                     // En 10 minutos quedan 10 px para la hora. Los bordes laterales no le restan altura.
@@ -164,24 +164,29 @@ export function DayView({
                         key={a.id}
                         type="button"
                         onClick={() => onSelect(a)}
-                        className={`absolute inset-x-1 z-20 cursor-pointer overflow-hidden rounded-[10px] text-left leading-tight transition-colors hover:brightness-110 ${a.noShowReport ? "ring-2 ring-accent" : ""} ${frame} ${styles}`}
-                        style={{ top: y(start) + 1, height: cardHeight }}
+                        className="group absolute inset-x-1 z-20 cursor-pointer text-left leading-tight focus-visible:outline-none"
+                        style={{ top, height }}
                         title={title}
                         aria-label={title}
                       >
-                        {timeOnly ? (
-                          <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}{status === "charged" && <ChargeMark />}</span>
-                        ) : (
-                          <span className="block truncate text-xs/4 font-medium">
-                            <span className={`text-[11px] leading-tight font-normal tabular-nums ${timeColor} ${compact ? "" : "block"}`}>
-                              {clockLabel(start)}
-                              {!compact && ` – ${clockLabelWithPeriod(end)}`}
-                              {status === "charged" && <ChargeMark />}
-                              {status === "no_show" && ` · ${STATUS_LABEL[status]}`}
+                        <span
+                          className={`absolute inset-x-0 grid items-center overflow-hidden rounded-[10px] text-left leading-tight transition-colors group-hover:brightness-110 group-focus-visible:outline-2 group-focus-visible:outline-text ${a.noShowReport ? "ring-2 ring-accent" : ""} ${frame} ${styles}`}
+                          style={{ top: offset, height: cardHeight }}
+                        >
+                          {timeOnly ? (
+                            <span className={`block text-[10px] leading-none tabular-nums ${timeColor}`}>{clockLabel(start)}{status === "charged" && <ChargeMark />}</span>
+                          ) : (
+                            <span className="block truncate text-xs/4 font-medium">
+                              <span className={`text-[11px] leading-tight font-normal tabular-nums ${timeColor} ${compact ? "" : "block"}`}>
+                                {clockLabel(start)}
+                                {!compact && ` – ${clockLabelWithPeriod(end)}`}
+                                {status === "charged" && <ChargeMark />}
+                                {status === "no_show" && ` · ${STATUS_LABEL[status]}`}
+                              </span>
+                              {compact && " · "}{a.clientName} · {a.serviceName}
                             </span>
-                            {compact && " · "}{a.clientName} · {a.serviceName}
-                          </span>
-                        )}
+                          )}
+                        </span>
                       </button>
                     );
                   })}

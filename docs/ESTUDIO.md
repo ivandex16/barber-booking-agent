@@ -1950,3 +1950,15 @@ La solución es **apartar** en vez de preguntar: una sola orden a la base de dat
 ¿Y si después el envío falla? Se deshace el apartado (vuelve a quedar pendiente) y se intenta en el próximo mensaje.
 
 La idea para recordar: cuando dos cosas pueden pasar a la vez, no preguntes y luego actúes; aparta y actúa en un solo paso.
+
+## 105. El dibujo dice la verdad; el dedo necesita margen
+
+Hecha por Codex y revisada por Claude.
+
+En la Agenda, cada cita mide lo que dura: una de 10 minutos queda en unos 10 píxeles. Agrandarla mentiría sobre el horario (parecería que dura más y taparía a la siguiente), pero dejarla así hace que en el celular cueste atinarle. La recomendación de accesibilidad es que todo lo que se toca mida al menos 24 píxeles.
+
+La salida es separar dos cosas que solemos tratar como una: **lo que se ve** y **lo que se puede tocar**. El botón se vuelve una caja transparente de 24 píxeles y, adentro, la tarjeta se dibuja en su sitio y con su tamaño real. El dedo tiene margen; el ojo ve la verdad.
+
+Ese margen no puede salir de la nada: solo usa espacio libre, hasta la mitad del hueco con la cita vecina, para que nunca haya dos zonas encimadas. Si dos citas cortas van pegadas, no hay espacio que repartir y se quedan como están.
+
+La idea para recordar: cuando una regla visual choca con una de uso, pregúntate si son de verdad la misma caja; muchas veces se pueden separar.

@@ -242,3 +242,5 @@ Bandeja de avisos del barbero (D1) · 1 ene 2027. Cuando un cliente cancela o ca
 [R5, parte 2](docs/PLAN-R5.md) · 1 ene 2027. Pantallas de calificación: el cliente califica desde `/calificar` con estrellas y comentario; en Ajustes se enciende «Pedir calificación»; Inicio muestra el promedio del mes y los últimos comentarios; la ficha y el barbero muestran sus estrellas, y el aviso de nota baja abre la ficha. Sin migraciones. Hecha por Codex y revisada por Claude.
 
 [R5, parte 3](docs/PLAN-R5.md) · 1 ene 2027. Si WhatsApp no pudo mandar el botón «Calificar» al cobrar, el bot lo ofrece una vez cuando el cliente vuelve a escribir, después de responderle. La pantalla de enlace vencido explica que duran 7 días. Sin migraciones. Hecha por Codex y revisada por Claude. R5 queda completa.
+
+D2 (Agenda) · 1 ene 2027. Las citas cortas de la vista Día se pueden tocar en el celular: el área de toque llega a 24 px usando solo espacio libre, sin cambiar el dibujo ni tapar a la vecina. Sin migraciones. Hecha por Codex y revisada por Claude.
