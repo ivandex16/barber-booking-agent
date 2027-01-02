@@ -6,8 +6,11 @@ import { SESSION_COOKIE } from "../src/api/auth.routes";
 import { RatingLinkResponse, RatingsResponse, RatingsSummaryResponse } from "../src/api/contract";
 import { insertAppointment, pool, resetDb, withShop } from "../src/api/db";
 import { DEFAULT_RATE_LIMITS } from "../src/api/rate-limit";
+import { claimPendingRating, releasePendingRating } from "../src/api/ratings.service";
 import { ERASED_PHONE } from "../src/api/retention";
 import { todayInBogota } from "../src/api/time";
+import { createShopRuntimes, simulatorLines } from "../src/whatsapp/setup";
+import { createWhatsAppSimulator } from "../src/whatsapp/simulator";
 import { filoShopId } from "./setup/shop";
 
 const onCharged = jest.fn(async () => {});
@@ -112,6 +115,8 @@ test("el enlace es de una barbería, vence a los siete días y se usa una sola v
     VALUES ($1,$2,$3,now()-interval '8 days',now()-interval '1 day')`, [shop, expired.id, "y".repeat(43)]);
   expect((await api.get(b.path).expect(410)).body.error).toBe("LINK_EXPIRED");
   expect((await api.post(b.path).send({ stars: 3 }).expect(410)).body.error).toBe("LINK_EXPIRED");
+  await enable();
+  expect(await claimPendingRating(shop, phone)).toBeUndefined();
 });
 
 test("anular invalida el enlace pendiente, pero conserva lo ya calificado", async () => {
@@ -168,6 +173,79 @@ test("solo dueño y ratings.view ven resumen, lista, ficha, agenda y avisos bajo
     expect(visible).toContainEqual(expect.objectContaining({ id: a.id, rating: 2 }));
     expect(JSON.stringify((await denied.browser.get(url).expect(200)).body)).not.toContain('"rating"');
   }
+});
+
+describe("calificación pendiente", () => {
+  async function pending(hour = 10) {
+    const a = await paid(hour);
+    await pool.query("UPDATE rating_links SET sent_at = NULL WHERE token = $1", [a.token]);
+    return a;
+  }
+
+  beforeEach(enable);
+
+  test("solo se reclama una vez, incluso con dos mensajes simultáneos", async () => {
+    const a = await pending();
+    const claims = await Promise.all([claimPendingRating(shop, phone), claimPendingRating(shop, phone)]);
+    expect(claims.filter(Boolean)).toEqual([{ token: a.token }]);
+    expect(await claimPendingRating(shop, phone)).toBeUndefined();
+  });
+
+  test("primero la cita más reciente, aunque se haya cobrado antes", async () => {
+    const latest = await pending(11);
+    const older = await pending();
+    expect(await claimPendingRating(shop, phone)).toEqual({ token: latest.token });
+    expect(await claimPendingRating(shop, phone)).toEqual({ token: older.token });
+  });
+
+  test("solo la misma barbería puede liberar su enlace y solo antes de usarlo", async () => {
+    const a = await pending();
+    const other = (await pool.query("INSERT INTO shops (name,slug,ask_rating) VALUES ('Norte','norte',true) RETURNING id")).rows[0].id;
+    expect(await claimPendingRating(other, phone)).toBeUndefined();
+    expect(await claimPendingRating(shop, "3100000002")).toBeUndefined();
+    expect(await claimPendingRating(shop, phone)).toEqual({ token: a.token });
+    await releasePendingRating(other, a.token);
+    expect(await claimPendingRating(shop, phone)).toBeUndefined();
+    await releasePendingRating(shop, a.token);
+    expect(await claimPendingRating(shop, phone)).toEqual({ token: a.token });
+    await request(app).post(a.path).send({ stars: 5 }).expect(201);
+    await releasePendingRating(shop, a.token);
+    expect((await pool.query("SELECT sent_at FROM rating_links")).rows[0].sent_at).toBeInstanceOf(Date);
+  });
+
+  test.each([
+    ["usado", "UPDATE rating_links SET used_at = now()"],
+    ["calificado", "INSERT INTO appointment_ratings (shop_id,appointment_id,stars) SELECT shop_id,appointment_id,5 FROM rating_links"],
+    ["sin cobro", "DELETE FROM appointment_charges"],
+    ["interruptor apagado", "UPDATE shops SET ask_rating = false"],
+  ])("no reclama con enlace %s", async (_, sql) => {
+    await pending();
+    await pool.query(sql);
+    expect(await claimPendingRating(shop, phone)).toBeUndefined();
+  });
+
+  test("no ofrece el enlace tras borrar el celular", async () => {
+    const a = await pending();
+    await pool.query("UPDATE appointments SET client_phone = $1 WHERE id = $2", [ERASED_PHONE, a.id]);
+    expect(await claimPendingRating(shop, ERASED_PHONE)).toBeUndefined();
+  });
+
+  test("la demo omite el enlace y el simulador normal envía el mismo botón que al cobrar", async () => {
+    const { token } = await pending();
+    const sim = createWhatsAppSimulator({ appSecret: "x", deliver: async () => 200 });
+    const lines = simulatorLines(sim.fetch);
+    const runtime = (mode: string) => createShopRuntimes({ lines, env: { WHATSAPP_SIMULATOR: mode } });
+    const msg = { kind: "text", text: "hola", from: "57" + phone, phoneNumberId: "SIMULATOR",
+      wamid: "wamid.in", profileName: null, sentAt: new Date() } as const;
+    await runtime("demo").onMessage(msg);
+    expect(sim.messages()).toHaveLength(1);
+    const rt = runtime("true");
+    await rt.onMessage(msg);
+    await rt.onCharged({ phone, token }, shop);
+    const messages = sim.messages();
+    expect(messages).toHaveLength(4);
+    expect(messages[2]!.message).toEqual(messages[3]!.message);
+  });
 });
 
 test("GET y POST comparten el límite por IP", async () => {

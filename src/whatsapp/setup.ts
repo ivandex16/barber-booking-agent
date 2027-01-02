@@ -23,14 +23,14 @@ import type { Router } from "express";
 import { BookingAgent } from "../agent/agent";
 import { listarBarberosYServicios, type AppointmentView } from "../api/booking.service";
 import { findAppointment, pool } from "../api/db";
-import type { OnCharged } from "../api/ratings.service";
+import { claimPendingRating, releasePendingRating, type OnCharged } from "../api/ratings.service";
 import { crearEnlaceCliente, type ClientChangedEvent } from "../api/client-links.service";
 import { haySellosActivos, promocionesDeCita, tarjetaDeCliente } from "../api/promotions.service";
 import { crearSesion } from "../api/sessions.service";
 import { defaultShopId, findShopById, findShopBySlug } from "../api/shops";
 import { createUsageLimits, type UsageLimits } from "../api/usage";
 import { catalogForPrompt, createWhatsAppAssistant, type AssistantDeps, type WhatsAppAssistant } from "./assistant";
-import { barbershopFromEnv, createBookingLinkSender, createBot, type BarbershopInfo } from "./bot";
+import { barbershopFromEnv, createBookingLinkSender, createBot, ratingButton, type BarbershopInfo } from "./bot";
 import { perfilPublico } from "../api/profile.service";
 import { createWhatsAppClient, DEFAULT_API_VERSION, type WhatsAppClient } from "./client";
 import { renderBookingCard, renderStampCard } from "./card";
@@ -198,6 +198,8 @@ export function createShopRuntimes(options: {
       ...(env.WHATSAPP_SIMULATOR === "demo" ? {} : {
         renderStampCard,
         clientCard: (phone: string) => tarjetaDeCliente(shopId, phone),
+        pendingRating: (phone: string) => claimPendingRating(shopId, phone),
+        releaseRating: (token: string) => releasePendingRating(shopId, token),
         hasActiveStamps: () => haySellosActivos(shopId),
       }),
       ...(limits ? { allowLink: (phone: string) => limits.bookingLink(shopId, phone) } : {}),
@@ -246,12 +248,7 @@ export function createShopRuntimes(options: {
     async onCharged({ phone, token }, shopId) {
       const line = await lines.byShop(shopId);
       if (!line) throw new Error("La barbería no tiene WhatsApp conectado.");
-      await line.wa.sendCtaUrl({
-        to: toWhatsAppId(phone),
-        body: "¿Cómo te fue? Califica tu experiencia de 1 a 5 estrellas. El enlace es solo para ti y vence en 7 días.",
-        buttonText: "Calificar",
-        url: webUrl.replace(/\/$/, "") + "/calificar?t=" + token,
-      });
+      await line.wa.sendCtaUrl(ratingButton(toWhatsAppId(phone), webUrl, token));
     },
     async onClientChanged(event, shopId) {
       const { id, clientPhone } = event.appointment;

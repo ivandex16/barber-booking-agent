@@ -42,6 +42,7 @@ function Rating({ token }: { token: string }) {
           </span>}
           <h1 className="font-heading text-2xl leading-tight uppercase">{title}</h1>
           {done && data && <p className="text-muted">Tu opinión nos ayuda a mejorar en {data.shop.name}.</p>}
+          {code === "LINK_EXPIRED" && <p className="text-muted">Los enlaces duran 7 días.</p>}
           {link.error && code !== "NOT_FOUND" && code !== "LINK_EXPIRED" && (
             <PrimaryButton loading={link.isFetching} onClick={() => void link.refetch()}>Reintentar</PrimaryButton>
           )}
