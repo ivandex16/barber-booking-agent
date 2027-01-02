@@ -24,14 +24,14 @@ export const CARD_HEIGHT = 1350; // 4:5, el formato vertical que WhatsApp muestr
 const PAD_X = 72;
 const PAD_Y = 60;
 
-/** Colores del tema "mafia" de la web (web/src/theme/themes.css). */
+/** Colores del tema "vino" de la web (web/src/theme/themes.css). */
 const C = {
-  bg: "#0f1522",
-  surface: "#1a2233",
-  border: "#2c3750",
-  text: "#f5f3ef",
-  muted: "#a3abbd",
-  accent: "#f26a1b",
+  bg: "#140d10",
+  surface: "#21161b",
+  border: "#3a2730",
+  text: "#f6eef0",
+  muted: "#b9a5ac",
+  accent: "#d8466a",
   success: "#3ccf7a",
 };
 

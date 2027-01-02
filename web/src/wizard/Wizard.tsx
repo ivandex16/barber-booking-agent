@@ -110,7 +110,7 @@ function WizardFlow() {
 
   // Sin barbero elegido (no debería pasar) los demás pasos no tienen sentido: se vuelve al paso 1.
   if (state.step !== "barber" && !barber) {
-    return <BarberStep barbers={barbers} onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })} />;
+    return <BarberStep photoFrame={session.data.shop.photoFrame} barbers={barbers} onChoose={(barberId) => dispatch({ type: "chooseBarber", barberId })} />;
   }
 
   // Si el barbero elegido no hace el servicio que estaba elegido (cambió de barbero), se vuelve a elegir servicio.
@@ -129,6 +129,7 @@ function WizardFlow() {
     case "barber":
       return (
         <BarberStep
+          photoFrame={session.data.shop.photoFrame}
           barbers={barbers}
           initialBarberId={state.barberId}
           editing={state.returnToReview}

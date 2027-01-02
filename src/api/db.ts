@@ -928,7 +928,7 @@ async function seedDb(db: pg.PoolClient): Promise<void> {
   await db.query(
     `UPDATE shops SET name = 'Filo Barber Club', address = 'Calle 30 # 8-15, Getsemaní, Cartagena (dirección ficticia)',
             maps_url = NULL, phone = NULL, whatsapp = NULL, instagram = NULL, tiktok = NULL, about = NULL,
-            hours_note = NULL, theme = 'mafia'
+            hours_note = NULL, theme = 'vino', photo_frame = 'arco'
      WHERE slug = 'filo'`,
   );
 }

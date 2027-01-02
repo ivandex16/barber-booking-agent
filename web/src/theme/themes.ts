@@ -2,7 +2,11 @@
 // Para elegir el tema de la barbería: cambia DEFAULT_THEME, o VITE_THEME en el .env de la web.
 
 export const THEMES = [
-  { id: "mafia", label: "Mafia (video)" },
+  { id: "vino", label: "Vino" },
+  { id: "bosque", label: "Bosque" },
+  { id: "violeta", label: "Violeta" },
+  { id: "rosa", label: "Rosa" },
+  { id: "acero", label: "Acero" },
   { id: "oro", label: "Oro" },
   { id: "menta", label: "Menta" },
   { id: "electrico", label: "Eléctrico" },
@@ -11,7 +15,7 @@ export const THEMES = [
 
 export type ThemeId = (typeof THEMES)[number]["id"];
 
-export const DEFAULT_THEME: ThemeId = "mafia";
+export const DEFAULT_THEME: ThemeId = "vino";
 
 const STORAGE_KEY = "barberia-theme";
 

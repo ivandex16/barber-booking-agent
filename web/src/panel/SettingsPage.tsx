@@ -3,16 +3,16 @@
 
 import { can } from "./permissions";
 import { Link, useParams } from "@tanstack/react-router";
-import { AtSign, BadgePercent, CalendarClock, Clock, MapPin, Palette, Phone, Star, Store, UsersRound } from "lucide-react";
+import { AtSign, BadgePercent, CalendarClock, Clock, Frame, MapPin, Palette, Phone, Star, Store, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { UpdateShopProfileBody, type ShopProfileResponse, type ThemeId } from "@contract";
+import { UpdateShopProfileBody, type PhotoFrameId, type ShopProfileResponse, type ThemeId } from "@contract";
 import { errorText } from "./AuthPages";
 import { imagePath } from "../api/panel";
 import { useProfile, useSetPromotionsEnabled, useUpdateProfile } from "./hooks";
 import { ImagePicker } from "./ImagePicker";
 import { WhatsAppCard } from "./WhatsAppCard";
 import { MfaCard } from "./MfaCard";
-import { ThemePicker } from "./ThemePicker";
+import { FramePicker, ThemePicker } from "./ThemePicker";
 import { PageBody, PageHeader, PanelFrame } from "./PanelFrame";
 import { cutoffOptions } from "./clientCutoff";
 import { Button, Card, ChoiceChips, controlClass, Field, FormError, Skeleton, Toggle } from "./ui";
@@ -28,6 +28,7 @@ type Form = {
   tiktok: string;
   hoursNote: string;
   theme: ThemeId;
+  photoFrame: PhotoFrameId;
   clientChangeCutoffMin: number;
   askRating: boolean;
 };
@@ -43,6 +44,7 @@ const toForm = (p: ShopProfileResponse): Form => ({
   tiktok: p.tiktok ?? "",
   hoursNote: p.hoursNote ?? "",
   theme: p.theme,
+  photoFrame: p.photoFrame,
   clientChangeCutoffMin: p.clientChangeCutoffMin,
   askRating: p.askRating ?? false,
 });
@@ -206,9 +208,13 @@ export function SettingsPage() {
                 )}
               </fieldset>
 
-              <div className="flex flex-col gap-6 lg:sticky lg:top-8 lg:col-span-5">
+              <div className="flex flex-col gap-6 lg:col-span-5">
                 <Section icon={Palette} title="Colores de tu web" hint="El tema de la web de reservas. El panel siempre se ve en negro y dorado.">
                   <ThemePicker value={form.theme} onChange={(theme) => setForm({ ...form, theme })} disabled={!canEdit} className="lg:grid-cols-1 xl:grid-cols-2" />
+                </Section>
+
+                <Section icon={Frame} title="Marco de la foto" hint="Así se verá la foto de cada barbero al reservar.">
+                  <FramePicker theme={form.theme} value={form.photoFrame} onChange={(photoFrame) => setForm({ ...form, photoFrame })} disabled={!canEdit} />
                 </Section>
 
                 <Card className="flex flex-col gap-2">

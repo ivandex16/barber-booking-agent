@@ -101,8 +101,11 @@ export const SessionParams = z.object({ token: SessionToken });
 // Perfil público de la barbería (fase 5b): GET /shop?shop=<slug> y dentro de la sesión.
 // ---------------------------------------------------------------------------
 
-export const ThemeId = z.enum(["mafia", "oro", "menta", "electrico", "clasico"]);
+export const ThemeId = z.enum(["vino", "bosque", "violeta", "rosa", "acero", "oro", "menta", "electrico", "clasico"]);
 export type ThemeId = z.infer<typeof ThemeId>;
+
+export const PhotoFrameId = z.enum(["arco", "tarjeta", "visor", "capsula", "diagonal", "contorno", "boleto"]);
+export type PhotoFrameId = z.infer<typeof PhotoFrameId>;
 
 export const PublicShop = z.object({
   slug: z.string(),
@@ -117,6 +120,7 @@ export const PublicShop = z.object({
   /** El horario en palabras: el que escribió el dueño o, si no, armado con los horarios de los barberos. */
   hoursText: z.string(),
   theme: ThemeId,
+  photoFrame: PhotoFrameId,
   /** Logo subido desde Ajustes (fase 5c). */
   logoUrl: z.string().nullable(),
 });
@@ -653,6 +657,7 @@ const ProfileFields = {
     about: optionalText(280),
     hoursNote: optionalText(120),
     theme: ThemeId,
+    photoFrame: PhotoFrameId,
 };
 export const UpdateShopProfileBody = z
   .object(ProfileFields)
